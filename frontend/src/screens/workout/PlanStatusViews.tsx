@@ -10,7 +10,8 @@ import { sizes, spacing, useTheme } from '@/styles/theme';
 
 type StatusQuery = { isError: boolean; isFetching: boolean; error: unknown; refetch: () => unknown };
 
-function BackBar() {
+/** Thanh nút "Quay lại" của màn phụ (chi tiết giáo án, xếp lịch; spec §2.1). */
+export function BackBar() {
   const theme = useTheme();
   return (
     <View style={styles.bar}>

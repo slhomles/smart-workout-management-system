@@ -7,6 +7,8 @@ import type {
   ExerciseSet,
   MuscleRecoveryStatus,
   PlanExerciseTarget,
+  PredictRecoveryResponse,
+  RecoveryPrediction,
   SessionExercise,
   WorkoutSession,
   WorkoutSessionSummary,
@@ -160,3 +162,30 @@ export const WS_DONE: WorkoutSession = {
 
 /** Mục tiêu theo `session_exercise_id` của ws-cur (spec §5 "TARGETS"). */
 export const TARGETS: Record<string, PlanExerciseTarget> = { 'se-1': toTarget(PE_1), 'se-2': toTarget(PE_2) };
+
+// --- /workout-sessions/{id}/predict-recovery (FEWO-23, FEWO-24) ---
+type PredictionInput = Pick<RecoveryPrediction, 'muscle_group_id' | 'muscle_code' | 'muscle_name' | 'recovered_at'>;
+
+export function prediction(input: PredictionInput): RecoveryPrediction {
+  return {
+    session_id: 'ws-cur',
+    session_name: 'Push – Ngực/Vai/Tay sau',
+    trained_at: '2026-11-26T02:52:24Z',
+    model_version: 'recovery-v1',
+    fatigue_score: 0.8,
+    predicted_at: '2026-11-26T03:00:00Z',
+    ...input,
+  };
+}
+
+export const PREDICT_DONE: PredictRecoveryResponse = {
+  session_id: 'ws-cur',
+  model_version: 'recovery-v1',
+  predictions: [
+    prediction({ muscle_group_id: 1, muscle_code: 'chest', muscle_name: 'Ngực', recovered_at: '2026-11-28T15:00:00Z' }),
+    prediction({ muscle_group_id: 18, muscle_code: 'triceps', muscle_name: 'Tay sau', recovered_at: '2026-11-27T15:00:00Z' }),
+    prediction({ muscle_group_id: 3, muscle_code: 'front_delts', muscle_name: 'Vai trước', recovered_at: '2026-11-27T09:00:00Z' }),
+  ],
+};
+
+export const PREDICT_EMPTY: PredictRecoveryResponse = { session_id: 'ws-cur', model_version: null, predictions: [] };
