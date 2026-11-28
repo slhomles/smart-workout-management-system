@@ -5,6 +5,7 @@
  */
 import type { Page } from '@/types/page';
 import type {
+  ExerciseAlternative,
   ExerciseRef,
   PlanDay,
   PlanExercise,
@@ -200,3 +201,23 @@ export const SC_4 = schedule({ id: 'sc-4', scheduled_date: '2026-11-26', title: 
 export const SC_5 = schedule({ id: 'sc-5', scheduled_date: '2026-11-28', plan_day: LEGS_REF });
 
 export const WEEK_SCHEDULES: Page<ScheduledWorkout> = page([SC_1, SC_2, SC_3, SC_4, SC_5]);
+
+// --- /exercises/{id}/alternatives (FEWO-11, FEWO-12) ---
+export const MACHINE_PRESS: ExerciseAlternative = {
+  id: 29,
+  slug: 'machine-chest-press',
+  name: 'Đẩy ngực máy',
+  difficulty_rank: 1,
+  is_curated: true,
+  muscle_overlap: 1,
+  score: 1.55,
+};
+export const DUMBBELL_PRESS: ExerciseAlternative = {
+  id: 27,
+  slug: 'dumbbell-bench-press',
+  name: 'Đẩy ngực tạ đơn',
+  difficulty_rank: 2,
+  is_curated: false,
+  muscle_overlap: 1,
+  score: 1.2,
+};

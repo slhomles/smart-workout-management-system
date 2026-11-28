@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render } from '@testing-library/react-native';
 import type { AxiosError } from 'axios';
 import type { ReactElement } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { ApiErrorDetail } from '@/services/api/errors';
 import { useActiveWorkout } from '@/store/active-workout';
@@ -27,6 +28,30 @@ export * from './fe-workout-session-data';
 export const NOW = new Date(2026, 10, 26, 9, 0);
 /** Mốc UTC cố định cho FEWO-23 (không phụ thuộc múi giờ máy). */
 export const NOW_Z = new Date('2026-11-26T03:00:00Z');
+
+// Timer thật để React Query và testing-library chạy như thường; chỉ `Date` bị giả.
+const REAL_TIMER_APIS = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+] as const;
+
+/** Đứng yên đồng hồ tại `now` (spec §5: thời điểm NOW). Gọi `jest.useRealTimers()` trong `afterEach`. */
+export function fakeDateOnly(now: Date): void {
+  jest.useFakeTimers({ doNotFake: [...REAL_TIMER_APIS] });
+  jest.setSystemTime(now);
+}
 
 // --- /auth/me ---
 export const DEMO_ME: Me = {
@@ -109,6 +134,17 @@ export async function renderWithClient(ui: ReactElement): Promise<WorkoutRender>
   const wrap = (element: ReactElement) => <QueryClientProvider client={client}>{element}</QueryClientProvider>;
   const result = await render(wrap(ui));
   return { ...result, client, rerender: (element: ReactElement) => result.rerender(wrap(element)) };
+}
+
+// `DetailSheet` đọc `useSafeAreaInsets`; trong app, expo-router đã bọc `SafeAreaProvider` ở gốc.
+const SAFE_AREA_METRICS = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, left: 0, right: 0, bottom: 0 },
+};
+
+/** Bọc `SafeAreaProvider` cho màn dùng `DetailSheet` (chi tiết giáo án). */
+export function withSafeArea(ui: ReactElement): ReactElement {
+  return <SafeAreaProvider initialMetrics={SAFE_AREA_METRICS}>{ui}</SafeAreaProvider>;
 }
 
 /** Gỡ màn rồi xoá cache: nếu không, timer `gcTime` của React Query giữ tiến trình jest không thoát. */
