@@ -30,15 +30,27 @@ export function Chip({ label, selected = false, solid = false, onPress }: ChipPr
   );
 }
 
-type LevelChipProps = { level: LevelCode; label?: string; onPress?: () => void };
+type LevelChipProps = { level: LevelCode; label?: string; selected?: boolean; onPress?: () => void };
 
-/** Chip cấp độ 3 màu (ảnh mẫu 06). */
-export function LevelChip({ level, label, onPress }: LevelChipProps) {
+/**
+ * Chip cấp độ 3 màu (ảnh mẫu 06). Chỉ là nút (có role, nhãn, trạng thái chọn) khi có `onPress`;
+ * không có `onPress` thì là nhãn tĩnh như trước. Đang chọn: viền 2px cùng màu chữ của cấp độ.
+ */
+export function LevelChip({ level, label, selected = false, onPress }: LevelChipProps) {
   const color = levelColors[level];
+  const text = label ?? color.label;
+  const a11y = onPress
+    ? { accessibilityRole: 'button' as const, accessibilityLabel: text, accessibilityState: { selected } }
+    : {};
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={[styles.chip, { backgroundColor: color.bg }]}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      {...a11y}
+      style={[styles.chip, { backgroundColor: color.bg }, selected && { borderColor: color.fg }]}
+    >
       <AppText variant="itemTitle" color={color.fg}>
-        {label ?? color.label}
+        {text}
       </AppText>
     </Pressable>
   );
