@@ -43,6 +43,20 @@ copy .env.example .env
 
 Kiểm tra: `GET http://localhost:8001/health`. Backend trỏ `AI_SERVICE_URL=http://localhost:8001` (docker-compose: `http://ai-services:8001`).
 
+## Chạy worker video
+
+Worker là tiến trình riêng (không có route trong API), nhận job từ backend theo `06-ai-contracts.md` §3. Cần:
+- đã cài `requirements-ml.txt` (YOLOv8-Pose, OpenCV);
+- `AI_WORKER_TOKEN` trong `.env` trùng với backend (≥ 32 ký tự ngoài `development`), `BACKEND_URL` trỏ tới backend;
+- luật tư thế đọc từ `shared/constants/pose-rules.json` ở gốc repo.
+
+```powershell
+cd ai-services
+.venv\Scripts\python -m app.video_worker [--worker-id <id>]
+```
+
+`--worker-id` mặc định là `<hostname>-<pid>`. Mã thoát: `0` dừng bình thường (kể cả Ctrl+C); `1` không nạp được model; `2` lỗi cấu hình (thiếu/ngắn token, luật không đọc được) hoặc backend từ chối token.
+
 ## Test, lint
 
 ```powershell
