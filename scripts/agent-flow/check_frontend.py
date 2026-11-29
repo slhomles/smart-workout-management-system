@@ -87,7 +87,7 @@ def gate_eslint(lint: dict) -> dict:
 
 
 def gate_standards(lint: dict, froot: Path, changed: list[str]) -> dict:
-    """Cảnh báo kích thước chỉ cho file thêm/sửa từ BASE (như standards.py)."""
+    """Cảnh báo kích thước (§5) và UI/UX (§10) chỉ cho file thêm/sửa từ BASE (như standards.py)."""
     wanted = {p.removeprefix("frontend/") for p in changed if p.startswith("frontend/")}
     warnings = []
     for f in lint["report"] or []:
@@ -96,8 +96,66 @@ def gate_standards(lint: dict, froot: Path, changed: list[str]) -> dict:
             continue
         warnings += [f"frontend/{rel}:{m.get('line')} {m['message']}"
                      for m in f["messages"] if m.get("ruleId") in SIZE_RULES]
+    warnings += ui_warnings(froot, sorted(wanted))
     return {"ok": True, "summary": f"{len(warnings)} cảnh báo" if warnings else "trong ngưỡng",
             "details": warnings}
+
+
+# --- Quét UI/UX tĩnh (frontend-standards §10): chỉ cảnh báo, người review đọc lại từng dòng ----------------
+
+HEX_COLOR_RE = re.compile(r"""['"]#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})['"]""")
+TOUCHABLE_RE = re.compile(r"\bTouchable(?:Opacity|Highlight|WithoutFeedback)\b")
+RN_IMAGE_IMPORT_RE = re.compile(r"import\s*\{[^}]*\bImage\b[^}]*\}\s*from\s*['\"]react-native['\"]")
+EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
+NEEDS_LABEL_RE = re.compile(r"<(Pressable|TextInput)\b((?:[^<>]|=>|\{[^{}]*\})*)>", re.S)
+UI_SKIP = ("src/styles/theme.ts",)
+
+
+def _is_ui_file(rel: str) -> bool:
+    return (rel.endswith(".tsx") and rel.startswith("src/") and rel not in UI_SKIP
+            and ".test." not in rel and "__tests__" not in rel)
+
+
+def _line_of(text: str, index: int) -> int:
+    return text.count("\n", 0, index) + 1
+
+
+def _label_problem(m: re.Match, text: str) -> list[tuple[int, str]]:
+    """Ô nhập cần accessibilityLabel; nút có chữ hiển thị cần accessibilityRole; nút chỉ có icon cần accessibilityLabel."""
+    tag, props = m.group(1), m.group(2)
+    if "accessibilityLabel" in props or "{..." in props:
+        return []
+    if tag == "TextInput":
+        return [(m.start(), "<TextInput> thiếu accessibilityLabel (§10.1)")]
+    end = text.find("</Pressable>", m.end())
+    body = "" if props.rstrip().endswith("/") or end < 0 else text[m.end():end]
+    if "<Text" not in body and "<AppText" not in body:
+        return [(m.start(), "<Pressable> chỉ có icon, thiếu accessibilityLabel (§10.1)")]
+    if "accessibilityRole" not in props:
+        return [(m.start(), "<Pressable> thiếu accessibilityRole (§10.1)")]
+    return []
+
+
+def _scan_ui(rel: str, text: str) -> list[str]:
+    found = [(m.start(), "màu viết cứng, dùng token trong theme.ts (§4, §10.4)") for m in HEX_COLOR_RE.finditer(text)]
+    found += [(m.start(), "dùng Pressable thay cho Touchable* (§10.2)") for m in TOUCHABLE_RE.finditer(text)]
+    found += [(m.start(), "Image của react-native: dùng expo-image (§10.6)") for m in RN_IMAGE_IMPORT_RE.finditer(text)]
+    found += [(m.start(), "emoji trong giao diện: dùng icon @expo/vector-icons (§10.1)") for m in EMOJI_RE.finditer(text)]
+    for m in NEEDS_LABEL_RE.finditer(text):
+        found += _label_problem(m, text)
+    if "<ScrollView" in text and ".map(" in text:
+        found.append((text.index("<ScrollView"), "ScrollView + .map(): danh sách dài/không cố định dùng FlatList (§10.6)"))
+    return [f"frontend/{rel}:{_line_of(text, pos)} [ui] {msg}" for pos, msg in sorted(found)]
+
+
+def ui_warnings(froot: Path, rel_paths: list[str]) -> list[str]:
+    """Cảnh báo UI/UX cho các file .tsx màn hình/component được thêm hoặc sửa."""
+    out: list[str] = []
+    for rel in rel_paths:
+        path = froot / rel
+        if _is_ui_file(rel) and path.is_file():
+            out += _scan_ui(rel, path.read_text(encoding="utf-8", errors="replace"))
+    return out
 
 
 def _tc_report(jest: dict) -> dict:
