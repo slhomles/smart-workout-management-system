@@ -236,8 +236,15 @@ export type ListSessionsParams = {
 
 export type StartSessionRequest = { name?: string; notes?: string };
 
-/** `added_via` chỉ `manual`: backend chưa nhận `plan` (spec §6 ý 5, Q1). */
-export type AddSessionExerciseRequest = { exercise_id: number; added_via: 'manual'; notes?: string };
+/**
+ * `added_via`: `manual` (fe-workout) và `equipment_scan` (fe-equipment-scanner); backend nhận
+ * manual | wiki | equipment_scan, chưa có `plan` (spec fe-workout §6 ý 5, Q1).
+ */
+export type AddSessionExerciseRequest = {
+  exercise_id: number;
+  added_via: 'manual' | 'equipment_scan';
+  notes?: string;
+};
 
 export type CreateSetRequest = {
   set_type: 'working';
