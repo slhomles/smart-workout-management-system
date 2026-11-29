@@ -13,6 +13,7 @@ import type { UnitSystem } from '@/types/auth';
 import type { PhotoAngle, ProgressPhoto } from '@/types/progress-gallery';
 
 import { AngleFilter } from './AngleFilter';
+import { CompareBar } from './CompareBar';
 import { GalleryHeader } from './GalleryHeader';
 import { hasGalleryPermission, toggleSelection } from './gallery-utils';
 import { PhotoGrid } from './PhotoGrid';
@@ -41,10 +42,14 @@ function useGalleryView() {
  */
 function GalleryPhotos({ unitSystem, view, query }: ContentProps) {
   if (query.data) {
-    const hasPhotos = query.data.pages.some((page) => page.data.length > 0);
-    if (hasPhotos) {
+    const photos = query.data.pages.flatMap((page) => page.data);
+    if (photos.length > 0) {
+      // Thanh so sánh chỉ hiện khi có ảnh (spec §2.2 "Lưới ảnh" ý 6).
       return (
-        <PhotoGrid query={query} unitSystem={unitSystem} selectedIds={view.selectedIds} onTogglePhoto={view.togglePhoto} />
+        <View style={styles.photos}>
+          <PhotoGrid query={query} unitSystem={unitSystem} selectedIds={view.selectedIds} onTogglePhoto={view.togglePhoto} />
+          <CompareBar photos={photos} selectedIds={view.selectedIds} />
+        </View>
       );
     }
     if (view.angle !== null) return <EmptyState title="Chưa có ảnh ở góc chụp này" icon="images-outline" />;
