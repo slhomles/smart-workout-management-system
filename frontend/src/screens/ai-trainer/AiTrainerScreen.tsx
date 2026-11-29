@@ -30,7 +30,7 @@ function goBack(): void {
 function TrainerFlowView({ detail, rule, target }: FlowProps) {
   const flow = useTrainerFlow(rule);
   if (flow.phase === 'intro') return <IntroView detail={detail} target={target} onStart={flow.start} />;
-  return <CameraStage flow={flow} mistakes={detail.mistakes} onBack={goBack} />;
+  return <CameraStage flow={flow} mistakes={detail.mistakes} session={target} onBack={goBack} />;
 }
 
 type SessionGateProps = Omit<FlowProps, 'target'> & { sessionId: string; sessionExerciseId: string; slug: string };

@@ -11,13 +11,20 @@ import type { ExerciseMistake } from '@/types/exercise-wiki';
 
 import { LiveView } from './LiveView';
 import { RoundIconButton } from './RoundIconButton';
+import type { SessionTarget } from './trainer-access';
 import { LoadingView } from './TrainerStatusViews';
 import type { TrainerFlow } from './useTrainerFlow';
 
 const CAMERA_DENIED_MESSAGE = 'Cần quyền camera để AI đếm rep và chỉnh tư thế';
 const CAMERA_ERROR_MESSAGE = 'Không mở được camera';
 
-type Props = { flow: TrainerFlow; mistakes: readonly ExerciseMistake[]; onBack: () => void };
+type Props = {
+  flow: TrainerFlow;
+  mistakes: readonly ExerciseMistake[];
+  /** Hiệp sẽ ghi (chế độ hiệp); `null` ở chế độ tự do. */
+  session: SessionTarget | null;
+  onBack: () => void;
+};
 
 function CameraDenied({ access, onBack }: { access: CameraAccess; onBack: () => void }) {
   return (
@@ -38,7 +45,7 @@ function CameraDenied({ access, onBack }: { access: CameraAccess; onBack: () => 
   );
 }
 
-export function CameraStage({ flow, mistakes, onBack }: Props) {
+export function CameraStage({ flow, mistakes, session, onBack }: Props) {
   const access = useCameraAccess();
   const [hasCameraError, setHasCameraError] = useState(false);
   const isGranted = access.status === 'granted';
@@ -65,7 +72,9 @@ export function CameraStage({ flow, mistakes, onBack }: Props) {
       </Screen>
     );
   }
-  return <LiveView flow={flow} mistakes={mistakes} onCameraError={handleCameraError} onBack={onBack} />;
+  return (
+    <LiveView flow={flow} mistakes={mistakes} session={session} onCameraError={handleCameraError} onBack={onBack} />
+  );
 }
 
 const styles = StyleSheet.create({

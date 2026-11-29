@@ -1,7 +1,8 @@
 /**
  * Giai đoạn của màn AI (spec fe-ai-trainer §2.1: `intro` → `camera` → `aligning` → `tracking` → `summary`).
  * Bộ xử lý khung (`TrainerEngine`) nằm trong ref vì khung về liên tục từ camera; state chỉ giữ cái cần vẽ.
- * Tổng kết (`result`) giữ trong state để màn tổng kết, "Tập lại", "Bỏ kết quả" dựng tiếp trên cùng hook.
+ * Tổng kết (`result`), khung xác nhận "Bỏ kết quả" (`confirm`) và cờ đã lưu hiệp (`isSaved`) cùng nằm trong
+ * state để "Tập lại" (về `aligning` với phiên mới) xoá sạch chúng một lần.
  */
 import { useCallback, useRef, useState } from 'react';
 import { Vibration } from 'react-native';
@@ -14,6 +15,8 @@ import { createTrainerEngine, INITIAL_ALIGNMENT, type EngineStep, type TrackingS
 
 export type TrainerPhase = 'intro' | 'camera' | 'aligning' | 'tracking' | 'summary';
 export type CameraFacing = 'front' | 'back';
+/** Thao tác đang chờ xác nhận "Bỏ kết quả" (spec §2.2): "Tập lại" hoặc "Quay lại". */
+export type DiscardAction = 'retry' | 'back';
 
 export type TrainerFlowState = {
   phase: TrainerPhase;
@@ -21,6 +24,9 @@ export type TrainerFlowState = {
   tracking: TrackingSnapshot | null;
   /** Kết quả `session.finish` khi bấm "Dừng"; `null` trước đó. */
   result: PoseSessionResult | null;
+  confirm: DiscardAction | null;
+  /** Hiệp đã tạo trên server (bước 2 của "Lưu hiệp"): rời màn không cần hỏi. */
+  isSaved: boolean;
 };
 
 export type TrainerFlow = TrainerFlowState & {
@@ -29,18 +35,40 @@ export type TrainerFlow = TrainerFlowState & {
   isActive: boolean;
   /** Intro → `camera` (xin quyền). */
   start: () => void;
-  /** Về `aligning` với phiên mới: khi vừa có quyền camera, khi mở lại camera sau lỗi. */
+  /** Về `aligning` với phiên mới: khi vừa có quyền camera, khi mở lại camera sau lỗi, khi "Tập lại". */
   restartAligning: () => void;
   handleFrame: (frame: PoseFrame) => void;
   stop: () => void;
   toggleFacing: () => void;
+  askDiscard: (action: DiscardAction) => void;
+  cancelDiscard: () => void;
+  markSaved: () => void;
 };
 
-const INITIAL_STATE: TrainerFlowState = { phase: 'intro', alignment: INITIAL_ALIGNMENT, tracking: null, result: null };
+const INITIAL_STATE: TrainerFlowState = {
+  phase: 'intro',
+  alignment: INITIAL_ALIGNMENT,
+  tracking: null,
+  result: null,
+  confirm: null,
+  isSaved: false,
+};
 
 function applyStep(state: TrainerFlowState, step: EngineStep): TrainerFlowState {
   if (step.stage === 'aligning') return { ...state, phase: 'aligning', alignment: step.alignment };
   return { ...state, phase: 'tracking', tracking: step.snapshot };
+}
+
+/** "Quay lại" phải hỏi khi đang tập hoặc khi tổng kết chưa được lưu (spec §2.2 "Bỏ kết quả"). */
+export function needsDiscardConfirm({ phase, isSaved }: Pick<TrainerFlowState, 'phase' | 'isSaved'>): boolean {
+  return phase === 'tracking' || (phase === 'summary' && !isSaved);
+}
+
+function useDiscardActions(setState: (update: (prev: TrainerFlowState) => TrainerFlowState) => void) {
+  const askDiscard = useCallback((action: DiscardAction) => setState((prev) => ({ ...prev, confirm: action })), [setState]);
+  const cancelDiscard = useCallback(() => setState((prev) => ({ ...prev, confirm: null })), [setState]);
+  const markSaved = useCallback(() => setState((prev) => ({ ...prev, isSaved: true })), [setState]);
+  return { askDiscard, cancelDiscard, markSaved };
 }
 
 export function useTrainerFlow(rule: ExerciseRule): TrainerFlow {
@@ -48,6 +76,7 @@ export function useTrainerFlow(rule: ExerciseRule): TrainerFlow {
   const [facing, setFacing] = useState<CameraFacing>('front');
   // `null` ngoài căn chỉnh/tracking: khung về muộn sau "Dừng" bị bỏ qua.
   const engineRef = useRef<TrainerEngine | null>(null);
+  const discard = useDiscardActions(setState);
 
   const start = useCallback(() => setState({ ...INITIAL_STATE, phase: 'camera' }), []);
   const restartAligning = useCallback(() => {
@@ -69,5 +98,5 @@ export function useTrainerFlow(rule: ExerciseRule): TrainerFlow {
   const toggleFacing = useCallback(() => setFacing((prev) => (prev === 'front' ? 'back' : 'front')), []);
 
   const isActive = state.phase !== 'summary';
-  return { ...state, facing, isActive, start, restartAligning, handleFrame, stop, toggleFacing };
+  return { ...state, ...discard, facing, isActive, start, restartAligning, handleFrame, stop, toggleFacing };
 }

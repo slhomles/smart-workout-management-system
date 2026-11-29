@@ -14,13 +14,14 @@ import { createAiSet, createPoseAnalysis, listPoseAnalyses } from '@/services/ai
 import { getMe } from '@/services/auth';
 import { getExercise } from '@/services/exercise-wiki';
 import { getSession } from '@/services/workout';
+import { useActiveWorkout } from '@/store/active-workout';
 import type { PoseAnalysis, PoseFrame } from '@/types/ai-trainer';
 import type { Me } from '@/types/auth';
 import type { ExerciseDetail } from '@/types/exercise-wiki';
 import type { WorkoutSession } from '@/types/workout';
 import { getPoseRules, type ExerciseRule } from '@/utils/pose';
 
-import { ME_AI, seqFrame, sq, SQ_DETAIL, TR, WS } from './fe-ai-trainer-fixtures';
+import { ME_AI, seqFrame, sq, SQ_DETAIL, TARGET_SE1, TR, WS } from './fe-ai-trainer-fixtures';
 import { page, renderWithClient, withSafeArea, type WorkoutRender } from './fe-workout-fixtures';
 
 export const WAIT = { timeout: 5000 };
@@ -97,4 +98,24 @@ export async function runToTracking(): Promise<void> {
 /** Gửi lần lượt Fn…Fm của `SEQ`. */
 export async function sendSeq(from: number, to: number): Promise<void> {
   for (let n = from; n <= to; n += 1) await sendFrame(seqFrame(n));
+}
+
+/** Gửi F2–F13 của `SEQ` (3 rep như AITR-03) rồi bấm "Dừng" để sang tổng kết. */
+export async function finishSeq(): Promise<void> {
+  await sendSeq(2, 13);
+  await fireEvent.press(screen.getByRole('button', { name: 'Dừng' }));
+}
+
+/** Chế độ hiệp với `WS` và store `useActiveWorkout` như quy ước spec §5 ("Fixture"). */
+export function mockSessionMode(api: Omit<TrainerApi, 'params'> = {}): void {
+  mockTrainerApi({ ...api, params: SESSION_PARAMS });
+  useActiveWorkout.setState({ sessionId: 'ws-1', targets: { 'se-1': TARGET_SE1 } });
+}
+
+/** Chế độ hiệp: render, "Chạy tới tracking", gửi F2–F13, bấm "Dừng"; trả kết quả render (có `client`). */
+export async function renderSessionSummary(): Promise<WorkoutRender> {
+  const view = await renderTrainer();
+  await runToTracking();
+  await finishSeq();
+  return view;
 }
