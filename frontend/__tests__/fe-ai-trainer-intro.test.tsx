@@ -112,10 +112,10 @@ describe('Quyền vào màn AI (spec fe-ai-trainer §2.2 "Quyền")', () => {
     const callsBeforeRetry = jest.mocked(getMe).mock.calls.length;
     expect(callsBeforeRetry).toBe(1);
     await fireEvent.press(retry);
-    // Không đếm đúng 2: khi intro hiện, `useLastPoseAnalysis` mount thêm observer `useMe` và refetch `me` đã cũ
-    // (staleTime 0), nên số lần gọi có thể đã là 3 trước lần kiểm đầu tiên của `waitFor`.
-    await waitFor(() => expect(jest.mocked(getMe).mock.calls.length).toBeGreaterThan(callsBeforeRetry), WAIT);
     expect(await screen.findByText(SQ_DETAIL.name, {}, WAIT)).toBeTruthy();
+    // Đúng 2 lần (lỗi ban đầu + "Thử lại"): `useLastPoseAnalysis` của intro chỉ đọc cache `me` của cổng
+    // quyền, không mount thêm observer `useMe` nên không refetch `/auth/me` khi intro hiện.
+    expect(getMe).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
   });
 });

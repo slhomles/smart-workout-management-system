@@ -4,14 +4,18 @@
  */
 import { useQuery } from '@tanstack/react-query';
 
-import { useMe } from '@/hooks/auth/useMe';
+import { ME_QUERY_KEY } from '@/hooks/auth/useMe';
+import { hasPermission } from '@/screens/exercise-wiki/wiki-utils';
 import { listPoseAnalyses } from '@/services/ai-trainer';
+import type { Me } from '@/types/auth';
 
 const AI_USE_PERMISSION = 'ai:use';
 
 export function useLastPoseAnalysis(exerciseId: number | undefined) {
-  const { data: me } = useMe();
-  const canUseAi = me?.permissions.includes(AI_USE_PERMISSION) ?? false;
+  // Chỉ đọc cache `['auth','me']` mà cổng quyền của `AiTrainerScreen` đã tải. `enabled: false` để intro
+  // không gọi lại `/auth/me` khi mount (observer `useMe` mới sẽ refetch khi dữ liệu đã cũ).
+  const { data: me } = useQuery<Me>({ queryKey: ME_QUERY_KEY, enabled: false });
+  const canUseAi = hasPermission(me, AI_USE_PERMISSION);
   return useQuery({
     queryKey: ['ai', 'pose-analyses', exerciseId],
     queryFn: () => listPoseAnalyses({ exercise_id: exerciseId, mode: 'realtime_edge', limit: 1 }),

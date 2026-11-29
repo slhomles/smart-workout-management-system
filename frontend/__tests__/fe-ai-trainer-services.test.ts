@@ -9,12 +9,14 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { createElement, type ReactNode } from 'react';
 
 import { useLastPoseAnalysis } from '@/hooks/ai-trainer/useLastPoseAnalysis';
+import { ME_QUERY_KEY } from '@/hooks/auth/useMe';
 import * as aiTrainer from '@/services/ai-trainer';
 import { api } from '@/services/api/client';
 import { getErrorCode } from '@/services/api/errors';
 import { getMe } from '@/services/auth';
 import { useSession } from '@/store/session';
 import type { CreateAiSetRequest, CreatePoseAnalysisRequest } from '@/types/ai-trainer';
+import type { Me } from '@/types/auth';
 
 import { makePoseAnalysis, SAVED_SET, SEQ_REP_EVENTS } from '../test-utils/fe-ai-trainer-fixtures';
 import { DEMO_ME, meWithout, SESSION_USER } from '../test-utils/fe-workout-fixtures';
@@ -125,9 +127,14 @@ describe('services ai-trainer (spec fe-ai-trainer §2.3)', () => {
 describe('useLastPoseAnalysis (spec fe-ai-trainer §2.3 "Hook")', () => {
   const clients: QueryClient[] = [];
 
-  function renderLast(exerciseId: number | undefined) {
+  /**
+   * Hook chỉ đọc cache `['auth','me']` mà cổng quyền của `AiTrainerScreen` đã tải, nên test nạp sẵn `me`
+   * vào cache (bỏ trống `me` để giả lập cổng quyền chưa tải xong).
+   */
+  function renderLast(exerciseId: number | undefined, me?: Me) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     clients.push(client);
+    if (me) client.setQueryData(ME_QUERY_KEY, me);
     const wrapper = ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client }, children);
     return { client, rendered: renderHook(() => useLastPoseAnalysis(exerciseId), { wrapper }) };
@@ -144,11 +151,10 @@ describe('useLastPoseAnalysis (spec fe-ai-trainer §2.3 "Hook")', () => {
   });
 
   it('AITR-07 có ai:use và exerciseId: gọi listPoseAnalyses đúng params, cache theo key', async () => {
-    mockedGetMe.mockResolvedValue(DEMO_ME);
     const page = { data: [makePoseAnalysis()], pagination: { next_cursor: null, has_more: false } };
     const spy = jest.spyOn(aiTrainer, 'listPoseAnalyses').mockResolvedValue(page);
 
-    const { client, rendered } = renderLast(15);
+    const { client, rendered } = renderLast(15, DEMO_ME);
     const { result } = await rendered;
 
     await waitFor(() => expect(result.current.data).toBe(page));
@@ -157,26 +163,48 @@ describe('useLastPoseAnalysis (spec fe-ai-trainer §2.3 "Hook")', () => {
     expect(client.getQueryData(['ai', 'pose-analyses', 15])).toBe(page);
   });
 
+  it('AITR-07 cache đã có me: mount hook không gọi lại getMe', async () => {
+    const page = { data: [makePoseAnalysis()], pagination: { next_cursor: null, has_more: false } };
+    jest.spyOn(aiTrainer, 'listPoseAnalyses').mockResolvedValue(page);
+
+    const { client, rendered } = renderLast(15, DEMO_ME);
+    const { result } = await rendered;
+
+    await waitFor(() => expect(result.current.data).toBe(page));
+    expect(mockedGetMe).not.toHaveBeenCalled();
+    expect(client.getQueryData(ME_QUERY_KEY)).toBe(DEMO_ME);
+  });
+
   it('AITR-07 thiếu ai:use: không gọi listPoseAnalyses', async () => {
-    mockedGetMe.mockResolvedValue(meWithout('ai:use'));
     const spy = jest.spyOn(aiTrainer, 'listPoseAnalyses');
 
-    const { client, rendered } = renderLast(15);
-    await rendered;
+    const { rendered } = renderLast(15, meWithout('ai:use'));
+    const { result } = await rendered;
 
-    await waitFor(() => expect(client.getQueryData(['auth', 'me'])).toBeDefined());
+    expect(result.current.fetchStatus).toBe('idle');
     expect(spy).not.toHaveBeenCalled();
+    expect(mockedGetMe).not.toHaveBeenCalled();
   });
 
   it('AITR-07 chưa có exerciseId: không gọi listPoseAnalyses dù có ai:use', async () => {
-    mockedGetMe.mockResolvedValue(DEMO_ME);
     const spy = jest.spyOn(aiTrainer, 'listPoseAnalyses');
 
-    const { client, rendered } = renderLast(undefined);
+    const { rendered } = renderLast(undefined, DEMO_ME);
     const { result } = await rendered;
 
-    await waitFor(() => expect(client.getQueryData(['auth', 'me'])).toBe(DEMO_ME));
     expect(spy).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe('idle');
+  });
+
+  it('AITR-07 cache chưa có me: không tự gọi getMe, không gọi listPoseAnalyses', async () => {
+    const spy = jest.spyOn(aiTrainer, 'listPoseAnalyses');
+
+    const { client, rendered } = renderLast(15);
+    const { result } = await rendered;
+
+    expect(result.current.fetchStatus).toBe('idle');
+    expect(mockedGetMe).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
+    expect(client.getQueryData(ME_QUERY_KEY)).toBeUndefined();
   });
 });
