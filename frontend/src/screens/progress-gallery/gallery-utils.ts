@@ -3,7 +3,7 @@
  * Không gọi API, không đọc state; màn hình và hook dùng lại để test được riêng.
  */
 import { API_BASE_URL } from '@/services/api/client';
-import type { UnitSystem } from '@/types/auth';
+import type { Me, UnitSystem } from '@/types/auth';
 import type {
   ComparisonListParams,
   PhotoAngle,
@@ -27,8 +27,11 @@ export const TITLE_MAX_LENGTH = 100;
 export const UNSUPPORTED_FORMAT_MESSAGE = 'Chỉ hỗ trợ ảnh JPEG hoặc PNG';
 export const FILE_TOO_LARGE_MESSAGE = 'Ảnh vượt quá 10 MB';
 
+/** Quyền của cả 4 endpoint gallery (spec §2.2 "Quyền", §6 ý 11); gọi tắt là PERM. */
+export const GALLERY_PERMISSION = 'progress_photo:manage_own';
+export const DEFAULT_SLIDER_POSITION = 0.5;
+
 const MAX_SELECTED_PHOTOS = 2;
-const DEFAULT_SLIDER_POSITION = 0.5;
 const CAPTION_SEPARATOR = ' · ';
 const API_PREFIX_PATTERN = /\/api\/v1\/?$/;
 const ABSOLUTE_URL_PATTERN = /^https?:\/\//;
@@ -62,6 +65,11 @@ const DEFAULT_FILE_NAMES: Record<UploadMimeType, string> = {
 
 export type PhotoMonthGroup = { key: string; title: string; data: ProgressPhoto[] };
 export type PhotoPair = { before: ProgressPhoto; after: ProgressPhoto };
+
+/** Chỉ dựa vào `me.permissions`, không suy từ tên role (doc 04 §7 ý 7); `me` chưa tải thì coi như chưa có quyền. */
+export function hasGalleryPermission(me: Me | undefined): boolean {
+  return me?.permissions.includes(GALLERY_PERMISSION) ?? false;
+}
 
 export function angleLabel(angle: PhotoAngle): string {
   return ANGLE_LABELS[angle];
