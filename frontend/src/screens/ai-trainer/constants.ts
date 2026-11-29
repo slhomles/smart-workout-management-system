@@ -11,8 +11,9 @@ export const WARNING_VIBRATION_MS = 300;
 export const POSE_MODEL_NAME = 'mediapipe_blazepose';
 
 /**
- * Phiên bản MediaPipe Tasks (backend nhận chuỗi 1–50 ký tự). Tạm lấy theo ví dụ trong
- * `backend/app/schemas/pose_analysis.py`; task cài binding camera (T03) sẽ đối chiếu với thư viện thật đã dùng.
+ * Phiên bản MediaPipe Tasks Vision (backend nhận chuỗi 1–50 ký tự). Binding `react-native-mediapipe-posedetection`
+ * 0.4.0 khai báo pod `MediaPipeTasksVision ~> 0.10.14` (iOS) và `tasks-vision:0.10.26` (Android); giữ mức tối
+ * thiểu chung 0.10.14, cũng là giá trị ví dụ trong `backend/app/schemas/pose_analysis.py`.
  */
 export const POSE_MODEL_VERSION = '0.10.14';
 

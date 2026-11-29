@@ -37,7 +37,22 @@
           "imageWidth": 160
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Ứng dụng cần camera để AI đếm rep và chỉnh tư thế",
+          "enableMicrophonePermission": false,
+          "enableFrameProcessors": true
+        }
+      ],
+      [
+        "react-native-mediapipe-posedetection",
+        {
+          "assetsPaths": ["./assets/models/"],
+          "ignoredPattern": "\\.md$"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false
