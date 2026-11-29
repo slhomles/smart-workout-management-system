@@ -73,6 +73,7 @@ Phần trên viết cho target **backend**. Brief ghi `TARGET`; với target kh�
 | Lệnh test | python venv trong brief, cwd `ai-services/` | cwd `frontend/`: `node node_modules/jest/bin/jest.js <file>`, `node node_modules/typescript/bin/tsc --noEmit`, `node node_modules/eslint/bin/eslint.js .` |
 | File core (khi `allow_core_changes: no`) | `ai-services/app/core/`, `app/main.py`, `app/contracts.py`, `tests/conftest.py` | `src/app/_layout.tsx`, `src/app/(tabs)/_layout.tsx`, `src/services/api/`, `src/styles/theme.ts`, file cấu hình jest/eslint/tsconfig/app.config |
 | Thư viện (khi `allow_new_dependencies: no`) | `ai-services/requirements*.txt` | `frontend/package.json`, `package-lock.json` (không chạy `npm install <gói>`) |
-| Không được | Gọi mạng, tải model trong test (dùng model giả), sửa hợp đồng ở một phía | Gọi backend thật trong jest; viết màu/kích thước cứng ngoài `theme.ts`; dùng logo, ảnh hay tên của app mẫu; tự bịa số liệu tập luyện (lấy theo `AGENT_RESOURCES.md` §2) |
+| Không được | Gọi mạng, tải model trong test (dùng model giả), sửa hợp đồng ở một phía | Gọi backend thật trong jest; viết màu/kích thước cứng ngoài `theme.ts`; dùng logo, ảnh hay tên của app mẫu; tự bịa số liệu tập luyện (lấy theo `AGENT_RESOURCES.md` §2); dùng bảng màu, font hay bố cục khác §8 |
+| Trước khi báo xong | — | Mở ảnh mẫu của màn bằng Read và so bố cục; đi hết checklist UI/UX `frontend-standards.md` §10.8 (nhãn trợ năng, vùng chạm, `FlatList`, `expo-image`, vùng an toàn, bàn phím, 4 trạng thái); chạy cổng nhanh và sửa mọi cảnh báo `[ui]` của `standards`, cảnh báo nào giữ lại thì nêu lý do trong báo cáo |
 
 Stage file theo đúng thư mục của target (ví dụ `git add frontend/src/screens/workout/...`).
