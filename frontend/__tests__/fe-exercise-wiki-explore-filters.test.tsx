@@ -101,9 +101,9 @@ async function waitPastDebounce() {
 /** Render rồi chờ danh sách và cả hai bộ lọc tải xong. */
 async function renderExploreLoaded() {
   await renderWithClient(<ExploreScreen />);
-  expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
-  expect(await screen.findByRole('button', { name: 'Lưng' })).toBeTruthy();
-  expect(await screen.findByRole('button', { name: 'Tạ đơn' })).toBeTruthy();
+  expect(await screen.findByText('Chèo tạ đơn một tay', {}, WAIT)).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Lưng' }, WAIT)).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Tạ đơn' }, WAIT)).toBeTruthy();
 }
 
 beforeEach(() => {
@@ -139,7 +139,7 @@ describe('ExploreScreen: tìm kiếm có debounce', () => {
     await fireEvent.press(button('Huỷ'));
     expect(screen.getByLabelText('Ô tìm kiếm').props.value).toBe('');
     await expectNewSearchCall(countBeforeCancel, { limit: 20 });
-    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    expect(await screen.findByText('Chèo tạ đơn một tay', {}, WAIT)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Xoá bộ lọc' })).toBeNull();
     expect(screen.queryByText('Xoá bộ lọc')).toBeNull();
 
@@ -198,7 +198,7 @@ describe('ExploreScreen: phân trang cursor', () => {
     await renderExploreLoaded();
 
     await pressAndExpectCall('Lưng', { limit: 20, muscle_group_id: [2] });
-    expect(await screen.findByText('Chèo tạ đòn')).toBeTruthy();
+    expect(await screen.findByText('Chèo tạ đòn', {}, WAIT)).toBeTruthy();
     await flushPromises();
 
     await fireEvent(screen.getByTestId('exercise-list'), 'onEndReached');
@@ -223,13 +223,13 @@ describe('ExploreScreen: lỗi của bộ lọc', () => {
     mockedListMuscleGroups.mockRejectedValueOnce(networkError()).mockResolvedValueOnce(MUSCLE_GROUPS);
     await renderWithClient(<ExploreScreen />);
 
-    expect(await screen.findByText('Không tải được nhóm cơ')).toBeTruthy();
-    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    expect(await screen.findByText('Không tải được nhóm cơ', {}, WAIT)).toBeTruthy();
+    expect(await screen.findByText('Chèo tạ đơn một tay', {}, WAIT)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Lưng' })).toBeNull();
 
     await fireEvent.press(button('Tải lại nhóm cơ'));
 
-    expect(await screen.findByRole('button', { name: 'Lưng' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Lưng' }, WAIT)).toBeTruthy();
     expect(mockedListMuscleGroups).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('Không tải được nhóm cơ')).toBeNull();
     expect(screen.getByText('Chèo tạ đơn một tay')).toBeTruthy();
@@ -240,13 +240,13 @@ describe('ExploreScreen: lỗi của bộ lọc', () => {
     mockedListEquipment.mockRejectedValueOnce(apiError(403, 'permission_denied')).mockResolvedValueOnce(EQUIPMENT_LIST);
     await renderWithClient(<ExploreScreen />);
 
-    expect(await screen.findByText('Không tải được thiết bị')).toBeTruthy();
-    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    expect(await screen.findByText('Không tải được thiết bị', {}, WAIT)).toBeTruthy();
+    expect(await screen.findByText('Chèo tạ đơn một tay', {}, WAIT)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Tạ đơn' })).toBeNull();
 
     await fireEvent.press(button('Tải lại thiết bị'));
 
-    expect(await screen.findByRole('button', { name: 'Tạ đơn' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Tạ đơn' }, WAIT)).toBeTruthy();
     expect(mockedListEquipment).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('Không tải được thiết bị')).toBeNull();
     expect(screen.getByText('Chèo tạ đơn một tay')).toBeTruthy();
