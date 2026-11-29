@@ -9,6 +9,7 @@ import { useMe } from '@/hooks/auth/useMe';
 import { useSetActions } from '@/hooks/workout/useSetActions';
 import { useWorkoutSession } from '@/hooks/workout/useWorkoutSession';
 import { AiTrainerButton } from '@/screens/ai-trainer/AiTrainerButton';
+import { hasPermission } from '@/screens/exercise-wiki/wiki-utils';
 import { screenErrorMessage } from '@/screens/profile/screen-error';
 import { useActiveWorkout } from '@/store/active-workout';
 import type { UnitSystem } from '@/types/auth';
@@ -21,6 +22,7 @@ import { SessionHeader } from './SessionHeader';
 import { SessionQueryStatus } from './SessionStatusViews';
 import { SetTable } from './SetTable';
 import { useSessionView } from './useSessionView';
+import { openVideoAnalysis } from './video/AnalyzeVideoButton';
 import { TextButton } from './WorkoutButtons';
 
 // Mã đã đăng ký ở Claude_api_respone.md §10.3; thông điệp theo spec §2.4. `permission_denied` và mã khác do
@@ -31,9 +33,12 @@ export function setActionErrorMessage(error: unknown): string | null {
   return error == null ? null : screenErrorMessage(error, SET_ERROR_MESSAGES);
 }
 
-type ContentProps = { session: WorkoutSession; unit: UnitSystem | null };
+// Quyền dùng chung cho mọi tính năng AI, kể cả phân tích video (doc 04 §2.1; spec fe-video-analysis §6 ý 3).
+const AI_USE = 'ai:use';
 
-function SessionContent({ session, unit }: ContentProps) {
+type ContentProps = { session: WorkoutSession; unit: UnitSystem | null; canAnalyzeVideo: boolean };
+
+function SessionContent({ session, unit, canAnalyzeVideo }: ContentProps) {
   const view = useSessionView(session);
   const actions = useSetActions(session.id);
   // Đồng hồ trong store chỉ thuộc về buổi này khi `sessionId` khớp (store giữ một buổi).
@@ -64,6 +69,7 @@ function SessionContent({ session, unit }: ContentProps) {
           actionError={setActionErrorMessage(actions.error)}
           onConfirm={(body) => actions.confirm({ sessionExerciseId: current.item.id, body, restSeconds: current.target?.rest_seconds })}
           onDelete={(set) => actions.remove({ sessionExerciseId: current.item.id, setId: set.id })}
+          onAnalyzeVideo={canAnalyzeVideo ? (set) => openVideoAnalysis(set, current.item.exercise.name) : undefined}
         />
       )}
       <AiTrainerButton sessionId={session.id} exercise={current} />
@@ -88,5 +94,12 @@ export default function WorkoutSessionScreen() {
   if (session.data === undefined) return <SessionQueryStatus query={session} />;
   if (me.data === undefined) return <SessionQueryStatus query={me} />;
   if (isFinished) return <Screen><LoadingState /></Screen>;
-  return <SessionContent session={session.data} unit={me.data.unit_system} />;
+  // Ẩn/hiện lối vào AI chỉ theo `me.permissions` (doc 04 §7 ý 7).
+  return (
+    <SessionContent
+      session={session.data}
+      unit={me.data.unit_system}
+      canAnalyzeVideo={hasPermission(me.data, AI_USE)}
+    />
+  );
 }
