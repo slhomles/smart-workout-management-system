@@ -1,5 +1,6 @@
 // Thẻ một lần phân tích video (spec fe-video-analysis §2.2 ý 6; §4 "Giao diện"): thẻ `surface` bo `radius.card`,
-// dòng trạng thái (icon + chữ, màu không là tín hiệu duy nhất) và giờ gửi. Bọc `React.memo` cho `FlatList` (§10.6).
+// dòng trạng thái (icon + chữ, màu không là tín hiệu duy nhất), giờ gửi và phần kết quả theo trạng thái.
+// Bọc `React.memo` cho `FlatList` (§10.6).
 import { Ionicons } from '@expo/vector-icons';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -9,6 +10,7 @@ import { spacing, radius, useTheme } from '@/styles/theme';
 import type { VideoJob, VideoJobStatus } from '@/types/video-jobs';
 
 import { formatJobTime, VIDEO_JOB_STATUS_LABELS } from './video-job-format';
+import { VideoJobResult } from './VideoJobResult';
 
 const STATUS_ICON_SIZE = 20;
 
@@ -47,11 +49,12 @@ function StatusLine({ status }: { status: VideoJobStatus }) {
 function VideoJobCardView({ job }: { job: VideoJob }) {
   const theme = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: theme.surface }]}>
+    <View testID={`video-job-${job.id}`} style={[styles.card, { backgroundColor: theme.surface }]}>
       <StatusLine status={job.status} />
       <AppText variant="meta" color={theme.textMuted}>
         {`Gửi lúc ${formatJobTime(job.created_at)}`}
       </AppText>
+      <VideoJobResult job={job} />
     </View>
   );
 }
