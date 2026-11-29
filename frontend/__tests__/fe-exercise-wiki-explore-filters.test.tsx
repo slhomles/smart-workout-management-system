@@ -49,8 +49,9 @@ const mockedListMuscleGroups = jest.mocked(listMuscleGroups);
 const mockedListEquipment = jest.mocked(listEquipment);
 const mockedGetMedia = jest.mocked(getMedia);
 
-// Debounce dùng timer thật (spec §5 "Quy ước chung"): `waitFor` cần dài hơn 300 ms mặc định của hằng debounce.
-const WAIT = { timeout: 3000 };
+// Debounce dùng timer thật 300 ms (spec §5 "Quy ước chung"), và khi cổng chạy cả suite song song với --coverage
+// lần render/tải đầu có thể chậm vài giây, nên chờ tới 10s (vẫn dưới `jest.setTimeout(20_000)` ở trên).
+const WAIT = { timeout: 10_000 };
 // Chờ quá `SEARCH_DEBOUNCE_MS = 300` (spec §2.3) để chắc từ khoá đã qua debounce. Số chép từ spec, không import.
 const PAST_DEBOUNCE_MS = 500;
 
