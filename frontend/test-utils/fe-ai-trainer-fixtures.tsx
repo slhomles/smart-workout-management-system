@@ -3,16 +3,25 @@
  * `SQ_DETAIL`, buổi `WS`, mục tiêu `TARGET_SE1`, hiệp đã lưu `SAVED_SET`. Rule và khung hình ở
  * `fe-ai-trainer-pose-data.ts`. Đặt ngoài `__tests__/` vì `testMatch` coi mọi file trong đó là bộ test.
  */
+import type { Me } from '@/types/auth';
 import type { ExerciseDetail } from '@/types/exercise-wiki';
 import type { RepEvent } from '@/types/pose';
 import type { ExerciseSetDetail, PlanExerciseTarget, WorkoutSession } from '@/types/workout';
 
+import { DEMO_ME } from './fe-workout-fixtures';
 import { SQUAT } from './fe-workout-plan-data';
 import { exerciseSet, sessionExercise } from './fe-workout-session-data';
 
 export * from './fe-ai-trainer-pose-data';
 
 const INTERMEDIATE = { id: 2, code: 'intermediate', name: 'Trung cấp', rank: 2 };
+
+/** `me` của màn AI (spec §5 "Fixture"): `ai:use`, `workout:manage_own`, `exercise:read`, hệ mét. */
+export const ME_AI: Me = {
+  ...DEMO_ME,
+  unit_system: 'metric',
+  permissions: ['exercise:read', 'workout:manage_own', 'ai:use'],
+};
 
 /** `barbell-back-squat` theo seed; chỉ giữ 3 lỗi spec dùng (id 1, 2, 4). */
 export const SQ_DETAIL: ExerciseDetail = {
