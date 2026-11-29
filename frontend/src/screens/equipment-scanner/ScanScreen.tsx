@@ -3,9 +3,11 @@
 // duy nhất, khung quét và vùng trạng thái nằm trong `ListHeaderComponent` để không lồng danh sách trong `ScrollView`.
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useMemo } from 'react';
+import { FlatList, type ListRenderItemInfo, Pressable, StyleSheet, View } from 'react-native';
 
-import { EmptyState, Screen, ScreenHeader } from '@/components/common';
+import { EmptyState, Screen, ScreenHeader, SectionHeader } from '@/components/common';
+import { useAddToWorkout } from '@/hooks/equipment-scanner/useAddToWorkout';
 import { hasPermission } from '@/screens/exercise-wiki/wiki-utils';
 import { MeStates } from '@/screens/profile/MeStates';
 import { sizes, spacing, useTheme } from '@/styles/theme';
@@ -15,14 +17,23 @@ import type { SuggestedExercise } from '@/types/equipment-scanner';
 import { ScanActions } from './ScanActions';
 import { ScanFrame } from './ScanFrame';
 import { ScanStatus } from './ScanStatus';
+import { SuggestionRow } from './SuggestionRow';
 import { type ScanFlow, useScanFlow } from './useScanFlow';
 
 type ScanAccess = { canManageWorkout: boolean };
 
-// Danh sách bài gợi ý (`suggested_exercises` khi `is_confident`) được cắm vào ở bước sau của module;
-// hiện màn chỉ dựng khung `FlatList` nên dữ liệu luôn rỗng.
 const NO_SUGGESTIONS: SuggestedExercise[] = [];
-const renderSuggestion = () => null;
+
+/**
+ * Bài gợi ý chỉ có khi đã nhận ra thiết bị và server báo `is_confident` (spec §2.2 "4 trạng thái", §6 ý 9);
+ * client không tự tính ngưỡng và giữ nguyên thứ tự server trả (§6 ý 12). `null` nghĩa là không hiện mục gợi ý.
+ */
+function suggestionsOf(scan: ScanFlow['scan']): SuggestedExercise[] | null {
+  const result = scan.data;
+  if (scan.isPending || scan.isError || !result) return null;
+  if (result.predicted_equipment_id === null || !result.is_confident) return null;
+  return result.suggested_exercises;
+}
 
 /** Nút "Quay lại" chỉ có icon nằm ngoài danh sách để luôn bấm được, kể cả khi đang tải `me` hay thiếu quyền. */
 function ScanHeader() {
@@ -44,27 +55,46 @@ function ScanHeader() {
   );
 }
 
-function ScanPanel({ flow }: { flow: ScanFlow }) {
+function ScanPanel({ flow, hasSuggestions }: { flow: ScanFlow; hasSuggestions: boolean }) {
   return (
     <View style={styles.panel}>
       <ScanFrame uri={flow.asset?.uri ?? null} />
       <ScanActions isDisabled={flow.scan.isPending} pickError={flow.pickError} onPick={flow.pick} />
       <ScanStatus scan={flow.scan} onRetry={flow.retry} />
+      {hasSuggestions && <SectionHeader title="Bài tập gợi ý" />}
     </View>
   );
 }
 
 function ScanContent({ access }: { access: ScanAccess }) {
   const flow = useScanFlow();
+  // Mutation "Thêm vào buổi tập" sống ở đây để phần phản hồi ("Đã thêm …", lỗi, "Mở buổi tập") đọc cùng trạng thái.
+  const addToWorkout = useAddToWorkout();
+  const { isPending: isAdding, mutate: addExercise } = addToWorkout;
+  const suggestions = suggestionsOf(flow.scan);
+  const exercises = suggestions ?? NO_SUGGESTIONS;
+  const { canManageWorkout } = access;
+  // Dòng gợi ý đọc quyền và trạng thái đang thêm, nên danh sách phải vẽ lại khi một trong hai đổi.
+  const rowState = useMemo(() => ({ canManageWorkout, isAdding }), [canManageWorkout, isAdding]);
+  const renderSuggestion = ({ item, index }: ListRenderItemInfo<SuggestedExercise>) => (
+    <SuggestionRow
+      exercise={item}
+      canManageWorkout={canManageWorkout}
+      isAdding={isAdding}
+      onAdd={addExercise}
+      isFirst={index === 0}
+      isLast={index === exercises.length - 1}
+    />
+  );
   return (
     <FlatList
       testID="scan-screen-list"
-      data={NO_SUGGESTIONS}
+      data={exercises}
       keyExtractor={(exercise) => String(exercise.exercise_id)}
       renderItem={renderSuggestion}
-      // Dòng gợi ý đọc quyền thêm vào buổi tập nên danh sách phải vẽ lại khi quyền đổi.
-      extraData={access}
-      ListHeaderComponent={<ScanPanel flow={flow} />}
+      extraData={rowState}
+      ListHeaderComponent={<ScanPanel flow={flow} hasSuggestions={suggestions !== null} />}
+      ListEmptyComponent={suggestions === null ? undefined : <EmptyState title="Chưa có bài tập cho thiết bị này" icon="barbell-outline" />}
       contentContainerStyle={styles.list}
     />
   );
