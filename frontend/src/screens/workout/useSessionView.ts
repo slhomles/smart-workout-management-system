@@ -48,3 +48,5 @@ export function useSessionView(session: WorkoutSession) {
     setExtraRows((current) => ({ ...current, [sessionExerciseId]: (current[sessionExerciseId] ?? 0) + 1 }));
   return { exercises, selectedIndex, selected: exercises[selectedIndex], select: setPickedIndex, addRow };
 }
+
+export type SessionView = ReturnType<typeof useSessionView>;

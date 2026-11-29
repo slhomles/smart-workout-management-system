@@ -57,6 +57,16 @@ export function setRow(setNo: number) {
   return within(screen.getByLabelText(`Hiệp ${setNo}`));
 }
 
+/** Nút theo `accessibilityLabel` (spec §2.4: nhãn = chữ trên nút). */
+export function button(label: string) {
+  return screen.getByRole('button', { name: label });
+}
+
+/** Giá trị hiện tại của ô nhập theo nhãn ("Số rep", "Mức tạ", "Số giây"). */
+export function inputValue(label: string): unknown {
+  return screen.getByLabelText(label).props.value;
+}
+
 /** Chờ bảng hiệp hiện và cột "Lần trước" của hàng 1 có giá trị (ws-prev đã tải). */
 export async function waitForPrevious(text = '8 × 60 kg'): Promise<void> {
   await screen.findByLabelText('Hiệp 1', {}, WAIT);
