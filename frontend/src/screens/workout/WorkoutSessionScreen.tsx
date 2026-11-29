@@ -8,6 +8,7 @@ import { LoadingState, Screen } from '@/components/common';
 import { useMe } from '@/hooks/auth/useMe';
 import { useSetActions } from '@/hooks/workout/useSetActions';
 import { useWorkoutSession } from '@/hooks/workout/useWorkoutSession';
+import { AiTrainerButton } from '@/screens/ai-trainer/AiTrainerButton';
 import { screenErrorMessage } from '@/screens/profile/screen-error';
 import { useActiveWorkout } from '@/store/active-workout';
 import type { UnitSystem } from '@/types/auth';
@@ -65,6 +66,7 @@ function SessionContent({ session, unit }: ContentProps) {
           onDelete={(set) => actions.remove({ sessionExerciseId: current.item.id, setId: set.id })}
         />
       )}
+      <AiTrainerButton sessionId={session.id} exercise={current} />
       {current && <TextButton label="Thêm hiệp" onPress={() => view.addRow(current.item.id)} />}
       <FinishSessionPanel sessionId={session.id} exercises={view.exercises} />
     </Screen>
