@@ -107,9 +107,16 @@ describe('Quyền vào màn AI (spec fe-ai-trainer §2.2 "Quyền")', () => {
     jest.mocked(getMe).mockRejectedValueOnce(apiError(500, 'internal_error'));
     await renderTrainer();
 
-    await fireEvent.press(await screen.findByRole('button', { name: 'Thử lại' }, WAIT));
-    await waitFor(() => expect(getMe).toHaveBeenCalledTimes(2), WAIT);
+    const retry = await screen.findByRole('button', { name: 'Thử lại' }, WAIT);
+    // Trước khi bấm chỉ có lần gọi lỗi ban đầu: lần gọi sau đó chắc chắn do "Thử lại".
+    const callsBeforeRetry = jest.mocked(getMe).mock.calls.length;
+    expect(callsBeforeRetry).toBe(1);
+    await fireEvent.press(retry);
+    // Không đếm đúng 2: khi intro hiện, `useLastPoseAnalysis` mount thêm observer `useMe` và refetch `me` đã cũ
+    // (staleTime 0), nên số lần gọi có thể đã là 3 trước lần kiểm đầu tiên của `waitFor`.
+    await waitFor(() => expect(jest.mocked(getMe).mock.calls.length).toBeGreaterThan(callsBeforeRetry), WAIT);
     expect(await screen.findByText(SQ_DETAIL.name, {}, WAIT)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
   });
 });
 
