@@ -55,6 +55,7 @@ out/
 *.pth
 *.onnx
 *.tflite
+*.task
 *.h5
 *.pkl
 *.joblib

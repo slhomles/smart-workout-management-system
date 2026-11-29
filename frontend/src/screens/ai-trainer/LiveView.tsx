@@ -1,0 +1,107 @@
+// Camera phủ toàn màn và lớp phủ theo giai đoạn (spec fe-ai-trainer §2.2 "aligning", "tracking", "summary",
+// "Bỏ kết quả"; §4: nút tròn mờ "Quay lại", "Đổi camera" ở trên, trong vùng an toàn).
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { PoseCamera } from '@/screens/ai-trainer/camera';
+import { spacing, useTheme } from '@/styles/theme';
+import type { ExerciseMistake } from '@/types/exercise-wiki';
+
+import { AiSummary } from './AiSummary';
+import { AligningOverlay } from './AligningOverlay';
+import { ConfirmDiscard } from './ConfirmDiscard';
+import { RoundIconButton } from './RoundIconButton';
+import { TrackingOverlay } from './TrackingOverlay';
+import type { SessionTarget } from './trainer-access';
+import { needsDiscardConfirm, type TrainerFlow } from './useTrainerFlow';
+
+type Props = {
+  flow: TrainerFlow;
+  mistakes: readonly ExerciseMistake[];
+  /** Hiệp sẽ ghi (chế độ hiệp); `null` ở chế độ tự do. */
+  session: SessionTarget | null;
+  onCameraError: (message: string) => void;
+  onBack: () => void;
+};
+
+type LeaveActions = { requestBack: () => void; requestRetry: () => void; discard: () => void };
+
+/** "Quay lại"/"Tập lại" qua khung xác nhận khi còn kết quả chưa lưu (spec §2.2 "Bỏ kết quả"). */
+function leaveActions(flow: TrainerFlow, onBack: () => void): LeaveActions {
+  return {
+    requestBack: () => (needsDiscardConfirm(flow) ? flow.askDiscard('back') : onBack()),
+    requestRetry: () => flow.askDiscard('retry'),
+    discard: () => {
+      if (flow.confirm === 'retry') {
+        flow.restartAligning();
+        return;
+      }
+      flow.cancelDiscard();
+      onBack();
+    },
+  };
+}
+
+type OverlayProps = Pick<Props, 'flow' | 'mistakes' | 'session'> & { leave: LeaveActions };
+
+function PhaseOverlay({ flow, mistakes, session, leave }: OverlayProps) {
+  if (flow.phase === 'summary' && flow.result !== null) {
+    return (
+      <AiSummary
+        result={flow.result}
+        mistakes={mistakes}
+        session={session}
+        onRetry={leave.requestRetry}
+        onBack={leave.requestBack}
+        onSetSaved={flow.markSaved}
+      />
+    );
+  }
+  if (flow.phase === 'tracking' && flow.tracking !== null) {
+    return (
+      <TrackingOverlay
+        snapshot={flow.tracking}
+        mistakes={mistakes}
+        isMirrored={flow.facing === 'front'}
+        onStop={flow.stop}
+      />
+    );
+  }
+  return <AligningOverlay alignment={flow.alignment} />;
+}
+
+function TopBar({ flow, onBack }: Pick<Props, 'flow' | 'onBack'>) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.topBar, { top: insets.top + spacing.lg }]} pointerEvents="box-none">
+      <RoundIconButton icon="chevron-back" label="Quay lại" isOnCamera onPress={onBack} />
+      {flow.isActive && (
+        <RoundIconButton icon="camera-reverse-outline" label="Đổi camera" isOnCamera onPress={flow.toggleFacing} />
+      )}
+    </View>
+  );
+}
+
+export function LiveView({ flow, mistakes, session, onCameraError, onBack }: Props) {
+  const theme = useTheme();
+  const leave = leaveActions(flow, onBack);
+  return (
+    <View style={[styles.fill, { backgroundColor: theme.background }]}>
+      <PoseCamera facing={flow.facing} isActive={flow.isActive} onPose={flow.handleFrame} onError={onCameraError} />
+      <PhaseOverlay flow={flow} mistakes={mistakes} session={session} leave={leave} />
+      <TopBar flow={flow} onBack={leave.requestBack} />
+      {flow.confirm !== null && <ConfirmDiscard onDiscard={leave.discard} onStay={flow.cancelDiscard} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  topBar: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+});
