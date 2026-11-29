@@ -69,7 +69,7 @@ src/
 - Dùng component chung §8.2 (`ScreenHeader`, `Chip`, `HeroCard`, `ListItem`, `GradientButton`, …) cùng `Screen`, `TextField`, `EmptyState`, `ErrorState`, `LoadingState`. Thiếu component thì thêm vào `components/`, cùng phong cách.
 - Mỗi màn hình gọi API PHẢI có đủ 4 trạng thái: đang tải, lỗi (có nút thử lại), rỗng, có dữ liệu.
 - Chữ hiển thị bằng tiếng Việt. Số theo định dạng Việt Nam (`1.234,5`), ngày `dd/mm/yyyy`.
-- Phần tử bấm được cao tối thiểu 44 pt và có `accessibilityLabel`.
+- Phần tử bấm được cao tối thiểu 44 pt và có nhãn cho trình đọc màn hình theo §10.1.
 - Chỉ học phong cách và bố cục của app mẫu, KHÔNG dùng logo, tên, ảnh người mẫu, hình động tác hay quảng cáo của app mẫu. Ảnh và GIF bài tập lấy từ backend (nguồn ở `AGENT_RESOURCES.md` §1).
 
 ## 5. Kích thước và đặt tên
@@ -97,7 +97,7 @@ src/
 
 ## 7. Kiểm tra bằng máy (agent flow)
 
-Spec có `target: frontend` thì `check_done.py` chạy các cổng `spec`, `protected`, `clean`, `tsc`, `eslint`, `jest`, `tc`, `coverage`. Cổng `standards` áp dụng các ngưỡng ở §5 cho file `.ts`/`.tsx`; như bản Python (`coding-standards.md` §6), đây chỉ là cảnh báo. Agent không nhìn thấy giao diện, nên owner PHẢI mở app trên điện thoại kiểm tra sau khi module merge, thấy lỗi thì chạy lại module.
+Spec có `target: frontend` thì `check_done.py` chạy các cổng `spec`, `protected`, `clean`, `tsc`, `eslint`, `jest`, `tc`, `coverage`. Cổng `standards` áp dụng các ngưỡng ở §5 cho file `.ts`/`.tsx`, và quét tĩnh các lỗi UI/UX ở §10.7 (dòng có nhãn `[ui]`) trên file `.tsx` được thêm hoặc sửa; như bản Python (`coding-standards.md` §6), đây chỉ là cảnh báo. Orchestrator PHẢI đọc từng cảnh báo `[ui]`: sửa, hoặc ghi lý do giữ lại trong `REPORT.md`. Agent không nhìn thấy giao diện, nên owner PHẢI mở app trên điện thoại kiểm tra sau khi module merge, thấy lỗi thì chạy lại module.
 
 ## 8. Giao diện mẫu, design system và bản đồ màn hình
 
@@ -175,3 +175,80 @@ Nội dung bài tập (tên tiếng Việt, các bước, GIF, ảnh) lấy từ
 - [ ] Mỗi test case trong spec có test jest mang đúng ID
 - [ ] `tsc`, `eslint`, `jest` sạch; không có `any`, không `console.log`
 - [ ] Không sửa file core, không thêm thư viện khi spec chưa cho phép
+- [ ] Đã đi hết checklist UI/UX §10.8; mọi cảnh báo `[ui]` của cổng `standards` đã sửa hoặc có lý do trong `REPORT.md`
+
+## 10. Chất lượng UI/UX (rút từ bộ quy tắc ui-ux-pro-max)
+
+Mục này lấy các quy tắc dành cho app di động của bộ quy tắc ui-ux-pro-max (`references/pro-rules.md`, `references/quick-reference.md` §1–§3, stack `react-native`), lọc theo stack của dự án. Agent trong worktree không gọi được skill nên đọc mục này thay thế.
+
+**Thứ tự ưu tiên:** ảnh mẫu `docs/ui-refs/home-workout/` và token §8 quyết định **bố cục, màu, font, bo góc**. Bộ quy tắc này chỉ bổ sung **khả năng tiếp cận, tương tác, bố cục an toàn, hiệu năng**. Bảng màu, font hay kiểu trang mà công cụ ui-ux-pro-max gợi ý (ví dụ cam/nền tối, font Barlow, bố cục landing page) KHÔNG được dùng thay §8.
+
+### 10.1. Khả năng tiếp cận (mức nghiêm trọng cao nhất)
+
+- Nút có chữ hiển thị: `accessibilityRole="button"` (hoặc `link`, `tab`…), nhãn đọc từ chữ. Nút **chỉ có icon** (back, đóng, menu, "+20s"): PHẢI có `accessibilityLabel` tiếng Việt mô tả hành động ("Quay lại", "Đóng").
+- Ô nhập (`TextInput`) PHẢI có `accessibilityLabel` trùng nhãn hiển thị; nhãn luôn hiện, không dùng placeholder thay nhãn. Lỗi hiện ngay dưới ô.
+- Trạng thái chọn, bật, mở PHẢI khai báo bằng `accessibilityState` (`selected`, `checked`, `disabled`, `expanded`); chip lọc, tab, công tắc đều cần.
+- Icon trang trí cạnh chữ: ẩn khỏi trình đọc màn hình (`accessible={false}` hoặc `importantForAccessibility="no"`). Ảnh hoặc icon mang nghĩa mà không có chữ đi kèm: có nhãn.
+- Không dùng **màu là tín hiệu duy nhất**: trạng thái phục hồi (đỏ, vàng, xanh), lỗi tư thế, cấp độ PHẢI kèm chữ hoặc icon.
+- Độ tương phản chữ thường ≥ 4,5:1, chữ lớn và icon mang nghĩa ≥ 3:1, ở **cả chế độ sáng và tối**. Token `textMuted` chỉ dùng cho chữ phụ; không đặt chữ `textMuted` trên nền `surfaceMuted` cho nội dung quan trọng.
+- Thứ tự đọc của trình đọc màn hình theo thứ tự hiển thị. Chữ co giãn theo cỡ chữ hệ thống mà không vỡ bố cục (không đặt chiều cao cố định cho khối chữ).
+- Không dùng emoji làm icon; icon chỉ lấy từ `@expo/vector-icons`, một kiểu (đặc hoặc viền) cho mỗi cấp.
+
+### 10.2. Chạm và tương tác
+
+- Vùng chạm ≥ 44 × 44 pt (iOS) và ≥ 48 × 48 dp (Android); icon nhỏ thì mở rộng bằng `hitSlop` hoặc padding. Khoảng cách giữa hai vùng chạm ≥ 8.
+- Dùng `Pressable` (không dùng `TouchableOpacity`, `TouchableHighlight` cho code mới), có phản hồi khi nhấn (độ mờ hoặc nền) trong khoảng 80–150 ms, KHÔNG làm thay đổi kích thước hay xê dịch bố cục.
+- Nút đang xử lý: khoá bấm lặp (`disabled`) và hiện chỉ báo đang tải; nút bị khoá trông rõ là bị khoá.
+- Thao tác chỉ bằng vuốt hoặc kéo (thanh so sánh Before/After, xoá bằng vuốt) PHẢI có nút thay thế.
+- Thao tác phá huỷ (xoá ảnh, huỷ buổi tập, đăng xuất mọi thiết bị) PHẢI hỏi xác nhận.
+- Màn đang tập và đồng hồ nghỉ: nút chính đặt ở nửa dưới màn hình, trong tầm ngón cái.
+
+### 10.3. Bố cục an toàn
+
+- Header, thanh tab, thanh nút cố định ở đáy PHẢI nằm trong vùng an toàn (`SafeAreaView` hoặc `useSafeAreaInsets`); nội dung cuộn có khoảng đệm để không bị thanh cố định che.
+- Màn có ô nhập dùng `KeyboardAvoidingView` (hoặc tương đương), bàn phím không che ô đang nhập; `keyboardType` đúng loại (`email-address`, `numeric`, `decimal-pad`), `textContentType`/`autoComplete` cho email và mật khẩu, cho phép dán mật khẩu.
+- Nhịp khoảng cách 4/8 theo token §8.1; kiểm tra trên màn hình nhỏ (rộng 375) và lớn, không cuộn ngang ngoài băng chuyền có chủ đích.
+
+### 10.4. Màu, chữ và chế độ tối
+
+- Mọi màu lấy từ token của `theme.ts` (§8.1), kể cả màu chữ trên nhãn (`tagPeach`) và màu trong biểu đồ; KHÔNG viết mã hex trong màn hình hay component.
+- Chế độ tối PHẢI tự kiểm tra riêng: chữ, viền, đường chia và trạng thái nhấn vẫn phân biệt được; không suy ra từ chế độ sáng.
+- Cỡ chữ thân bài ≥ 16 (token `body`); chữ dưới 12 không dùng cho nội dung.
+
+### 10.5. Trạng thái và phản hồi
+
+- 4 trạng thái của §4 (tải, lỗi có "Thử lại", rỗng, dữ liệu). Tải lâu hơn khoảng 300 ms thì hiện khung xương (skeleton) hoặc `LoadingState`, giữ chỗ để bố cục không nhảy khi dữ liệu về.
+- Lỗi viết bằng tiếng Việt, nói rõ nguyên nhân và cách xử lý; lỗi form hiện tại từng ô theo `details[].field`.
+- Thao tác thành công (lưu hiệp, ghi cân nặng) có phản hồi ngắn (toast hoặc đổi trạng thái), không chỉ im lặng.
+- Hoạt ảnh 150–300 ms, có ý nghĩa (chuyển trạng thái, phản hồi), tôn trọng tuỳ chọn giảm chuyển động (`AccessibilityInfo.isReduceMotionEnabled`); đồng hồ đếm ngược và vòng tiến độ vẫn hiện số khi tắt hoạt ảnh.
+
+### 10.6. Hiệu năng danh sách và ảnh
+
+- Danh sách dài hoặc phân trang (bài tập, lịch sử buổi tập, ảnh tiến độ) dùng `FlatList`/`SectionList` với `keyExtractor`, item được `React.memo`; KHÔNG dùng `ScrollView` kèm `.map()` cho danh sách không cố định. Phân trang cursor gọi `fetchNextPage` trong `onEndReached`.
+- Ảnh và GIF dùng `expo-image` (có cache, `contentFit`, placeholder), KHÔNG dùng `Image` của `react-native`; khung ảnh có kích thước cố định để tránh nhảy bố cục.
+- Không tạo hàm hoặc object style mới trong mỗi lần render của item danh sách; style để trong `StyleSheet.create`.
+
+### 10.7. Kiểm tra bằng máy (cảnh báo `[ui]` của cổng `standards`)
+
+| Cảnh báo | Quy tắc |
+|---|---|
+| Màu viết cứng (chuỗi `'#…'`) ngoài `theme.ts` | §10.4 |
+| `TouchableOpacity` / `TouchableHighlight` / `TouchableWithoutFeedback` | §10.2 |
+| `Image` nhập từ `react-native` | §10.6 |
+| Emoji trong giao diện | §10.1 |
+| `<Pressable>` chỉ có icon mà thiếu `accessibilityLabel`; `<Pressable>` có chữ mà thiếu `accessibilityRole`; `<TextInput>` thiếu `accessibilityLabel` | §10.1 |
+| `ScrollView` cùng `.map()` trong một file | §10.6 |
+
+Máy chỉ bắt được dấu hiệu; các quy tắc còn lại của §10 do orchestrator review bằng mắt khi đọc diff.
+
+### 10.8. Checklist UI/UX trước khi báo xong một màn hình
+
+- [ ] Đã mở ảnh mẫu của màn (§8.3), thứ tự các khối và component khớp mẫu; khác mẫu thì có lý do trong spec
+- [ ] Nút có chữ có `accessibilityRole`; nút chỉ có icon và ô nhập có `accessibilityLabel`; trạng thái khai báo bằng `accessibilityState`
+- [ ] Vùng chạm ≥ 44 pt, có phản hồi khi nhấn, không xê dịch bố cục; nút đang xử lý bị khoá
+- [ ] Màu không là tín hiệu duy nhất; tương phản đạt ở cả sáng và tối
+- [ ] Vùng an toàn, bàn phím, `keyboardType` đúng; nội dung không bị thanh cố định che
+- [ ] Danh sách dài dùng `FlatList`; ảnh dùng `expo-image` có khung cố định
+- [ ] Có skeleton hoặc `LoadingState`, lỗi tiếng Việt kèm cách xử lý, phản hồi khi thành công
+- [ ] Thao tác phá huỷ có xác nhận; thao tác vuốt có nút thay thế
+- [ ] Không còn cảnh báo `[ui]` chưa giải thích

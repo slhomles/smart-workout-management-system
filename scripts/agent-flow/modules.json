@@ -437,6 +437,26 @@
         "set-rep-tempo"
       ],
       "notes": "Từ hiệp tập: tải video lên, theo dõi trạng thái job, xem kết quả (video khung xương, điểm, rep). Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+    },
+    "fe-ui-polish": {
+      "title": "FE rà soát UI/UX theo frontend-standards §10 và ảnh mẫu",
+      "target": "frontend",
+      "feature": null,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "fe-auth",
+        "fe-exercise-wiki",
+        "fe-equipment-scanner",
+        "fe-workout",
+        "fe-dashboard",
+        "fe-progress-gallery",
+        "fe-pose-logic",
+        "fe-ai-trainer",
+        "fe-video-analysis"
+      ],
+      "notes": "Chạy sau cùng: rà toàn bộ frontend/src theo docs/guides/frontend-standards.md §10 (trợ năng, vùng chạm, bàn phím, FlatList, expo-image, màu) và thứ tự khối theo §8.3 + docs/ui-refs/home-workout/. Không thêm chức năng, không đổi API. Spec viết tay: docs/features/fe-ui-polish.md."
     }
   }
 }
