@@ -76,7 +76,7 @@ Frontmatter `target` (mặc định `backend`) chọn thư mục code, bộ cổ
 | `frontend` | `frontend/` | spec, protected, clean, tsc, eslint, jest, tc, coverage, standards | Node.js + npm; cổng tự `npm ci` khi `node_modules` lệch `package-lock.json` (`check_frontend.py`) |
 
 - Frontend gắn test case bằng ID ở đầu tên test jest (`it('FEA-01 …')`).
-- Cổng `standards` của frontend lấy cảnh báo kích thước từ eslint (`max-lines`, `max-lines-per-function`, `max-params`, `max-depth`, `complexity`).
+- Cổng `standards` của frontend lấy cảnh báo kích thước từ eslint (`max-lines`, `max-lines-per-function`, `max-params`, `max-depth`, `complexity`), cộng cảnh báo UI/UX `[ui]` do `check_frontend.ui_warnings` quét tĩnh trên file `.tsx` thêm hoặc sửa: màu viết cứng, `Touchable*`, `Image` của react-native, emoji, nút hoặc ô nhập thiếu nhãn trợ năng, `ScrollView` kèm `.map()` (`frontend-standards.md` §10.7). Vẫn chỉ là cảnh báo; orchestrator review theo §10.8 và so màn với ảnh mẫu `docs/ui-refs/home-workout/`.
 - Mỗi target có bản tóm tắt quy tắc riêng (`_shared/rules-digest[-<target>].md`), lập từ danh sách `DIGEST_SOURCES` trong `run_flow.py`.
 
 ### Phụ thuộc giữa module (`depends_on` trong `modules.json`)

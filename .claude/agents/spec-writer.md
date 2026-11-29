@@ -76,5 +76,6 @@ Danh mục có `target: ai-services` hoặc `target: frontend` thì ghi đúng `
     - hiển thị đúng dữ liệu, đủ 4 trạng thái (tải, lỗi, rỗng, dữ liệu);
     - gọi đúng endpoint và tham số;
     - xử lý `error.code`, điều hướng;
-    - logic thuần (định dạng, tính toán).
-  - KHÔNG viết TC kiểu "giống ảnh mẫu"; phần giao diện ghi ở mục 4 để agent đọc ảnh.
+    - logic thuần (định dạng, tính toán);
+    - trợ năng kiểm được bằng máy (`frontend-standards.md` §10.1): nút chỉ có icon tìm được bằng `getByLabelText`, nút có chữ bằng `getByRole('button', { name })`, chip/tab có `accessibilityState.selected`, nút đang gửi bị `disabled`.
+  - KHÔNG viết TC kiểu "giống ảnh mẫu"; phần giao diện ghi ở mục 4 để agent đọc ảnh, kèm các quy tắc UI/UX §10 áp dụng cho từng màn (ví dụ danh sách phân trang dùng `FlatList`, màn có ô nhập cần xử lý bàn phím, thao tác xoá cần xác nhận).
