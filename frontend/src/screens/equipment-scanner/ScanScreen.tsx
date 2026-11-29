@@ -14,6 +14,7 @@ import { sizes, spacing, useTheme } from '@/styles/theme';
 import type { Me } from '@/types/auth';
 import type { SuggestedExercise } from '@/types/equipment-scanner';
 
+import { AddFeedback, type AddState } from './AddFeedback';
 import { ScanActions } from './ScanActions';
 import { ScanFrame } from './ScanFrame';
 import { ScanStatus } from './ScanStatus';
@@ -55,21 +56,26 @@ function ScanHeader() {
   );
 }
 
-function ScanPanel({ flow, hasSuggestions }: { flow: ScanFlow; hasSuggestions: boolean }) {
+type ScanPanelProps = { flow: ScanFlow; hasSuggestions: boolean; addState: AddState };
+
+/** Phản hồi "Thêm vào buổi tập" nằm ngay dưới tiêu đề mục, trên danh sách gợi ý (spec §2.2 "Thêm vào buổi tập"). */
+function ScanPanel({ flow, hasSuggestions, addState }: ScanPanelProps) {
   return (
     <View style={styles.panel}>
       <ScanFrame uri={flow.asset?.uri ?? null} />
       <ScanActions isDisabled={flow.scan.isPending} pickError={flow.pickError} onPick={flow.pick} />
       <ScanStatus scan={flow.scan} onRetry={flow.retry} />
       {hasSuggestions && <SectionHeader title="Bài tập gợi ý" />}
+      {hasSuggestions && <AddFeedback state={addState} />}
     </View>
   );
 }
 
 function ScanContent({ access }: { access: ScanAccess }) {
-  const flow = useScanFlow();
-  // Mutation "Thêm vào buổi tập" sống ở đây để phần phản hồi ("Đã thêm …", lỗi, "Mở buổi tập") đọc cùng trạng thái.
+  // Mutation "Thêm vào buổi tập" sống ở đây để phần phản hồi ("Đã thêm …", lỗi, "Mở buổi tập") đọc cùng trạng thái;
+  // ảnh mới hợp lệ thì `reset` để xoá phản hồi của lần trước (spec §2.2 "Chụp ảnh / chọn ảnh").
   const addToWorkout = useAddToWorkout();
+  const flow = useScanFlow({ onNewImage: addToWorkout.reset });
   const { isPending: isAdding, mutate: addExercise } = addToWorkout;
   const suggestions = suggestionsOf(flow.scan);
   const exercises = suggestions ?? NO_SUGGESTIONS;
@@ -93,7 +99,7 @@ function ScanContent({ access }: { access: ScanAccess }) {
       keyExtractor={(exercise) => String(exercise.exercise_id)}
       renderItem={renderSuggestion}
       extraData={rowState}
-      ListHeaderComponent={<ScanPanel flow={flow} hasSuggestions={suggestions !== null} />}
+      ListHeaderComponent={<ScanPanel flow={flow} hasSuggestions={suggestions !== null} addState={addToWorkout} />}
       ListEmptyComponent={suggestions === null ? undefined : <EmptyState title="Chưa có bài tập cho thiết bị này" icon="barbell-outline" />}
       contentContainerStyle={styles.list}
     />

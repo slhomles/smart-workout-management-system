@@ -12,7 +12,12 @@ import { pickScanImage, type ScanSource } from './scan-picker';
 
 export type ScanFlow = ReturnType<typeof useScanFlow>;
 
-export function useScanFlow() {
+type ScanFlowOptions = {
+  /** Gọi khi ảnh mới hợp lệ sắp được gửi đi, để màn xoá phản hồi "Đã thêm…"/lỗi thêm bài của lần trước (spec §2.2). */
+  onNewImage?: () => void;
+};
+
+export function useScanFlow({ onNewImage }: ScanFlowOptions = {}) {
   const scan = useEquipmentScan();
   const [pickError, setPickError] = useState<string | null>(null);
   const [asset, setAsset] = useState<PickedAsset | null>(null);
@@ -31,6 +36,7 @@ export function useScanFlow() {
     setPickError(null);
     setAsset(outcome.asset);
     setLastFile(outcome.file);
+    onNewImage?.();
     mutate(outcome.file);
   };
 
