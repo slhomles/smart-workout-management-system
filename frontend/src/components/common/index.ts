@@ -12,6 +12,7 @@ export { HeroCard, type HeroStat } from './HeroCard';
 export { chartDomain, LineChartCard } from './LineChartCard';
 export { ListItem } from './ListItem';
 export { FRAME_INTERVAL_MS, MediaThumb } from './MediaThumb';
+export { HEATMAP_SLUGS, MuscleHeatmap, RECOVERY_INTENSITY, RECOVERY_LABELS, toHeatmapData } from './MuscleHeatmap';
 export { Screen } from './Screen';
 export { ScreenHeader } from './ScreenHeader';
 export { SearchBar } from './SearchBar';
