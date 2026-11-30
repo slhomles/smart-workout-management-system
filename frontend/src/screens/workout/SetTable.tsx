@@ -10,6 +10,7 @@ import type { UnitSystem } from '@/types/auth';
 import type { CreateSetRequest, ExerciseSet } from '@/types/workout';
 
 import type { SetRow } from './set-logic';
+import { AnalyzeVideoButton } from './video/AnalyzeVideoButton';
 import { prefillText, SetInputBlock } from './SetInputBlock';
 import type { ExerciseView } from './useSessionView';
 import { formatSetValue, formatTargetSet } from './workout-format';
@@ -26,6 +27,8 @@ export type SetTableProps = {
   actionError: string | null;
   onConfirm: (body: CreateSetRequest) => void;
   onDelete: (set: ExerciseSet) => void;
+  /** Có thì hàng đã ghi của bài `supports_ai_tracking` có nút phân tích video (spec fe-video-analysis §2.2). */
+  onAnalyzeVideo?: (set: ExerciseSet) => void;
 };
 
 type RowProps = Omit<SetTableProps, 'actionError'> & { row: SetRow; isActive: boolean };
@@ -59,7 +62,9 @@ function SetNumber({ row }: { row: SetRow }) {
   );
 }
 
-function TodayCell({ row, unit, onDelete }: Pick<RowProps, 'row' | 'unit' | 'onDelete'>) {
+type TodayCellProps = Pick<RowProps, 'row' | 'unit' | 'onDelete' | 'onAnalyzeVideo'>;
+
+function TodayCell({ row, unit, onDelete, onAnalyzeVideo }: TodayCellProps) {
   const theme = useTheme();
   const { logged } = row;
   const label = `Xoá hiệp ${row.set_no}`;
@@ -67,17 +72,22 @@ function TodayCell({ row, unit, onDelete }: Pick<RowProps, 'row' | 'unit' | 'onD
     <View style={[styles.line, styles.today]}>
       <AppText variant="meta">{formatSetValue(logged, unit)}</AppText>
       {logged !== null && (
-        <Pressable onPress={() => onDelete(logged)} accessibilityRole="button" accessibilityLabel={label} style={styles.icon}>
-          <Ionicons name="trash-outline" size={sizes.tabIcon} color={theme.textMuted} />
-        </Pressable>
+        <View style={styles.actions}>
+          {onAnalyzeVideo && <AnalyzeVideoButton set={logged} setNo={row.set_no} onPress={onAnalyzeVideo} />}
+          <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => onDelete(logged)} style={styles.icon}>
+            <Ionicons name="trash-outline" size={sizes.tabIcon} color={theme.textMuted} />
+          </Pressable>
+        </View>
       )}
     </View>
   );
 }
 
-function SetRowView({ row, isActive, exercise, unit, isSaving, onConfirm, onDelete }: RowProps) {
+function SetRowView({ row, isActive, exercise, unit, isSaving, onConfirm, onDelete, onAnalyzeVideo }: RowProps) {
   const theme = useTheme();
   const { item, target } = exercise;
+  // Nút phân tích video chỉ có nghĩa với bài AI theo dõi được (spec fe-video-analysis §2.2).
+  const analyze = item.exercise.supports_ai_tracking === true ? onAnalyzeVideo : undefined;
   // Đổi bài, đổi hàng hay giá trị điền sẵn đổi (lần trước tải xong) thì ô nhập mount lại với giá trị mới.
   const inputKey = `${item.id}:${row.set_no}:${JSON.stringify(prefillText({ row, target, unit }))}`;
   return (
@@ -86,7 +96,7 @@ function SetRowView({ row, isActive, exercise, unit, isSaving, onConfirm, onDele
         <SetNumber row={row} />
         <Cell text={formatTargetSet(target, unit)} />
         <Cell text={formatSetValue(row.previous, unit)} color={theme.textMuted} />
-        <TodayCell row={row} unit={unit} onDelete={onDelete} />
+        <TodayCell row={row} unit={unit} onDelete={onDelete} onAnalyzeVideo={analyze} />
       </View>
       {isActive && (
         <SetInputBlock key={inputKey} row={row} target={target} unit={unit} isSaving={isSaving} onConfirm={onConfirm} />
@@ -119,5 +129,7 @@ const styles = StyleSheet.create({
   row: { borderRadius: radius.icon, padding: spacing.sm },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   today: { flex: 1, justifyContent: 'space-between' },
+  // Hai nút icon cùng hàng cách nhau ≥ 8 (frontend-standards §10.2).
+  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   icon: { minWidth: sizes.touch, minHeight: sizes.touch, alignItems: 'center', justifyContent: 'center' },
 });
