@@ -113,7 +113,7 @@ HEX_COLOR_RE = re.compile(r"""['"]#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F
 TOUCHABLE_RE = re.compile(r"\bTouchable(?:Opacity|Highlight|WithoutFeedback)\b")
 RN_IMAGE_IMPORT_RE = re.compile(r"import\s*\{[^}]*\bImage\b[^}]*\}\s*from\s*['\"]react-native['\"]")
 EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
-NEEDS_LABEL_RE = re.compile(r"<(Pressable|TextInput)\b((?:[^<>]|=>|\{[^{}]*\})*)>", re.S)
+NEEDS_LABEL_RE = re.compile(r"<(Pressable|TextInput)\b")
 UI_SKIP = ("src/styles/theme.ts",)
 
 
@@ -126,15 +126,35 @@ def _line_of(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
 
 
+def _tag_end(text: str, start: int) -> int:
+    """Vị trí `>` đóng thẻ JSX mở từ `start`; bỏ qua `>` nằm trong `{…}` (vd `count > 0`, `=>`) và trong chuỗi."""
+    depth, quote, i = 0, "", start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            quote = "" if ch == quote and text[i - 1] != "\\" else quote
+        elif ch in "'\"`":
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif ch == ">" and depth == 0:
+            return i
+        i += 1
+    return len(text)
+
+
 def _label_problem(m: re.Match, text: str) -> list[tuple[int, str]]:
     """Ô nhập cần accessibilityLabel; nút có chữ hiển thị cần accessibilityRole; nút chỉ có icon cần accessibilityLabel."""
-    tag, props = m.group(1), m.group(2)
+    tag, close = m.group(1), _tag_end(text, m.end())
+    props = text[m.end():close]
     if "accessibilityLabel" in props or "{..." in props:
         return []
     if tag == "TextInput":
         return [(m.start(), "<TextInput> thiếu accessibilityLabel (§10.1)")]
-    end = text.find("</Pressable>", m.end())
-    body = "" if props.rstrip().endswith("/") or end < 0 else text[m.end():end]
+    end = text.find("</Pressable>", close)
+    body = "" if props.rstrip().endswith("/") or end < 0 else text[close + 1:end]
     if "<Text" not in body and "<AppText" not in body:
         return [(m.start(), "<Pressable> chỉ có icon, thiếu accessibilityLabel (§10.1)")]
     if "accessibilityRole" not in props:
@@ -171,25 +191,6 @@ WEB_TAG_RE = re.compile(r"<(img|Image|Button|Table|div|span)\b")
 DANGEROUS_HTML_RE = re.compile(r"\bdangerouslySetInnerHTML\b")
 
 
-def _tag_end(text: str, start: int) -> int:
-    """Vị trí dấu `>` đóng thẻ JSX mở ở `start`, bỏ qua `>` trong `{…}` và trong chuỗi; -1 nếu không thấy."""
-    depth, quote, i = 0, "", start
-    while i < len(text):
-        ch = text[i]
-        if quote:
-            quote = "" if ch == quote else quote
-        elif ch in "\"'`":
-            quote = ch
-        elif ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-        elif ch == ">" and depth == 0:
-            return i
-        i += 1
-    return -1
-
-
 def _web_tag_problem(tag: str, props: str, body: str) -> str | None:
     if "{..." in props:
         return None
@@ -211,7 +212,7 @@ def _scan_web_ui(rel: str, text: str) -> list[str]:
               for m in DANGEROUS_HTML_RE.finditer(text)]
     for m in WEB_TAG_RE.finditer(text):
         close = _tag_end(text, m.end())
-        if close < 0:
+        if close >= len(text):  # thẻ chưa đóng (file dở): bỏ qua
             continue
         props = text[m.end():close]
         body = ""
