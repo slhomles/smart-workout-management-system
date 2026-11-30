@@ -65,7 +65,7 @@ Copy `docs/features/_TEMPLATE.md` thành `docs/features/<module>.md`, rồi đi�
 
 Kiểm tra spec: `python scripts\agent-flow\check_done.py --spec docs\features\<module>.md --meta`
 
-### Target: backend, ai-services, frontend
+### Target: backend, ai-services, frontend, admin-web
 
 Frontmatter `target` (mặc định `backend`) chọn thư mục code, bộ cổng, file core và venv (`targets.py`):
 
@@ -74,8 +74,9 @@ Frontmatter `target` (mặc định `backend`) chọn thư mục code, bộ cổ
 | `backend` | `backend/` | spec, protected, clean, pytest, tc, coverage, ruff, mypy, standards | `backend\.venv`, `backend/.env`, Tailscale tới VM |
 | `ai-services` | `ai-services/` | như backend | `ai-services\.venv` (`py -3.11 -m venv ai-services\.venv`, rồi `pip install -r ai-services\requirements.txt`) |
 | `frontend` | `frontend/` | spec, protected, clean, tsc, eslint, jest, tc, coverage, standards | Node.js + npm; cổng tự `npm ci` khi `node_modules` lệch `package-lock.json` (`check_frontend.py`) |
+| `admin-web` | `admin-web/` | như `frontend`; cổng `jest` chạy **Vitest** (`check_frontend.run_vitest`); `standards` quét `[ui]` theo luật web (`admin-web-standards.md` §10.7, `check_frontend.web_ui_warnings`) | Node.js + npm, như `frontend` |
 
-- Frontend gắn test case bằng ID ở đầu tên test jest (`it('FEA-01 …')`).
+- Frontend gắn test case bằng ID ở đầu tên test jest (`it('FEA-01 …')`). Admin web cũng vậy với Vitest (`it('ADMU-01 …')`); báo cáo JSON của Vitest cùng dạng jest nên cổng `tc` dùng chung.
 - Cổng `standards` của frontend lấy cảnh báo kích thước từ eslint (`max-lines`, `max-lines-per-function`, `max-params`, `max-depth`, `complexity`), cộng cảnh báo UI/UX `[ui]` do `check_frontend.ui_warnings` quét tĩnh trên file `.tsx` thêm hoặc sửa: màu viết cứng, `Touchable*`, `Image` của react-native, emoji, nút hoặc ô nhập thiếu nhãn trợ năng, `ScrollView` kèm `.map()` (`frontend-standards.md` §10.7). Vẫn chỉ là cảnh báo; orchestrator review theo §10.8 và so màn với ảnh mẫu `docs/ui-refs/home-workout/`.
 - Mỗi target có bản tóm tắt quy tắc riêng (`_shared/rules-digest[-<target>].md`), lập từ danh sách `DIGEST_SOURCES` trong `run_flow.py`.
 

@@ -62,4 +62,12 @@ Phần trên viết cho target **backend**. Brief ghi `TARGET`; với target kh�
 | Thư viện (khi `allow_new_dependencies: no`) | `ai-services/requirements*.txt` | `frontend/package.json`, `package-lock.json` (không chạy `npm install <gói>`) |
 | Không được | Gọi mạng, tải model trong test (dùng model giả), sửa hợp đồng ở một phía | Gọi backend thật trong jest; viết màu/kích thước cứng ngoài `theme.ts`; dùng logo, ảnh hay tên của app mẫu; tự bịa số liệu tập luyện (lấy theo `AGENT_RESOURCES.md` §2) |
 
+**Target `admin-web`** (website quản trị): như cột `frontend`, trừ các điểm sau.
+- Thư mục code `admin-web/` (`src/features/<feature>/`, test `*.test.ts(x)`).
+- Tài liệu chính `docs/guides/admin-web-standards.md` (toàn bộ). Không có ảnh mẫu, không áp `frontend-standards.md` §8, §10. Schema backend lấy từ `backend/app/schemas/` và `backend/app/api/v1/endpoints/`.
+- Lệnh test (cwd `admin-web/`): `node node_modules/vitest/vitest.mjs run <file>`, `node node_modules/typescript/bin/tsc --noEmit -p .`, `node node_modules/eslint/bin/eslint.js .`. Cổng tên `jest` chạy Vitest.
+- File core khi `allow_core_changes: no` (`admin-web-standards.md` §2): `src/main.tsx`, `src/App.tsx`, `src/app/router.tsx`, `src/layout/`, `src/services/api/`, `src/styles/theme.ts`, `src/test/`, `vite.config.ts`, `tsconfig.json`, `eslint.config.js`, `index.html`. Module chỉ thêm đúng một dòng vào `src/app/features.ts`.
+- Thư viện khi `allow_new_dependencies: no`: `admin-web/package.json`, `package-lock.json`.
+- Review thêm: route và menu có `permission` (§4.1), 4 trạng thái, xác nhận trước thao tác phá huỷ, `validation_error` đổ vào đúng ô (checklist §9); đi hết checklist UI/UX `admin-web-standards.md` §10.8 và đọc từng cảnh báo `[ui]` web (§10.7): sửa, hoặc ghi lý do giữ lại vào `REPORT.md`. Nút chỉ có icon thiếu `aria-label`, `onClick` trên `div`, trạng thái chỉ bằng màu → `rework`.
+
 Stage file theo đúng thư mục của target (ví dụ `git add frontend/src/screens/workout/...`).

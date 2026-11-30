@@ -1,9 +1,11 @@
-"""Cổng của target `frontend` (docs/guides/frontend-standards.md §6, §7): tsc, eslint, jest, tc, coverage.
+"""Cổng của target node (`frontend`: frontend-standards.md §6, §7; `admin-web`: admin-web-standards.md §7, §8):
+tsc, eslint, jest hoặc vitest, tc, coverage.
 
 Gọi trực tiếp bin trong `frontend/node_modules` bằng `node` (không qua npx) để chạy giống nhau trên
 Windows và Linux. `node_modules` thiếu hoặc lệch `package-lock.json` thì tự `npm ci --ignore-scripts` trước (tsc, eslint, jest
 không cần script build native; trên Windows script của @parcel/watcher còn hay lỗi).
-Kết quả jest được quy về cùng dạng báo cáo của tc_plugin.py để check_done.gate_tc dùng chung.
+Kết quả jest (hoặc vitest, có reporter JSON cùng dạng jest) được quy về cùng dạng báo cáo của tc_plugin.py để
+check_done.gate_tc dùng chung. Mọi đường dẫn tính theo tên thư mục target (`froot.name`), không viết cứng.
 Chỉ dùng thư viện chuẩn.
 """
 
@@ -86,17 +88,21 @@ def gate_eslint(lint: dict) -> dict:
             "details": errors[:40]}
 
 
-def gate_standards(lint: dict, froot: Path, changed: list[str]) -> dict:
-    """Cảnh báo kích thước (§5) và UI/UX (§10) chỉ cho file thêm/sửa từ BASE (như standards.py)."""
-    wanted = {p.removeprefix("frontend/") for p in changed if p.startswith("frontend/")}
+def gate_standards(lint: dict, froot: Path, changed: list[str], ui_rules: str = "mobile") -> dict:
+    """Cảnh báo kích thước và UI/UX (`ui_rules`: "mobile" | "web" | "") chỉ cho file thêm/sửa từ BASE."""
+    prefix = f"{froot.name}/"
+    wanted = {p.removeprefix(prefix) for p in changed if p.startswith(prefix)}
     warnings = []
     for f in lint["report"] or []:
         rel = Path(f["filePath"]).resolve().relative_to(froot.resolve()).as_posix()
         if rel not in wanted:
             continue
-        warnings += [f"frontend/{rel}:{m.get('line')} {m['message']}"
+        warnings += [f"{prefix}{rel}:{m.get('line')} {m['message']}"
                      for m in f["messages"] if m.get("ruleId") in SIZE_RULES]
-    warnings += ui_warnings(froot, sorted(wanted))
+    if ui_rules == "mobile":
+        warnings += ui_warnings(froot, sorted(wanted))
+    elif ui_rules == "web":
+        warnings += web_ui_warnings(froot, sorted(wanted))
     return {"ok": True, "summary": f"{len(warnings)} cảnh báo" if warnings else "trong ngưỡng",
             "details": warnings}
 
@@ -158,6 +164,78 @@ def ui_warnings(froot: Path, rel_paths: list[str]) -> list[str]:
     return out
 
 
+# --- Quét UI/UX tĩnh cho website quản trị (admin-web-standards §10.7): chỉ cảnh báo -------------------------
+
+WEB_UI_SKIP = ("src/styles/theme.ts",)
+WEB_TAG_RE = re.compile(r"<(img|Image|Button|Table|div|span)\b")
+DANGEROUS_HTML_RE = re.compile(r"\bdangerouslySetInnerHTML\b")
+
+
+def _tag_end(text: str, start: int) -> int:
+    """Vị trí dấu `>` đóng thẻ JSX mở ở `start`, bỏ qua `>` trong `{…}` và trong chuỗi; -1 nếu không thấy."""
+    depth, quote, i = 0, "", start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'`":
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif ch == ">" and depth == 0:
+            return i
+        i += 1
+    return -1
+
+
+def _web_tag_problem(tag: str, props: str, body: str) -> str | None:
+    if "{..." in props:
+        return None
+    if tag in ("img", "Image") and "alt=" not in props:
+        return f"<{tag}> thiếu alt (§10.1)"
+    if tag == "Button" and "icon=" in props and "aria-label" not in props and not body.strip():
+        return "<Button> chỉ có icon, thiếu aria-label (§10.1)"
+    if tag == "Table" and "rowKey" not in props:
+        return "<Table> thiếu rowKey (§10.5)"
+    if tag in ("div", "span") and "onClick" in props:
+        return f"onClick trên <{tag}>: dùng <Button> hoặc <a> (§10.2)"
+    return None
+
+
+def _scan_web_ui(rel: str, text: str) -> list[str]:
+    found = [(m.start(), "màu viết cứng, dùng token trong theme.ts (§5, §10.1)") for m in HEX_COLOR_RE.finditer(text)]
+    found += [(m.start(), "emoji trong giao diện: dùng icon @ant-design/icons (§10.1)") for m in EMOJI_RE.finditer(text)]
+    found += [(m.start(), "dangerouslySetInnerHTML: không render HTML từ dữ liệu (§5)")
+              for m in DANGEROUS_HTML_RE.finditer(text)]
+    for m in WEB_TAG_RE.finditer(text):
+        close = _tag_end(text, m.end())
+        if close < 0:
+            continue
+        props = text[m.end():close]
+        body = ""
+        if not props.rstrip().endswith("/"):
+            end = text.find(f"</{m.group(1)}>", close)
+            body = text[close + 1:end] if end >= 0 else ""
+        problem = _web_tag_problem(m.group(1), props, body)
+        if problem:
+            found.append((m.start(), problem))
+    return [f"{rel}:{_line_of(text, pos)} [ui] {msg}" for pos, msg in sorted(found)]
+
+
+def web_ui_warnings(froot: Path, rel_paths: list[str]) -> list[str]:
+    """Cảnh báo UI/UX web cho file .tsx trong src/ được thêm hoặc sửa (trừ test và theme.ts)."""
+    out: list[str] = []
+    for rel in rel_paths:
+        path = froot / rel
+        if (rel.endswith(".tsx") and rel.startswith("src/") and rel not in WEB_UI_SKIP
+                and ".test." not in rel and not rel.startswith("src/test/") and path.is_file()):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            out += [f"{froot.name}/{w}" for w in _scan_web_ui(rel, text)]
+    return out
+
+
 def _tc_report(jest: dict) -> dict:
     """Quy kết quả jest về dạng của tc_plugin: {by_tc: {ID: [{nodeid, outcome}]}}."""
     by_tc: dict[str, list[dict[str, str]]] = {}
@@ -177,7 +255,7 @@ def run_jest(froot: Path, want_cov: bool, tests: list[str] | None) -> dict:
         cmd = _bin(froot, "jest/bin/jest.js") + ["--ci", "--json", f"--outputFile={out}"]
         if want_cov:
             cmd += ["--coverage", "--coverageReporters=json-summary", f"--coverageDirectory={cov_dir}"]
-        cmd += [t.removeprefix("frontend/") for t in tests or []]
+        cmd += [t.removeprefix(f"{froot.name}/") for t in tests or []]
         try:
             proc = _run(cmd, froot, timeout=1800)
         except subprocess.TimeoutExpired:
@@ -187,6 +265,31 @@ def run_jest(froot: Path, want_cov: bool, tests: list[str] | None) -> dict:
         cov = json.loads(summary.read_text(encoding="utf-8"))["total"]["lines"]["pct"] if summary.exists() else None
     return {"rc": proc.returncode, "output": proc.stdout + proc.stderr, "tc": _tc_report(jest) if jest else None,
             "cov": cov, "seconds": round(time.monotonic() - began, 1)}
+
+
+def run_vitest(froot: Path, want_cov: bool, tests: list[str] | None) -> dict:
+    """Như run_jest cho Vitest: reporter `json` cho cùng cấu trúc jest (testResults[].assertionResults[])."""
+    began = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="flowvitest-") as tmp:
+        out, cov_dir = Path(tmp) / "vitest.json", Path(tmp) / "cov"
+        cmd = _bin(froot, "vitest/vitest.mjs") + ["run", "--reporter=json", f"--outputFile={out}"]
+        if want_cov:
+            cmd += ["--coverage.enabled=true", "--coverage.reporter=json-summary",
+                    f"--coverage.reportsDirectory={cov_dir}"]
+        cmd += [t.removeprefix(f"{froot.name}/") for t in tests or []]
+        try:
+            proc = _run(cmd, froot, timeout=1800)
+        except subprocess.TimeoutExpired:
+            return {"rc": -1, "output": "vitest quá 30 phút", "tc": None, "cov": None, "seconds": 1800}
+        report = json.loads(out.read_text(encoding="utf-8")) if out.exists() else None
+        summary = cov_dir / "coverage-summary.json"
+        cov = json.loads(summary.read_text(encoding="utf-8"))["total"]["lines"]["pct"] if summary.exists() else None
+    return {"rc": proc.returncode, "output": proc.stdout + proc.stderr, "tc": _tc_report(report) if report else None,
+            "cov": cov, "seconds": round(time.monotonic() - began, 1)}
+
+
+def run_tests(froot: Path, runner: str, want_cov: bool, tests: list[str] | None) -> dict:
+    return (run_vitest if runner == "vitest" else run_jest)(froot, want_cov, tests)
 
 
 def gate_jest(res: dict, is_subset: bool) -> dict:

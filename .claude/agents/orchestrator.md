@@ -141,4 +141,12 @@ Phần trên viết cho target **backend**. Brief ghi `TARGET`; với target kh�
 | Không được | Gọi mạng, tải model trong test (dùng model giả), sửa hợp đồng ở một phía | Gọi backend thật trong jest; viết màu/kích thước cứng ngoài `theme.ts`; dùng logo, ảnh hay tên của app mẫu; tự bịa số liệu tập luyện (lấy theo `AGENT_RESOURCES.md` §2); dùng bảng màu, font hay bố cục khác §8 (kể cả khi bộ quy tắc ui-ux-pro-max gợi ý) |
 | Review thêm (bước 5c, 7) | — | **So với ảnh mẫu:** dùng Read mở đúng ảnh `docs/ui-refs/home-workout/<số>.jpg` của màn trong task (bảng `frontend-standards.md` §8.3 và spec), so thứ tự khối, component §8.2, token §8.1 với JSX; lệch mà spec không cho phép → `rework`. **UI/UX:** chạy checklist `frontend-standards.md` §10.8; đọc từng cảnh báo `[ui]` của cổng `standards` (§10.7): sửa được thì giao lại implementer, không thì ghi lý do giữ lại vào journal để đưa vào mục "Cảnh báo UI/UX" của `REPORT.md`. Nút chỉ có icon hoặc ô nhập thiếu nhãn, chữ dùng màu làm tín hiệu duy nhất, danh sách phân trang không dùng `FlatList` → `rework` |
 
+**Target `admin-web`** (website quản trị): như cột `frontend`, trừ các điểm sau.
+- Thư mục code `admin-web/` (`src/features/<feature>/`, test `*.test.ts(x)`).
+- Tài liệu chính `docs/guides/admin-web-standards.md` (toàn bộ). Không có ảnh mẫu, không áp `frontend-standards.md` §8, §10. Schema backend lấy từ `backend/app/schemas/` và `backend/app/api/v1/endpoints/`.
+- Lệnh test (cwd `admin-web/`): `node node_modules/vitest/vitest.mjs run <file>`, `node node_modules/typescript/bin/tsc --noEmit -p .`, `node node_modules/eslint/bin/eslint.js .`. Cổng tên `jest` chạy Vitest.
+- File core khi `allow_core_changes: no` (`admin-web-standards.md` §2): `src/main.tsx`, `src/App.tsx`, `src/app/router.tsx`, `src/layout/`, `src/services/api/`, `src/styles/theme.ts`, `src/test/`, `vite.config.ts`, `tsconfig.json`, `eslint.config.js`, `index.html`. Module chỉ thêm đúng một dòng vào `src/app/features.ts`.
+- Thư viện khi `allow_new_dependencies: no`: `admin-web/package.json`, `package-lock.json`.
+- Review thêm: route và menu có `permission` (§4.1), 4 trạng thái, xác nhận trước thao tác phá huỷ, `validation_error` đổ vào đúng ô (checklist §9); đi hết checklist UI/UX `admin-web-standards.md` §10.8 và đọc từng cảnh báo `[ui]` web (§10.7): sửa, hoặc ghi lý do giữ lại vào `REPORT.md`. Nút chỉ có icon thiếu `aria-label`, `onClick` trên `div`, trạng thái chỉ bằng màu → `rework`.
+
 Stage file theo đúng thư mục của target (ví dụ `git add frontend/src/screens/workout/...`).
