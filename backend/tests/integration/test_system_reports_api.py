@@ -78,6 +78,77 @@ def _assert_daily_keys(body: dict) -> None:
     assert all(isinstance(item["total_volume_kg"], float) for item in body["daily"])
 
 
+async def _get_validation_error(client: AsyncClient, headers: dict[str, str], params: dict[str, str]) -> dict:
+    res = await client.get(URL, params=params, headers=headers)
+    assert res.status_code == 422, res.text
+    error = res.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["details"]
+    return error
+
+
+@pytest.mark.tc("SYSR-09")
+async def test_get_system_summary_range_without_data_returns_zero_counts(client: AsyncClient, auth_headers) -> None:
+    body = await _get_summary(client, await auth_headers("admin"), {"from": "2001-02-01", "to": "2001-02-03"})
+
+    assert _daily_dates(body) == ["2001-02-01", "2001-02-02", "2001-02-03"]
+    _assert_daily_all_zero(body)
+    assert body["users"]["new_total"] == 0
+    assert body["workouts"] == {"completed_sessions_total": 0, "total_volume_kg": 0.0}
+    assert isinstance(body["workouts"]["total_volume_kg"], float)
+    ai_usage = body["ai_usage"]
+    assert ai_usage["pose_analyses_total"] == ai_usage["equipment_scans_total"] == ai_usage["video_jobs_total"] == 0
+    assert ai_usage["video_jobs_by_status"] == dict.fromkeys(JOB_STATUS_KEYS, 0)
+    # by_status là ảnh chụp hiện tại, không lọc theo khoảng ngày nên vẫn có user seed.
+    assert body["users"]["total"] > 0
+    assert body["users"]["total"] == sum(body["users"]["by_status"].values())
+
+
+def _assert_daily_all_zero(body: dict) -> None:
+    for item in body["daily"]:
+        assert all(value == 0 for key, value in item.items() if key != "date"), item
+        assert item["total_volume_kg"] == 0.0
+        assert isinstance(item["total_volume_kg"], float)
+
+
+@pytest.mark.tc("SYSR-11")
+async def test_get_system_summary_exactly_90_days_returns_90_daily_items(client: AsyncClient, auth_headers) -> None:
+    body = await _get_summary(client, await auth_headers("admin"), {"from": "2001-01-01", "to": "2001-03-31"})
+
+    assert body["start_date"] == "2001-01-01"
+    assert body["end_date"] == "2001-03-31"
+    assert len(body["daily"]) == 90
+    assert _daily_dates(body)[0] == "2001-01-01"
+    assert _daily_dates(body)[-1] == "2001-03-31"
+
+
+@pytest.mark.tc("SYSR-12")
+async def test_get_system_summary_range_over_90_days_returns_422(client: AsyncClient, auth_headers) -> None:
+    error = await _get_validation_error(
+        client, await auth_headers("admin"), {"from": "2001-01-01", "to": "2001-04-01"}
+    )
+
+    assert error["details"][0]["field"] == "from"
+    assert error["details"][0]["code"] == "value_error"
+
+
+@pytest.mark.tc("SYSR-13")
+async def test_get_system_summary_from_after_to_returns_422(client: AsyncClient, auth_headers) -> None:
+    error = await _get_validation_error(
+        client, await auth_headers("admin"), {"from": "2001-03-10", "to": "2001-03-01"}
+    )
+
+    assert error["details"][0]["field"] == "from"
+    assert error["details"][0]["code"] == "value_error"
+
+
+@pytest.mark.tc("SYSR-14")
+async def test_get_system_summary_invalid_date_format_returns_422(client: AsyncClient, auth_headers) -> None:
+    error = await _get_validation_error(client, await auth_headers("admin"), {"from": "2001-13-01"})
+
+    assert any(detail["field"] == "from" for detail in error["details"])
+
+
 @pytest.mark.tc("SYSR-10")
 async def test_get_system_summary_single_day_returns_one_daily_item(client: AsyncClient, auth_headers) -> None:
     body = await _get_summary(client, await auth_headers("admin"), {"from": "2001-03-10", "to": "2001-03-10"})
