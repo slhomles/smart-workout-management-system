@@ -1,7 +1,7 @@
 // Giai đoạn `camera` (spec fe-ai-trainer §2.2 "Giai đoạn camera"): xin quyền, mở camera, lỗi camera.
 // `useCameraAccess` chỉ mount sau khi bấm "Bắt đầu tập với AI" vì nó xin quyền ngay khi mount.
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { AppText, ErrorState, GradientButton, Screen } from '@/components/common';
 import { useCameraAccess, type CameraAccess } from '@/screens/ai-trainer/camera';
@@ -17,6 +17,7 @@ import type { TrainerFlow } from './useTrainerFlow';
 
 const CAMERA_DENIED_MESSAGE = 'Cần quyền camera để AI đếm rep và chỉnh tư thế';
 const CAMERA_ERROR_MESSAGE = 'Không mở được camera';
+const CAMERA_WEB_UNSUPPORTED_MESSAGE = 'Camera AI realtime chỉ hỗ trợ trên ứng dụng điện thoại';
 
 type Props = {
   flow: TrainerFlow;
@@ -45,6 +46,24 @@ function CameraDenied({ access, onBack }: { access: CameraAccess; onBack: () => 
   );
 }
 
+function CameraWebUnsupported({ onBack }: { onBack: () => void }) {
+  return (
+    <Screen scroll={false}>
+      <View style={styles.header}>
+        <RoundIconButton icon="chevron-back" label="Quay lại" onPress={onBack} />
+      </View>
+      <View style={styles.center}>
+        <AppText variant="itemTitle" align="center">
+          {CAMERA_WEB_UNSUPPORTED_MESSAGE}
+        </AppText>
+      </View>
+      <View style={styles.actions}>
+        <OutlineButton label="Quay lại" onPress={onBack} />
+      </View>
+    </Screen>
+  );
+}
+
 export function CameraStage({ flow, mistakes, session, onBack }: Props) {
   const access = useCameraAccess();
   const [hasCameraError, setHasCameraError] = useState(false);
@@ -63,6 +82,7 @@ export function CameraStage({ flow, mistakes, session, onBack }: Props) {
     restartAligning();
   };
 
+  if (Platform.OS === 'web') return <CameraWebUnsupported onBack={onBack} />;
   if (access.status === 'checking') return <LoadingView />;
   if (!isGranted) return <CameraDenied access={access} onBack={onBack} />;
   if (hasCameraError) {
