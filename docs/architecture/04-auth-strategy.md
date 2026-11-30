@@ -306,7 +306,7 @@ Request: `{ "current_password": "…", "new_password": "…" }`.
 
 - `PUT /users/{id}/roles` body `{ "roles": ["user","content_editor"] }`: thay thế tập role hiện tại (ghi `granted_by = admin.id`). Role `user` PHẢI luôn có; không cho phép tự gỡ role `admin` của chính mình nếu là admin cuối cùng (`409 CONFLICT`). Xoá cache `perm:{id}`.
 - `POST /users/{id}/lock`: `status='locked'`, thu hồi refresh token (`admin_revoked`). `unlock`: `status='active'`, `locked_until=NULL`.
-- Mọi thao tác quản trị PHẢI ghi log có `actor_id`, `target_id`, hành động (log ứng dụng; không nằm trong DB hiện tại).
+- Mọi thao tác quản trị PHẢI ghi log có `actor_id`, `target_id`, hành động (log ứng dụng). Từ module `be-audit-log` (nhóm chốt 30/11/2026), thao tác quản trị còn PHẢI ghi một dòng vào bảng nhật ký audit (`auth.audit_logs`) qua service audit, xem bằng `GET /audit-logs` với quyền `audit_log:read`. Bảng và quyền này do module đó thêm vào `database/postgresql/` và `docs/database/`.
 
 ---
 
@@ -372,7 +372,7 @@ Mã lỗi dùng chung envelope `ErrorResponse` (xem `05-tooling-workflow.md`). F
 ## 7. Quy tắc cho Frontend (React Native + Expo)
 
 PHẢI:
-1. Lưu `access_token`, `refresh_token`, `device_id` trong `expo-secure-store`. KHÔNG dùng AsyncStorage/MMKV thường/Redux persist cho token. Ngoại lệ duy nhất: bản **web** chạy để phát triển/demo (`Platform.OS === "web"`, không có SecureStore) lưu trong `localStorage` của trình duyệt; không phát hành bản web cho người dùng thật (nhóm chốt 28/11/2026).
+1. Lưu `access_token`, `refresh_token`, `device_id` trong `expo-secure-store`. KHÔNG dùng AsyncStorage/MMKV thường/Redux persist cho token. Ngoại lệ duy nhất: bản **web** chạy để phát triển/demo (`Platform.OS === "web"`, không có SecureStore) lưu trong `localStorage` của trình duyệt; không phát hành bản web cho người dùng thật (nhóm chốt 28/11/2026). Ngoại lệ thứ hai: **website quản trị** `admin-web/` (nhóm chốt 30/11/2026) giữ `access_token` chỉ trong bộ nhớ, còn `refresh_token` và `device_id` trong `sessionStorage`; đóng tab là hết phiên, đăng nhập với `device.platform = "web"`. KHÔNG lưu token admin trong `localStorage` hay cookie (chi tiết ở `docs/guides/admin-web-standards.md` §4).
 2. Gắn `Authorization: Bearer <access_token>` bằng **request interceptor** của Axios; KHÔNG gắn thủ công từng lời gọi.
 3. Xử lý `TOKEN_EXPIRED` bằng **single-flight refresh**: chỉ một lần gọi `/auth/refresh` tại một thời điểm, các request 401 khác đợi chung kết quả rồi retry **đúng một lần**. Nếu không có cơ chế này, nhiều request song song sẽ dùng cùng một refresh token → server coi là dùng lại (`TOKEN_REUSED`) và đá người dùng ra.
 4. Sau `refresh` thành công PHẢI ghi **cả hai** token mới vào SecureStore trước khi retry (refresh token cũ đã vô hiệu).
