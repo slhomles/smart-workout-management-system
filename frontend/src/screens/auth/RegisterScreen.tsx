@@ -13,16 +13,31 @@ const LOGIN_LINK = 'Đã có tài khoản? Đăng nhập';
 
 type FieldConfig = { field: RegisterField; label: string } & Pick<
   ComponentProps<typeof TextField>,
-  'keyboardType' | 'autoCapitalize' | 'secureTextEntry'
+  'keyboardType' | 'autoCapitalize' | 'secureTextEntry' | 'autoComplete' | 'textContentType'
 >;
+
+// Mật khẩu đăng ký là mật khẩu mới: hệ điều hành gợi ý tạo và lưu mật khẩu (frontend-standards §10.3).
+const NEW_PASSWORD_INPUT = {
+  secureTextEntry: true,
+  autoCapitalize: 'none',
+  autoComplete: 'new-password',
+  textContentType: 'newPassword',
+} as const;
 
 // Nhãn theo spec fe-auth §2.4; cũng là `accessibilityLabel` và `testID` (`field-<nhãn>`) của ô.
 const FIELDS: readonly FieldConfig[] = [
-  { field: 'email', label: 'Email', keyboardType: 'email-address', autoCapitalize: 'none' },
+  {
+    field: 'email',
+    label: 'Email',
+    keyboardType: 'email-address',
+    autoCapitalize: 'none',
+    autoComplete: 'email',
+    textContentType: 'emailAddress',
+  },
   { field: 'display_name', label: 'Tên hiển thị' },
   { field: 'full_name', label: 'Họ và tên' },
-  { field: 'password', label: 'Mật khẩu', secureTextEntry: true },
-  { field: 'password_confirm', label: 'Nhập lại mật khẩu', secureTextEntry: true },
+  { field: 'password', label: 'Mật khẩu', ...NEW_PASSWORD_INPUT },
+  { field: 'password_confirm', label: 'Nhập lại mật khẩu', ...NEW_PASSWORD_INPUT },
 ];
 
 function RegisterFields({ form }: { form: RegisterForm }) {
@@ -45,7 +60,7 @@ export default function RegisterScreen() {
   const theme = useTheme();
   const form = useRegisterForm();
   return (
-    <Screen header={<ScreenHeader title="Đăng ký" />}>
+    <Screen header={<ScreenHeader title="Đăng ký" />} keyboardAvoiding>
       <View style={styles.form}>
         <RegisterFields form={form} />
         {form.errors.form ? (

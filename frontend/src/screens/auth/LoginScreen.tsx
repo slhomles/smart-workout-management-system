@@ -31,7 +31,7 @@ export default function LoginScreen() {
   const theme = useTheme();
   const form = useLoginForm();
   return (
-    <Screen header={<ScreenHeader title="Đăng nhập" />}>
+    <Screen header={<ScreenHeader title="Đăng nhập" />} keyboardAvoiding>
       <View style={styles.form}>
         <NoticeBanner />
         <TextField
@@ -41,6 +41,8 @@ export default function LoginScreen() {
           error={form.errors.fields.email}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
         />
         <TextField
           label="Mật khẩu"
@@ -48,6 +50,9 @@ export default function LoginScreen() {
           onChangeText={form.setPassword}
           error={form.errors.fields.password}
           secureTextEntry
+          autoCapitalize="none"
+          autoComplete="password"
+          textContentType="password"
         />
         {form.errors.form ? (
           <AppText variant="meta" color={theme.flame} accessibilityRole="alert">

@@ -30,6 +30,8 @@ export function GradientButton({ label, onPress, variant = 'gradient', loading =
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      // Khai báo rõ để trình đọc màn hình báo nút đang khoá/đang xử lý khi `loading` (frontend-standards §10.1, §10.2).
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [styles.wrap, { opacity: disabled ? opacity.disabled : pressed ? opacity.pressed : 1 }]}

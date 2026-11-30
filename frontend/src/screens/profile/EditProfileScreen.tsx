@@ -36,7 +36,7 @@ function EditProfileForm({ me }: { me: Me }) {
 
 export default function EditProfileScreen() {
   return (
-    <Screen header={<AccountHeader title="Hồ sơ" />}>
+    <Screen header={<AccountHeader title="Hồ sơ" />} keyboardAvoiding>
       <MeStates>{(me) => <EditProfileForm me={me} />}</MeStates>
     </Screen>
   );

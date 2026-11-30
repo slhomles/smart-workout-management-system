@@ -67,7 +67,7 @@ function NewGoalContent({ unitSystem }: { unitSystem: UnitSystem }) {
 
 export default function NewGoalScreen() {
   return (
-    <Screen header={<AccountHeader title="Đặt mục tiêu" />}>
+    <Screen header={<AccountHeader title="Đặt mục tiêu" />} keyboardAvoiding>
       {/* `null` coi như `metric` (spec fe-auth §6 ý 10). */}
       <MeStates>{(me) => <NewGoalContent unitSystem={me.unit_system ?? 'metric'} />}</MeStates>
     </Screen>
