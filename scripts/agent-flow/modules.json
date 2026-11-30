@@ -1,5 +1,5 @@
 {
-  "_doc": "Danh mục module cho bot Telegram (/run <key>). feature = số mục trong 'Mô tả dự án.docx'; routes/db_schemas theo doc 05 §6.3; owner = key thành viên trong team.json (sửa bằng /owner <key> <member>). \"status\": \"done\" = module đã hoàn thành (kể cả làm tay ngoài flow): /run từ chối chạy lại trừ khi thêm --force; \"done_note\" ghi làm ở đâu và việc còn lại. \"target\" = backend | ai-services | frontend; \"depends_on\" = các module phải vào main trước khi tự xếp hàng (bot.py missing_deps).",
+  "_doc": "Danh mục module cho bot Telegram (/run <key>). feature = số mục trong 'Mô tả dự án.docx'; routes/db_schemas theo doc 05 §6.3; owner = key thành viên trong team.json (sửa bằng /owner <key> <member>). \"status\": \"done\" = module đã hoàn thành (kể cả làm tay ngoài flow): /run từ chối chạy lại trừ khi thêm --force; \"done_note\" ghi làm ở đâu và việc còn lại. \"target\" = backend | ai-services | frontend | admin-web; \"depends_on\" = các module phải vào main trước khi tự xếp hàng (bot.py missing_deps).",
   "modules": {
     "core": {
       "title": "Core / Shared: nền tảng backend",
@@ -224,7 +224,9 @@
         "fe-core",
         "auth-users"
       ],
-      "notes": "Màn đăng nhập, đăng ký; tab Cá nhân theo ảnh mẫu 13 (SettingsRow: hồ sơ, mục tiêu, đơn vị, thiết bị, đổi mật khẩu, đăng xuất). Bật AUTH_REQUIRED trong src/constants/features.ts (file này không phải core). Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Màn đăng nhập, đăng ký; tab Cá nhân theo ảnh mẫu 13 (SettingsRow: hồ sơ, mục tiêu, đơn vị, thiết bị, đổi mật khẩu, đăng xuất). Bật AUTH_REQUIRED trong src/constants/features.ts (file này không phải core). Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #32."
     },
     "ai-recovery-predict": {
       "title": "AI dự đoán phục hồi cơ (heuristic-v1)",
@@ -238,7 +240,9 @@
       "depends_on": [
         "ai-core"
       ],
-      "notes": "POST /recovery/predict theo docs/architecture/06-ai-contracts.md §2.3; thuật toán tất định dựa base_recovery_hours và tải (sets, volume, RPE); model_version heuristic-v1; đăng ký model recovery vào registry."
+      "notes": "POST /recovery/predict theo docs/architecture/06-ai-contracts.md §2.3; thuật toán tất định dựa base_recovery_hours và tải (sets, volume, RPE); model_version heuristic-v1; đăng ký model recovery vào registry.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #33."
     },
     "be-media-delivery": {
       "title": "Backend phát media: URL tạm cho ảnh/GIF/video",
@@ -255,7 +259,9 @@
         "exercise-wiki",
         "progress-gallery"
       ],
-      "notes": "GET /api/v1/media/{media_id} trả metadata + URL tạm (presigned S3; storage local thì route nội dung) để app hiện GIF bài tập, ảnh tiến độ, video. Media danh mục (catalog) mọi user đăng nhập xem được; media của user chỉ chủ sở hữu. Dùng storage_service sẵn có. Mã lỗi media_not_found chưa có ở Claude_api_respone.md §10: ghi câu hỏi mở."
+      "notes": "GET /api/v1/media/{media_id} trả metadata + URL tạm (presigned S3; storage local thì route nội dung) để app hiện GIF bài tập, ảnh tiến độ, video. Media danh mục (catalog) mọi user đăng nhập xem được; media của user chỉ chủ sở hữu. Dùng storage_service sẵn có. Mã lỗi media_not_found chưa có ở Claude_api_respone.md §10: ghi câu hỏi mở.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #35."
     },
     "fe-exercise-wiki": {
       "title": "FE Khám phá: thư viện bài tập",
@@ -274,7 +280,9 @@
         "exercise-wiki",
         "be-media-delivery"
       ],
-      "notes": "Tab Khám phá (ảnh mẫu 06, 02, 05): tìm kiếm, lọc nhóm cơ/thiết bị/cấp độ, danh sách; chi tiết bài tập (ảnh mẫu 08) với GIF, các bước, lỗi thường gặp, bài thay thế, nút Tập với AI chỉ khi supports_ai_tracking. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Tab Khám phá (ảnh mẫu 06, 02, 05): tìm kiếm, lọc nhóm cơ/thiết bị/cấp độ, danh sách; chi tiết bài tập (ảnh mẫu 08) với GIF, các bước, lỗi thường gặp, bài thay thế, nút Tập với AI chỉ khi supports_ai_tracking. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #43."
     },
     "ai-equipment-classify": {
       "title": "AI nhận diện thiết bị (YOLOv8-cls)",
@@ -288,7 +296,9 @@
       "depends_on": [
         "ai-core"
       ],
-      "notes": "POST /equipment-recognition/classify theo 06-ai-contracts.md §2.4–2.5; nạp model lười từ models/equipment/best.pt, thiếu thì model dự phòng (model_version hậu tố -fallback); nhãn đúng 27 ai_label; test dùng model giả, không import ultralytics ở cấp module."
+      "notes": "POST /equipment-recognition/classify theo 06-ai-contracts.md §2.4–2.5; nạp model lười từ models/equipment/best.pt, thiếu thì model dự phòng (model_version hậu tố -fallback); nhãn đúng 27 ai_label; test dùng model giả, không import ultralytics ở cấp module.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #38."
     },
     "fe-equipment-scanner": {
       "title": "FE Quét thiết bị",
@@ -303,7 +313,9 @@
         "fe-exercise-wiki",
         "equipment-recognition"
       ],
-      "notes": "Ô Quét thiết bị ở Khám phá: chụp/chọn ảnh (expo-image-picker/expo-camera, cần allow_new_dependencies), POST /ai/equipment-scans, hiện kết quả + bài gợi ý, thêm vào buổi tập. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Ô Quét thiết bị ở Khám phá: chụp/chọn ảnh (expo-image-picker/expo-camera, cần allow_new_dependencies), POST /ai/equipment-scans, hiện kết quả + bài gợi ý, thêm vào buổi tập. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #49."
     },
     "fe-workout": {
       "title": "FE Tập luyện: trang chủ, giáo án, buổi tập, phục hồi",
@@ -324,7 +336,9 @@
         "workout-routine",
         "be-media-delivery"
       ],
-      "notes": "Tab Tập luyện (ảnh mẫu 01–05, 07–10): trang chủ, chi tiết giáo án, màn đang tập theo AGENT_RESOURCES.md §3.1 (bảng hiệp mục tiêu/lần trước/hôm nay, đồng hồ nghỉ lưu thời điểm kết thúc, quay lại buổi dở, tổng kết), heatmap phục hồi (react-native-body-highlighter, dựng MuscleHeatmap). Mặc định hiệp/rep/nghỉ theo AGENT_RESOURCES.md §2. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Tab Tập luyện (ảnh mẫu 01–05, 07–10): trang chủ, chi tiết giáo án, màn đang tập theo AGENT_RESOURCES.md §3.1 (bảng hiệp mục tiêu/lần trước/hôm nay, đồng hồ nghỉ lưu thời điểm kết thúc, quay lại buổi dở, tổng kết), heatmap phục hồi (react-native-body-highlighter, dựng MuscleHeatmap). Mặc định hiệp/rep/nghỉ theo AGENT_RESOURCES.md §2. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #44."
     },
     "fe-dashboard": {
       "title": "FE Báo cáo: chỉ số cơ thể, biểu đồ, báo cáo tuần",
@@ -343,7 +357,9 @@
         "body-dashboard",
         "reports"
       ],
-      "notes": "Tab Báo cáo (ảnh mẫu 11, 12): StatCard (không kcal), lịch sử tuần + chuỗi ngày, cân nặng (LineChartCard), BMI (BmiScale) + BMR/TDEE/% mỡ, xuất báo cáo tuần; dựng LineChartCard, BmiScale trong components/common. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Tab Báo cáo (ảnh mẫu 11, 12): StatCard (không kcal), lịch sử tuần + chuỗi ngày, cân nặng (LineChartCard), BMI (BmiScale) + BMR/TDEE/% mỡ, xuất báo cáo tuần; dựng LineChartCard, BmiScale trong components/common. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #42."
     },
     "fe-progress-gallery": {
       "title": "FE Nhật ký ảnh tiến độ",
@@ -361,7 +377,9 @@
         "progress-gallery",
         "be-media-delivery"
       ],
-      "notes": "Từ tab Báo cáo: lưới ảnh theo thời gian, thêm ảnh (chụp/chọn, góc chụp), so sánh Before/After bằng thanh trượt. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Từ tab Báo cáo: lưới ảnh theo thời gian, thêm ảnh (chụp/chọn, góc chụp), so sánh Before/After bằng thanh trượt. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #47."
     },
     "fe-pose-logic": {
       "title": "FE logic tư thế & đếm rep (TypeScript thuần)",
@@ -373,7 +391,9 @@
       "depends_on": [
         "fe-core"
       ],
-      "notes": "Không có màn hình. shared/constants/pose-rules.json khoá theo slug (squat, deadlift, push-up, bicep curl, shoulder press, lunge): khớp đo, ngưỡng góc, pha FSM; src/utils/pose/ tính góc 3 điểm, kiểm luật, FSM đếm rep + tempo, hasAiRules(slug). Ngưỡng ghi nguồn (AGENT_RESOURCES.md §4). Unit test kỹ biên."
+      "notes": "Không có màn hình. shared/constants/pose-rules.json khoá theo slug (squat, deadlift, push-up, bicep curl, shoulder press, lunge): khớp đo, ngưỡng góc, pha FSM; src/utils/pose/ tính góc 3 điểm, kiểm luật, FSM đếm rep + tempo, hasAiRules(slug). Ngưỡng ghi nguồn (AGENT_RESOURCES.md §4). Unit test kỹ biên.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #41."
     },
     "be-video-worker-api": {
       "title": "Backend route cho worker video",
@@ -389,7 +409,9 @@
       "depends_on": [
         "set-rep-tempo"
       ],
-      "notes": "Route claim, source-video, result (multipart), failure theo docs/architecture/06-ai-contracts.md §3; xác thực X-Worker-Token = AI_WORKER_TOKEN (sửa core/config.py: allow_core_changes yes); dùng lại start_job/record_result/record_failure."
+      "notes": "Route claim, source-video, result (multipart), failure theo docs/architecture/06-ai-contracts.md §3; xác thực X-Worker-Token = AI_WORKER_TOKEN (sửa core/config.py: allow_core_changes yes); dùng lại start_job/record_result/record_failure.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #40."
     },
     "ai-video-worker": {
       "title": "AI worker phân tích video (YOLOv8-Pose)",
@@ -403,7 +425,9 @@
         "be-video-worker-api",
         "fe-pose-logic"
       ],
-      "notes": "Vòng lặp worker theo 06-ai-contracts.md §3.3; luật tư thế và FSM đọc shared/constants/pose-rules.json; vẽ khung xương bằng OpenCV; test với khung hình giả, model giả."
+      "notes": "Vòng lặp worker theo 06-ai-contracts.md §3.3; luật tư thế và FSM đọc shared/constants/pose-rules.json; vẽ khung xương bằng OpenCV; test với khung hình giả, model giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #48."
     },
     "fe-ai-trainer": {
       "title": "FE AI chỉnh tư thế & đếm rep bằng camera",
@@ -420,7 +444,9 @@
         "fe-workout",
         "posture-correction"
       ],
-      "notes": "Mở từ một bài tập/hiệp cụ thể (không có tab riêng): camera + MediaPipe pose (cần allow_new_dependencies), khung xương, cảnh báo đỏ, đếm rep/tempo dùng src/utils/pose, lưu /ai/pose-analyses, điền hiệp. Agent chỉ kiểm được logic và build; người thử trên điện thoại. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Mở từ một bài tập/hiệp cụ thể (không có tab riêng): camera + MediaPipe pose (cần allow_new_dependencies), khung xương, cảnh báo đỏ, đếm rep/tempo dùng src/utils/pose, lưu /ai/pose-analyses, điền hiệp. Agent chỉ kiểm được logic và build; người thử trên điện thoại. Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #50."
     },
     "fe-video-analysis": {
       "title": "FE phân tích video tải lên",
@@ -431,12 +457,14 @@
         "/media"
       ],
       "db_schemas": [],
-      "owner": "member3",
+      "owner": "phuc",
       "depends_on": [
         "fe-workout",
         "set-rep-tempo"
       ],
-      "notes": "Từ hiệp tập: tải video lên, theo dõi trạng thái job, xem kết quả (video khung xương, điểm, rep). Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả."
+      "notes": "Từ hiệp tập: tải video lên, theo dõi trạng thái job, xem kết quả (video khung xương, điểm, rep). Màn hình và ảnh mẫu theo docs/guides/frontend-standards.md §8.3; đọc docs/ui-refs/home-workout/README.md và AGENT_RESOURCES.md. Test jest với API giả.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #54."
     },
     "fe-ui-polish": {
       "title": "FE rà soát UI/UX theo frontend-standards §10 và ảnh mẫu",
@@ -444,7 +472,7 @@
       "feature": null,
       "routes": [],
       "db_schemas": [],
-      "owner": "member3",
+      "owner": "member2",
       "depends_on": [
         "fe-auth",
         "fe-exercise-wiki",
@@ -456,7 +484,226 @@
         "fe-ai-trainer",
         "fe-video-analysis"
       ],
-      "notes": "Chạy sau cùng: rà toàn bộ frontend/src theo docs/guides/frontend-standards.md §10 (trợ năng, vùng chạm, bàn phím, FlatList, expo-image, màu) và thứ tự khối theo §8.3 + docs/ui-refs/home-workout/. Không thêm chức năng, không đổi API. Spec viết tay: docs/features/fe-ui-polish.md."
+      "notes": "Chạy sau cùng: rà toàn bộ frontend/src theo docs/guides/frontend-standards.md §10 (trợ năng, vùng chạm, bàn phím, FlatList, expo-image, màu) và thứ tự khối theo §8.3 + docs/ui-refs/home-workout/. Không thêm chức năng, không đổi API. Spec viết tay: docs/features/fe-ui-polish.md.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #53."
+    },
+    "be-system-reports": {
+      "title": "Backend: thống kê toàn hệ thống cho admin",
+      "feature": null,
+      "doc05": "§6.3 dòng Reports",
+      "routes": [
+        "/reports"
+      ],
+      "db_schemas": [
+        "auth",
+        "training",
+        "ai",
+        "analytics"
+      ],
+      "owner": "phuc",
+      "target": "backend",
+      "depends_on": [],
+      "notes": "Phục vụ trang Tổng quan của website quản trị. Quyền `system_report:read` (đã có trong seeds/01_rbac.sql, chỉ admin). Thêm `GET /reports/system-summary` dưới tiền tố /reports đã chốt (doc 05 §6.3), KHÔNG tạo tiền tố mới. Query `from`, `to` (date, mặc định 30 ngày gần nhất, khoảng tối đa 90 ngày, sai thì 422 validation_error). Trả một object (không phải danh sách): số user theo `status` (auth.user_status, bỏ user đã xoá mềm); số user mới theo ngày; số buổi tập hoàn thành theo ngày và tổng khối lượng (kg, theo view training có sẵn nếu dùng được); lượt dùng AI theo ngày (ai.pose_analyses, ai.equipment_scans, ai.video_analysis_jobs) và số job video theo trạng thái (util.job_status). Ngày tính theo UTC, ghi rõ trong description Swagger. KHÔNG thêm bảng, view hay migration: tính bằng truy vấn tổng hợp trong crud/service. Dữ liệu cá nhân không lộ ra (chỉ số đếm). Test: admin 200 đúng cấu trúc; editor@ và demo@ nhận 403 permission_denied; khoảng ngày sai 422; không đăng nhập 401.",
+      "status": "done",
+      "done_note": "Agent flow làm, đã merge vào main qua PR #61."
+    },
+    "admin-core": {
+      "title": "Admin web Core: provider, layout, đăng nhập, API client, component chung",
+      "feature": null,
+      "routes": [
+        "/auth/login",
+        "/auth/refresh",
+        "/auth/logout",
+        "/auth/me"
+      ],
+      "db_schemas": [],
+      "owner": "member2",
+      "target": "admin-web",
+      "depends_on": [],
+      "notes": "Website quản trị (kế hoạch nhóm chốt 30/11/2026). Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4 phiên và quyền, §4.1 bảng menu-quyền, §5 giao diện, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (xem backend/app/api/v1/endpoints/ và backend/app/schemas/); thiếu thì ghi câu hỏi mở, KHÔNG viết test case phụ thuộc endpoint chưa có. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Module nền của admin-web, giống vai trò fe-core: allow_core_changes: yes, allow_new_dependencies: no (mọi thư viện đã có trong admin-web/package.json, KHÔNG cài thêm). Làm đúng layout §2: src/App.tsx (QueryClientProvider, ConfigProvider theme + locale vi_VN, chế độ tối, router), src/app/router.tsx dựng route từ registry src/app/features.ts (mảng FeatureDef {key, menu (nhãn, icon, nhóm), routes, permission}; ban đầu rỗng), src/layout/AdminLayout (sidebar menu theo registry lọc bằng permissions của /auth/me, header tên + role + nút Đăng xuất tách khỏi menu, liên kết 'Bỏ qua đến nội dung chính', focus vào h1 khi đổi route), trang /login (email, mật khẩu, platform web, device_name 'Admin web'; tài khoản không có quyền quản trị nào trong §4.1 thì báo 'Tài khoản không có quyền quản trị' và đăng xuất), trang 403 và 404, trang chủ '/' chuyển tới mục menu đầu tiên được phép. src/services/api/: client.ts (axios, base VITE_API_URL + /api/v1, interceptor single-flight refresh theo doc 04 §7 với mã chữ thường), errors.ts (getErrorCode, validation details), session.ts (access token chỉ trong bộ nhớ; refresh_token và device_id trong sessionStorage; tải lại trang thì refresh trước request đầu). src/styles/theme.ts (colorPrimary #1E5EFF, Be Vietnam Pro, borderRadius 8, sáng/tối). components/common: PageHeader (h1 + breadcrumb + nút chính), DataTable (antd Table + chồng cursor, nút 'Trang trước'/'Trang sau', không hiện tổng số, đủ 4 trạng thái, rowKey bắt buộc), StatusTag (chữ + màu), ConfirmButton (Modal xác nhận nêu đối tượng và hậu quả, màu danger), ErrorState (nút 'Thử lại'), RequirePermission. src/test/: msw server, renderWithProviders. Thay test giữ chỗ ADMIN-00 bằng test thật. Test case gợi ý: đăng nhập đúng/sai (invalid_credentials, account_locked, account_disabled), refresh single-flight khi 2 request cùng nhận token_expired, token_reused thì về /login, menu ẩn theo quyền (admin thấy đủ, content_editor chỉ Danh mục), RequirePermission hiện 403, DataTable phân trang cursor, ConfirmButton chỉ gọi hành động sau khi xác nhận, logout xoá sessionStorage."
+    },
+    "admin-dashboard": {
+      "title": "Admin web: trang Tổng quan (thống kê hệ thống)",
+      "feature": null,
+      "routes": [
+        "/reports/system-summary"
+      ],
+      "db_schemas": [],
+      "owner": "member3",
+      "target": "admin-web",
+      "depends_on": [
+        "admin-core",
+        "be-system-reports"
+      ],
+      "notes": "Website quản trị (kế hoạch nhóm chốt 30/11/2026). Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4 phiên và quyền, §4.1 bảng menu-quyền, §5 giao diện, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (xem backend/app/api/v1/endpoints/ và backend/app/schemas/); thiếu thì ghi câu hỏi mở, KHÔNG viết test case phụ thuộc endpoint chưa có. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Feature `dashboard` (src/features/dashboard/, thêm 1 dòng vào src/app/features.ts), menu 'Tổng quan', quyền system_report:read. Gọi GET /reports/system-summary (schema thật trong backend). Hàng thẻ số liệu (antd Statistic: user theo trạng thái, buổi tập, lượt dùng AI, job lỗi), biểu đồ đường buổi tập theo ngày và cột lượt dùng AI theo ngày bằng recharts, chọn khoảng ngày (RangePicker, tối đa 90 ngày, giữ trên query string). Theo §10.6: trục có đơn vị và độ chi tiết thời gian, chú thích, tóm tắt bằng chữ cho trình đọc màn hình, skeleton khi tải, trạng thái rỗng và lỗi có 'Thử lại'. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "be-audit-log": {
+      "title": "Backend: nhật ký audit thao tác quản trị",
+      "feature": null,
+      "doc05": "§6.3 dòng Audit log (quản trị)",
+      "routes": [
+        "/audit-logs",
+        "/users"
+      ],
+      "db_schemas": [
+        "auth"
+      ],
+      "owner": "member3",
+      "target": "backend",
+      "depends_on": [],
+      "notes": "Bảng auth.audit_logs, model app.models.auth.AuditLog và quyền audit_log:read ĐÃ CÓ trong main và trên DB dùng chung (migration 0002_audit_logs, PR #58): KHÔNG tạo lại, KHÔNG thêm migration. Làm: app/services/audit_service.py với record(db, *, actor, action, resource_type, resource_id, changes, request) lấy ip từ request.client và request_id từ X-Request-ID, ghi trong cùng transaction với thao tác; action dạng <tài nguyên>.<hành động> chữ thường (user.lock, user.unlock, user.roles_update) khớp CHECK trong migration. Gắn record vào POST /users/{id}/lock, /unlock và PUT /users/{id}/roles đã có (changes before/after của status hoặc roles). Thêm GET /audit-logs (quyền audit_log:read, cursor, sort -created_at, lọc actor_user_id, action, resource_type, resource_id, from, to); response có actor tóm tắt {id, email, display_name} hoặc null. doc 04 §4.10 và doc 05 §6.3 đã chốt. Test: ghi đúng một dòng audit cho mỗi thao tác lock/unlock/roles; thao tác lỗi (409) thì không ghi; editor@ gọi /audit-logs nhận 403; lọc và phân trang đúng."
+    },
+    "be-admin-users": {
+      "title": "Backend: quản trị người dùng mở rộng (sửa, vô hiệu, xoá, thiết bị, lịch sử đăng nhập)",
+      "feature": null,
+      "doc05": "§6.3 dòng Auth & Users",
+      "routes": [
+        "/users"
+      ],
+      "db_schemas": [
+        "auth"
+      ],
+      "owner": "phuc",
+      "target": "backend",
+      "depends_on": [
+        "be-audit-log"
+      ],
+      "notes": "Phục vụ website quản trị (kế hoạch nhóm chốt 30/11/2026). Kiểm quyền bằng require_permission theo permission, KHÔNG so tên role (doc 04 §2.4). Danh sách dùng Page[T] + cursor (Claude_api_respone.md §5); error.code chỉ dùng mã có trong §10, mã mới thì ghi câu hỏi mở. Mọi thao tác ghi PHẢI gọi audit_service.record(...) trong cùng transaction (do module be-audit-log tạo), changes chỉ gồm field nghiệp vụ, không có mật khẩu/token. KHÔNG thêm bảng, cột hay migration; thiếu cột thì ghi câu hỏi mở. Mở rộng /users đã có (auth-users, docs/features/auth-users.md AUTH-17..23 phải vẫn pass): GET /users thêm lọc q (tìm theo email/display_name, không dấu nếu dùng được util.search_norm) và role; PATCH /users/{id} (user:update) đổi status active<->disabled (disabled thì thu hồi refresh token admin_revoked, không cho tự vô hiệu chính mình hay admin cuối cùng → 409 conflict) và sửa display_name/full_name; DELETE /users/{id} (user:delete) xoá mềm deleted_at, thu hồi token, 204, không xoá chính mình; GET /users/{id}/devices và DELETE /users/{id}/devices/{device_id} (user:update, revoke device_revoked); GET /users/{id}/login-attempts (user:read, cursor, từ auth.login_attempts). Xoá cache perm:{id} khi cần (doc 04 §2.4). Mỗi thao tác ghi audit."
+    },
+    "be-admin-exercises": {
+      "title": "Backend: biên tập bài tập (tạo, sửa, xoá mềm, publish, archive, media)",
+      "feature": 1,
+      "doc05": "§6.3 dòng Catalog / Wiki",
+      "routes": [
+        "/exercises"
+      ],
+      "db_schemas": [
+        "catalog",
+        "media"
+      ],
+      "owner": "member2",
+      "target": "backend",
+      "depends_on": [
+        "be-audit-log"
+      ],
+      "notes": "Phục vụ website quản trị (kế hoạch nhóm chốt 30/11/2026). Kiểm quyền bằng require_permission theo permission, KHÔNG so tên role (doc 04 §2.4). Danh sách dùng Page[T] + cursor (Claude_api_respone.md §5); error.code chỉ dùng mã có trong §10, mã mới thì ghi câu hỏi mở. Mọi thao tác ghi PHẢI gọi audit_service.record(...) trong cùng transaction (do module be-audit-log tạo), changes chỉ gồm field nghiệp vụ, không có mật khẩu/token. KHÔNG thêm bảng, cột hay migration; thiếu cột thì ghi câu hỏi mở. Route theo resource dưới /exercises (KHÔNG tiền tố /admin): POST /exercises (exercise:create, 201 + Location, status draft), PATCH /exercises/{id} (exercise:update, gồm bảng con exercise_muscles, exercise_equipment, exercise_instructions, exercise_mistakes, exercise_alternatives theo kiểu thay cả tập), DELETE /exercises/{id} (exercise:delete, xoá mềm, 204), POST /exercises/{id}/publish và /archive (exercise:publish; publish đặt published_at theo ck_exercises_published). GET /exercises và GET /exercises/{id} hiện chỉ trả bài published: người có exercise:update được thêm query status (draft|published|archived) và xem bài chưa published; người chỉ có exercise:read giữ nguyên hành vi cũ (test exercise-wiki cũ PHẢI vẫn pass). Media: POST /exercises/{id}/media (multipart, media:upload + exercise:update; role gif|thumbnail|image theo catalog.exercise_media) dùng storage_service.put_object và media.media_files có sẵn; DELETE /exercises/{id}/media/{media_id}. Slug trùng → 409 (mã có trong §10 hoặc conflict). Mỗi thao tác ghi audit (exercise.create, exercise.update, exercise.publish...)."
+    },
+    "be-admin-catalog-refs": {
+      "title": "Backend: biên tập thiết bị, nhóm cơ, giáo án mẫu",
+      "feature": 7,
+      "doc05": "§6.3 dòng Catalog / Wiki",
+      "routes": [
+        "/equipment",
+        "/muscle-groups",
+        "/plan-templates"
+      ],
+      "db_schemas": [
+        "catalog",
+        "training"
+      ],
+      "owner": "member3",
+      "target": "backend",
+      "depends_on": [
+        "be-audit-log"
+      ],
+      "notes": "Phục vụ website quản trị (kế hoạch nhóm chốt 30/11/2026). Kiểm quyền bằng require_permission theo permission, KHÔNG so tên role (doc 04 §2.4). Danh sách dùng Page[T] + cursor (Claude_api_respone.md §5); error.code chỉ dùng mã có trong §10, mã mới thì ghi câu hỏi mở. Mọi thao tác ghi PHẢI gọi audit_service.record(...) trong cùng transaction (do module be-audit-log tạo), changes chỉ gồm field nghiệp vụ, không có mật khẩu/token. KHÔNG thêm bảng, cột hay migration; thiếu cột thì ghi câu hỏi mở. POST/PATCH/DELETE (xoá mềm nếu bảng có deleted_at, không thì chặn khi đang được tham chiếu → 409 conflict) cho /equipment (equipment:manage, kèm alias synonym|ai_label: một ai_label chỉ thuộc một thiết bị theo unique có sẵn), /muscle-groups (muscle_group:manage) và /plan-templates (plan_template:manage; giáo án mẫu là training.workout_plans có owner_user_id IS NULL, gồm ngày và bài theo workout_plan_days/workout_plan_exercises; plan_status draft|active|archived). GET hiện có giữ nguyên hành vi cho người dùng thường. Mỗi thao tác ghi audit."
+    },
+    "be-admin-ai-jobs": {
+      "title": "Backend: giám sát và retry job video AI",
+      "feature": 6,
+      "doc05": "§6.3 dòng AI (API cầu nối)",
+      "routes": [
+        "/ai/video-jobs"
+      ],
+      "db_schemas": [
+        "ai"
+      ],
+      "owner": "phuc",
+      "target": "backend",
+      "depends_on": [
+        "be-audit-log"
+      ],
+      "notes": "Phục vụ website quản trị (kế hoạch nhóm chốt 30/11/2026). Kiểm quyền bằng require_permission theo permission, KHÔNG so tên role (doc 04 §2.4). Danh sách dùng Page[T] + cursor (Claude_api_respone.md §5); error.code chỉ dùng mã có trong §10, mã mới thì ghi câu hỏi mở. Mọi thao tác ghi PHẢI gọi audit_service.record(...) trong cùng transaction (do module be-audit-log tạo), changes chỉ gồm field nghiệp vụ, không có mật khẩu/token. KHÔNG thêm bảng, cột hay migration; thiếu cột thì ghi câu hỏi mở. Trả lời câu Q10 còn mở của set-rep-tempo (nhóm chốt 30/11/2026): admin xem mọi job và chỉ retry job failed. GET /ai/video-jobs hiện chỉ trả job của người gọi: người có ai_job:read được thêm query scope=all và status, created_from/created_to; response cho admin KHÔNG chứa URL hay nội dung video của người dùng (chỉ id, user_id, status, attempt_count, max_attempts, error_message, các mốc thời gian). POST /ai/video-jobs/{id}/retry (ai_job:retry): chỉ khi status failed, đặt status queued, xoá started_at/finished_at/worker_id/error_message, nếu attempt_count = max_attempts thì tăng max_attempts thêm 1 (ràng buộc ck_video_analysis_jobs_attempts); trạng thái khác → 409. Route worker (/claim, /result, /failure) giữ nguyên (06-ai-contracts.md). Ghi audit video_job.retry."
+    },
+    "admin-users": {
+      "title": "Admin web: quản lý người dùng và phân quyền",
+      "feature": null,
+      "routes": [
+        "/users"
+      ],
+      "db_schemas": [],
+      "owner": "member2",
+      "target": "admin-web",
+      "depends_on": [
+        "admin-core",
+        "be-admin-users"
+      ],
+      "notes": "Website quản trị. Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4.1 menu-quyền, §5, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (backend/app/api/v1/endpoints/, backend/app/schemas/); thiếu thì ghi câu hỏi mở. Dùng component chung của admin-core (PageHeader, DataTable, StatusTag, ConfirmButton, ErrorState, RequirePermission) và thêm đúng 1 dòng vào src/app/features.ts. allow_core_changes: no, allow_new_dependencies: no. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Feature `users`, menu 'Người dùng', quyền user:read (nút theo user:lock, user:update, user:delete, role:assign). Bảng user (email, tên, role, StatusTag trạng thái, ngày tạo) có tìm kiếm debounce, lọc trạng thái và role, bộ lọc trên URL. Trang chi tiết: hồ sơ, role (Checkbox, luôn giữ 'user'), thiết bị (thu hồi), lịch sử đăng nhập. Thao tác khoá, mở khoá, vô hiệu, kích hoạt, xoá, lưu role đều qua ConfirmButton nêu rõ email và hậu quả; 409 conflict (admin cuối cùng, tự khoá mình) hiện thông báo tiếng Việt rõ ràng."
+    },
+    "admin-exercises": {
+      "title": "Admin web: biên tập bài tập",
+      "feature": null,
+      "routes": [
+        "/exercises",
+        "/muscle-groups",
+        "/equipment"
+      ],
+      "db_schemas": [],
+      "owner": "member3",
+      "target": "admin-web",
+      "depends_on": [
+        "admin-core",
+        "be-admin-exercises"
+      ],
+      "notes": "Website quản trị. Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4.1 menu-quyền, §5, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (backend/app/api/v1/endpoints/, backend/app/schemas/); thiếu thì ghi câu hỏi mở. Dùng component chung của admin-core (PageHeader, DataTable, StatusTag, ConfirmButton, ErrorState, RequirePermission) và thêm đúng 1 dòng vào src/app/features.ts. allow_core_changes: no, allow_new_dependencies: no. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Feature `exercises`, menu 'Danh mục › Bài tập', quyền exercise:update (nút publish theo exercise:publish, xoá theo exercise:delete). Bảng bài tập lọc trạng thái, nhóm cơ, thiết bị, tìm theo tên. Form tạo/sửa chia tab (thông tin chung, nhóm cơ, thiết bị, hướng dẫn, lỗi thường gặp, bài thay thế, media), hỏi khi rời trang lúc chưa lưu, validation_error đổ vào đúng ô. Tải GIF/ảnh (antd Upload, xem trước có alt). Publish và archive có xác nhận. Danh mục nhóm cơ/thiết bị lấy từ GET /muscle-groups, /equipment."
+    },
+    "admin-catalog-refs": {
+      "title": "Admin web: thiết bị, nhóm cơ, giáo án mẫu",
+      "feature": null,
+      "routes": [
+        "/equipment",
+        "/muscle-groups",
+        "/plan-templates"
+      ],
+      "db_schemas": [],
+      "owner": "phuc",
+      "target": "admin-web",
+      "depends_on": [
+        "admin-exercises",
+        "be-admin-catalog-refs"
+      ],
+      "notes": "Website quản trị. Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4.1 menu-quyền, §5, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (backend/app/api/v1/endpoints/, backend/app/schemas/); thiếu thì ghi câu hỏi mở. Dùng component chung của admin-core (PageHeader, DataTable, StatusTag, ConfirmButton, ErrorState, RequirePermission) và thêm đúng 1 dòng vào src/app/features.ts. allow_core_changes: no, allow_new_dependencies: no. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Feature `catalog-refs`, ba mục menu dưới 'Danh mục': Thiết bị (equipment:manage, kèm alias và nhãn AI), Nhóm cơ (muscle_group:manage), Giáo án mẫu (plan_template:manage: ngày và bài, số hiệp × rep × kg, trạng thái). Mỗi mục: bảng + form trong Drawer hoặc trang riêng, xoá có xác nhận, 409 khi đang được tham chiếu thì giải thích rõ."
+    },
+    "admin-ai-monitor": {
+      "title": "Admin web: giám sát AI (hàng đợi job video, retry)",
+      "feature": null,
+      "routes": [
+        "/ai/video-jobs"
+      ],
+      "db_schemas": [],
+      "owner": "member2",
+      "target": "admin-web",
+      "depends_on": [
+        "admin-core",
+        "be-admin-ai-jobs"
+      ],
+      "notes": "Website quản trị. Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4.1 menu-quyền, §5, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (backend/app/api/v1/endpoints/, backend/app/schemas/); thiếu thì ghi câu hỏi mở. Dùng component chung của admin-core (PageHeader, DataTable, StatusTag, ConfirmButton, ErrorState, RequirePermission) và thêm đúng 1 dòng vào src/app/features.ts. allow_core_changes: no, allow_new_dependencies: no. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Feature `ai-monitor`, menu 'Giám sát AI', quyền ai_job:read (nút retry theo ai_job:retry). Bảng job (StatusTag trạng thái, số lần thử/tối đa, lỗi rút gọn có tooltip, thời gian), lọc trạng thái và khoảng ngày trên URL, tự làm mới mỗi 30 giây có nút tạm dừng (§10, nội dung tự cập nhật phải dừng được). Retry chỉ hiện với job failed, có xác nhận. Không hiển thị video của người dùng."
+    },
+    "admin-audit-log": {
+      "title": "Admin web: nhật ký thao tác quản trị",
+      "feature": null,
+      "routes": [
+        "/audit-logs"
+      ],
+      "db_schemas": [],
+      "owner": "member3",
+      "target": "admin-web",
+      "depends_on": [
+        "admin-core",
+        "be-audit-log"
+      ],
+      "notes": "Website quản trị. Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4.1 menu-quyền, §5, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (backend/app/api/v1/endpoints/, backend/app/schemas/); thiếu thì ghi câu hỏi mở. Dùng component chung của admin-core (PageHeader, DataTable, StatusTag, ConfirmButton, ErrorState, RequirePermission) và thêm đúng 1 dòng vào src/app/features.ts. allow_core_changes: no, allow_new_dependencies: no. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Feature `audit-log`, menu 'Nhật ký', quyền audit_log:read. Bảng nhật ký (thời gian, người làm, hành động dịch sang tiếng Việt, tài nguyên) lọc theo người làm, hành động, loại tài nguyên, khoảng ngày (trên URL). Xem chi tiết `changes` dạng trước/sau trong Drawer (render text, KHÔNG dùng HTML)."
     }
   }
 }
