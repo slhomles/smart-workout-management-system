@@ -457,3 +457,168 @@ async def test_list_audit_logs_without_permission_returns_403(
 ) -> None:
     res = await client.get(AUDIT_LOGS, headers=await auth_headers(persona))
     _assert_error(res, 403, "permission_denied")
+
+
+async def _get_audit_page(
+    client: AsyncClient, headers: dict[str, str], params: dict[str, Any]
+) -> tuple[list[int], dict[str, Any]]:
+    res = await client.get(AUDIT_LOGS, params=params, headers=headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    return [item["id"] for item in body["data"]], body["pagination"]
+
+
+@pytest.mark.tc("AUDIT-11")
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_keyset_pagination_tiebreaks_by_id_desc(
+    client: AsyncClient, db: AsyncSession, auth_headers
+) -> None:
+    resource_id = str(uuid.uuid4())
+    admin_id = uuid.UUID(persona_id(1))
+    same_ts = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    r1 = await _insert_audit(db, resource_id=resource_id, actor=admin_id, created_at=same_ts)
+    r2 = await _insert_audit(db, resource_id=resource_id, actor=admin_id, created_at=same_ts)
+    r3 = await _insert_audit(db, resource_id=resource_id, actor=admin_id, created_at=same_ts)
+    expected_desc = sorted([r1.id, r2.id, r3.id], reverse=True)
+    headers = await auth_headers("admin")
+
+    page1_ids, page1_pg = await _get_audit_page(
+        client, headers, {"resource_id": resource_id, "limit": 2}
+    )
+    next_cursor = page1_pg["next_cursor"]
+    assert page1_ids == expected_desc[:2]
+    assert page1_pg["has_more"] is True
+    assert isinstance(next_cursor, str)
+    assert next_cursor != ""
+
+    page2_ids, page2_pg = await _get_audit_page(
+        client, headers, {"resource_id": resource_id, "limit": 2, "cursor": next_cursor}
+    )
+    assert page2_ids == expected_desc[2:]
+    assert page2_pg == {"next_cursor": None, "has_more": False}
+    combined = page1_ids + page2_ids
+    assert (len(combined), set(combined)) == (3, set(expected_desc))
+
+
+@pytest.mark.tc("AUDIT-12")
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_combined_filters_match_all_conditions(
+    client: AsyncClient, db: AsyncSession, auth_headers
+) -> None:
+    rid = str(uuid.uuid4())
+    admin_id = uuid.UUID(persona_id(1))
+    r1 = await _insert_audit(db, resource_id=rid, actor=admin_id, action="user.lock", resource_type="user")
+    r2 = await _insert_audit(db, resource_id=rid, actor=admin_id, action="user.unlock", resource_type="user")
+    r3 = await _insert_audit(db, resource_id=rid, actor=None, action="user.lock", resource_type="user")
+    r4 = await _insert_audit(db, resource_id=rid, actor=admin_id, action="user.lock", resource_type="role")
+    headers = await auth_headers("admin")
+    cases = [
+        ({"resource_id": rid, "actor_user_id": str(admin_id)}, {r1.id, r2.id, r4.id}),
+        ({"resource_id": rid, "action": "user.lock"}, {r1.id, r3.id, r4.id}),
+        ({"resource_type": "user", "resource_id": rid}, {r1.id, r2.id, r3.id}),
+        (
+            {"resource_id": rid, "actor_user_id": str(admin_id), "action": "user.lock", "resource_type": "user"},
+            {r1.id},
+        ),
+    ]
+    for params, expected_ids in cases:
+        res = await client.get(AUDIT_LOGS, params=params, headers=headers)
+        assert res.status_code == 200, res.text
+        got_ids = [item["id"] for item in res.json()["data"]]
+        assert len(got_ids) == len(expected_ids) and set(got_ids) == expected_ids
+
+
+@pytest.mark.tc("AUDIT-13")
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_time_range_uses_half_open_from_to_interval(
+    client: AsyncClient, db: AsyncSession, auth_headers
+) -> None:
+    resource_id = str(uuid.uuid4())
+    admin_id = uuid.UUID(persona_id(1))
+    await _insert_audit(
+        db, resource_id=resource_id, actor=admin_id, created_at=datetime(2020, 1, 1, tzinfo=timezone.utc)
+    )
+    middle = await _insert_audit(
+        db, resource_id=resource_id, actor=admin_id, created_at=datetime(2020, 1, 2, tzinfo=timezone.utc)
+    )
+    await _insert_audit(
+        db, resource_id=resource_id, actor=admin_id, created_at=datetime(2020, 1, 3, tzinfo=timezone.utc)
+    )
+
+    res = await client.get(
+        AUDIT_LOGS,
+        params={
+            "resource_id": resource_id,
+            "from": "2020-01-02T00:00:00Z",
+            "to": "2020-01-03T00:00:00Z",
+        },
+        headers=await auth_headers("admin"),
+    )
+
+    assert res.status_code == 200, res.text
+    items = res.json()["data"]
+    assert len(items) == 1
+    assert items[0]["id"] == middle.id
+    assert items[0]["created_at"] == "2020-01-02T00:00:00Z"
+
+
+@pytest.mark.tc("AUDIT-15")
+@pytest.mark.parametrize(
+    ("params", "expected_field"),
+    [
+        ({"limit": 0}, "limit"),
+        ({"limit": 101}, "limit"),
+        ({"cursor": "abc!"}, "cursor"),
+        ({"actor_user_id": "not-a-uuid"}, "actor_user_id"),
+        ({"from": "hôm-qua"}, "from"),
+        ({"sort": "created_at"}, "sort"),
+        ({"from": "2020-01-02T00:00:00Z", "to": "2020-01-01T00:00:00Z"}, "to"),
+        ({"from": "2020-01-02T00:00:00Z", "to": "2020-01-02T00:00:00Z"}, "to"),
+    ],
+    ids=[
+        "limit_zero",
+        "limit_over_max",
+        "cursor_invalid",
+        "actor_user_id_not_uuid",
+        "from_invalid_iso",
+        "sort_unsupported",
+        "from_after_to",
+        "from_equal_to",
+    ],
+)
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_invalid_query_params_return_422(
+    client: AsyncClient, auth_headers, params: dict[str, Any], expected_field: str
+) -> None:
+    res = await client.get(AUDIT_LOGS, params=params, headers=await auth_headers("admin"))
+    err = _assert_error(res, 422, "validation_error")
+    assert any(d["field"] == expected_field for d in err["details"]), err["details"]
+
+
+@pytest.mark.tc("AUDIT-18")
+@pytest.mark.usefixtures("perm_cache")
+async def test_lock_user_then_list_audit_logs_returns_recorded_entry_first(
+    client: AsyncClient, auth_headers
+) -> None:
+    admin_id = persona_id(1)
+    demo = persona_id(3)
+    headers = {**(await auth_headers("admin")), "X-Request-ID": "req_audit018"}
+
+    lock_res = await client.post(_action_url(demo, "lock"), headers=headers)
+    assert lock_res.status_code == 200, lock_res.text
+
+    list_res = await client.get(
+        AUDIT_LOGS,
+        params={"resource_id": demo, "action": "user.lock"},
+        headers=await auth_headers("admin"),
+    )
+    assert list_res.status_code == 200, list_res.text
+    items = list_res.json()["data"]
+    assert items, "Kỳ vọng ít nhất 1 dòng audit vừa ghi"
+    first = items[0]
+    assert first["actor"]["id"] == admin_id
+    assert first["resource_type"] == "user"
+    assert first["resource_id"] == demo
+    assert first["action"] == "user.lock"
+    assert first["changes"]["after"]["status"] == "locked"
+    assert first["request_id"] == lock_res.headers["X-Request-ID"]
