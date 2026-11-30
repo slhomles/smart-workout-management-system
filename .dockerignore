@@ -1,0 +1,38 @@
+# Bỏ qua thư mục cục bộ, dữ liệu nặng và file bí mật khỏi Docker build context
+.git
+.github
+.claude
+.vscode
+.idea
+
+# File bí mật và cấu hình cục bộ — tuyệt đối không đóng gói vào image
+.env
+*.env
+.env.*
+!.env.example
+**/.env
+!**/.env.example
+scripts/agent-flow/team.json
+
+# Thư mục phụ thuộc, cache, test artifact
+**/node_modules
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/coverage
+**/dist
+**/.expo
+**/.storage
+
+# Dữ liệu lớn, tài liệu, repo phụ không dùng trong runtime image
+datasets
+resources
+docs
+team-stack
+data
+Mô tả dự án.docx
+*.md

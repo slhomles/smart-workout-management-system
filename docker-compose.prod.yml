@@ -1,0 +1,102 @@
+# ==============================================================================
+# Smart Workout AI — Docker Compose cho VM Staging riêng (Kiểu A)
+#
+# - Chạy stateless trên VM 2 (smart-workout-staging, e2-standard-4).
+# - Kết nối tới PostgreSQL (smart_workout_app) và Redis (DB 1) trên VM team-stack
+#   qua Internal IP của GCP VPC (cấu hình trong /opt/smart-workout/.env).
+# - Caddy phục vụ App Web + Admin Web và tự cấp chứng chỉ HTTPS qua sslip.io.
+# ==============================================================================
+
+services:
+  backend:
+    image: ghcr.io/${GHCR_OWNER:-slhomles}/smart-workout-backend:${IMAGE_TAG:-staging}
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.5
+    env_file: .env
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--proxy-headers",
+        "--forwarded-allow-ips=*",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  ai-services:
+    image: ghcr.io/${GHCR_OWNER:-slhomles}/smart-workout-ai:${IMAGE_TAG:-staging}
+    restart: unless-stopped
+    mem_limit: 2g
+    cpus: 1.0
+    environment:
+      ENVIRONMENT: staging
+      LOG_LEVEL: INFO
+    volumes:
+      - ai_models:/app/models
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  video-worker:
+    image: ghcr.io/${GHCR_OWNER:-slhomles}/smart-workout-ai:${IMAGE_TAG:-staging}
+    restart: unless-stopped
+    mem_limit: 2g
+    cpus: 1.0
+    env_file: .env
+    environment:
+      ENVIRONMENT: staging
+      LOG_LEVEL: INFO
+      BACKEND_URL: http://backend:8000
+      AI_WORKER_POLL_SECONDS: "5"
+    command: ["python", "-m", "app.video_worker"]
+    volumes:
+      - ai_models:/app/models
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  web:
+    image: ghcr.io/${GHCR_OWNER:-slhomles}/smart-workout-web:${IMAGE_TAG:-staging}
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.25
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  ai_models:
+  caddy_data:
+  caddy_config:
