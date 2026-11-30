@@ -1,10 +1,11 @@
-"""Model schema `auth` — khớp database/postgresql/schemas/02_auth.sql."""
+"""Model schema `auth` — khớp database/postgresql/schemas/02_auth.sql và migration 0002_audit_logs (audit_logs)."""
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import CHAR, BigInteger, Boolean, DateTime, ForeignKey, SmallInteger, String, Text, text
-from sqlalchemy.dialects.postgresql import CITEXT, INET, UUID
+from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -152,3 +153,22 @@ class LoginAttempt(Base):
         pg_enum(LoginFailureReason, "login_failure_reason", SCHEMA)
     )
     attempted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class AuditLog(Base):
+    """Nhật ký thao tác quản trị (append-only), tạo bởi migration 0002_audit_logs."""
+
+    __tablename__ = "audit_logs"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("auth.users.id", ondelete="SET NULL")
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(String(64))
+    changes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    ip_address: Mapped[str | None] = mapped_column(INET)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)

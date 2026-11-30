@@ -6,7 +6,7 @@ Quy ước cột **Khoá**: `PK` khoá chính, `UQ` thuộc ràng buộc unique,
 
 ## Mục lục
 
-- [Schema `auth`](#schema-auth) — 11 bảng
+- [Schema `auth`](#schema-auth) — 12 bảng
 - [Schema `media`](#schema-media) — 3 bảng
 - [Schema `catalog`](#schema-catalog) — 13 bảng
 - [Schema `body`](#schema-body) — 7 bảng
@@ -22,6 +22,7 @@ Quy ước cột **Khoá**: `PK` khoá chính, `UQ` thuộc ràng buộc unique,
 
 | Bảng | Mô tả |
 |---|---|
+| [`audit_logs`](#authaudit_logs) | Nhật ký thao tác quản trị (khoá/mở khoá user, gán role, sửa danh mục, retry job...). Append-only; người làm bị xoá thì giữ log (SET NULL). Không chứa mật khẩu hay token. |
 | [`login_attempts`](#authlogin_attempts) | Nhật ký mọi lần đăng nhập (thành công/thất bại) phục vụ khoá tài khoản, giới hạn IP và điều tra bảo mật. Append-only, có thể xoá theo chính sách lưu trữ (vd: 180 ngày). |
 | [`oauth_accounts`](#authoauth_accounts) | Tài khoản đăng nhập ngoài (OAuth/OIDC) được liên kết với user. |
 | [`permissions`](#authpermissions) | Quyền nguyên tử dạng (resource, action). Chuỗi "resource:action" được ghép ở tầng ứng dụng, không lưu riêng (tránh dữ liệu dẫn xuất). |
@@ -291,6 +292,35 @@ Nhật ký mọi lần đăng nhập (thành công/thất bại) phục vụ kho
 - `ix_login_attempts_email_time` — `USING btree (email_attempted, attempted_at DESC)`
 - `ix_login_attempts_ip_time` — `USING btree (ip_address, attempted_at DESC)`
 - `ix_login_attempts_user_time` — `USING btree (user_id, attempted_at DESC)`
+
+### `auth.audit_logs`
+
+Nhật ký thao tác quản trị (khoá/mở khoá user, gán role, sửa danh mục, retry job...). Append-only; người làm bị xoá thì giữ log (SET NULL). Không chứa mật khẩu hay token.
+
+| # | Cột | Kiểu | Null | Mặc định | Khoá | Mô tả |
+|---|---|---|---|---|---|---|
+| 1 | `id` | bigint | NOT NULL | IDENTITY | PK | Khoá chính. |
+| 2 | `actor_user_id` | uuid |  |  | FK → auth.users | Người thực hiện (FK → auth.users); NULL nếu tài khoản đã bị xoá cứng. |
+| 3 | `action` | character varying(64) | NOT NULL |  |  | Mã hành động dạng <tài nguyên>.<hành động>, chữ thường (vd: user.lock, user.roles_update, exercise.publish). |
+| 4 | `resource_type` | character varying(40) | NOT NULL |  |  | Loại tài nguyên bị tác động, chữ thường snake_case (vd: user, exercise, equipment, video_job). |
+| 5 | `resource_id` | character varying(64) |  |  |  | ID tài nguyên dạng chuỗi (UUID hoặc số); NULL nếu hành động không gắn một tài nguyên. |
+| 6 | `changes` | jsonb | NOT NULL | '{}'::jsonb |  | Thay đổi dạng object JSON, thường là {"before": {...}, "after": {...}}; chỉ các field nghiệp vụ, không có bí mật. |
+| 7 | `ip_address` | inet |  |  |  | IP client của người thực hiện. |
+| 8 | `request_id` | character varying(64) |  |  |  | X-Request-ID của request, để đối chiếu với log ứng dụng. |
+| 9 | `created_at` | timestamp with time zone | NOT NULL | now() |  | Thời điểm ghi nhật ký. |
+
+**Ràng buộc:**
+
+- `ck_audit_logs_action` — `CHECK (((action)::text ~ '^[a-z][a-z_]*(\.[a-z][a-z_]*)+$'::text))`
+- `ck_audit_logs_changes` — `CHECK ((jsonb_typeof(changes) = 'object'::text))`
+- `ck_audit_logs_resource_type` — `CHECK (((resource_type)::text ~ '^[a-z][a-z_]*$'::text))`
+
+**Index:**
+
+- `brin_audit_logs_created_at` — `USING brin (created_at)`
+- `ix_audit_logs_action_time` — `USING btree (action, created_at DESC)`
+- `ix_audit_logs_actor_user_time` — `USING btree (actor_user_id, created_at DESC)`
+- `ix_audit_logs_resource_time` — `USING btree (resource_type, resource_id, created_at DESC)`
 
 ## Schema `media`
 

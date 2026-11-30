@@ -73,7 +73,9 @@ def test_alembic_has_single_empty_baseline():
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["0001_baseline"]
+    # Lịch sử tuyến tính: một head, gốc duy nhất là baseline rỗng (doc 05 §8.1); migration sau nối tiếp baseline.
+    assert len(script.get_heads()) == 1
+    assert script.get_bases() == ["0001_baseline"]
     baseline = script.get_revision("0001_baseline")
     assert baseline.down_revision is None
     source = Path(baseline.path).read_text(encoding="utf-8")
