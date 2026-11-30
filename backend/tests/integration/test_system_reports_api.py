@@ -182,3 +182,48 @@ async def test_openapi_system_summary_documents_utc_permission_and_object_schema
     ref = operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
     assert ref.endswith("/SystemSummaryResponse")
     assert "Page" not in ref
+
+
+async def _assert_permission_denied(client: AsyncClient, headers: dict[str, str]) -> None:
+    res = await client.get(URL, headers=headers)
+    assert res.status_code == 403, res.text
+    error = res.json()["error"]
+    assert set(error) == {"code", "message", "details", "request_id"}
+    assert error["code"] == "permission_denied"
+
+
+@pytest.mark.tc("SYSR-16")
+async def test_get_system_summary_without_token_returns_401(client: AsyncClient) -> None:
+    res = await client.get(URL)
+
+    assert res.status_code == 401
+    assert res.json()["error"]["code"] == "token_invalid"
+    assert res.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.tc("SYSR-17")
+async def test_get_system_summary_as_content_editor_returns_403(client: AsyncClient, auth_headers) -> None:
+    await _assert_permission_denied(client, await auth_headers("editor"))
+
+
+@pytest.mark.tc("SYSR-18")
+async def test_get_system_summary_as_user_returns_403_not_422(client: AsyncClient, auth_headers) -> None:
+    # 403 (không phải 422) chứng minh "/system-summary" không bị route "/{report_id}" bắt nhầm.
+    await _assert_permission_denied(client, await auth_headers("demo"))
+
+
+@pytest.mark.tc("SYSR-19")
+async def test_get_system_summary_with_expired_editor_role_returns_403(client: AsyncClient, auth_headers) -> None:
+    await _assert_permission_denied(client, await auth_headers("trainer"))
+
+
+@pytest.mark.tc("SYSR-21")
+async def test_list_reports_after_system_summary_route_returns_page(client: AsyncClient, auth_headers) -> None:
+    res = await client.get("/api/v1/reports", headers=await auth_headers("demo"))
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body) == {"data", "pagination"}
+    assert isinstance(body["data"], list)
+    assert {"has_more", "next_cursor"} <= set(body["pagination"])
+    assert isinstance(body["pagination"]["has_more"], bool)
