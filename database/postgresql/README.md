@@ -97,6 +97,10 @@ docker compose exec -T postgres psql -U smart_workout -d smart_workout_db < data
 # Kiểm tra dữ liệu seed theo từng tình huống (không được có dòng FAIL)
 docker compose exec -T postgres psql -U smart_workout -d smart_workout_db < database/postgresql/tools/verify_seed.sql
 
+# DB dùng chung đã seed từ lâu: refresh token của persona test hết hạn (test auth trượt token_expired).
+# Dời mốc thời gian của 16 token seed về như lúc vừa seed (an toàn khi chạy lại nhiều lần)
+psql -v ON_ERROR_STOP=1 -U smart_workout -d smart_workout_db -f database/postgresql/tools/refresh_seed_tokens.sql
+
 # Sinh lại từ điển dữ liệu sau khi đổi schema / COMMENT
 docker compose exec -T postgres psql -At -U smart_workout -d smart_workout_db \
     < database/postgresql/tools/data_dictionary.sql > docs/database/data-dictionary.md
