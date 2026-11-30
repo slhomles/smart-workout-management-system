@@ -356,12 +356,15 @@ async def _insert_session_row(db: AsyncSession, spec: _SessionSpec) -> str:
     return str(await db.scalar(sql, params))
 
 
-async def _insert_sets(db: AsyncSession, session_exercise_id: str, spec: _SessionSpec) -> None:
+async def _insert_sets(db: AsyncSession, session_exercise_id: str, spec: _SessionSpec) -> list[int]:
+    """Chèn các hiệp theo `spec`, trả `id` theo thứ tự `set_no`."""
     sql = text(
         "INSERT INTO training.exercise_sets"
         " (session_exercise_id, set_no, set_type, reps, weight_kg, completed_at, created_at, updated_at)"
         " VALUES (:seid, :set_no, CAST(:set_type AS training.set_type), :reps, :weight_kg, :completed_at, :at, :at)"
+        " RETURNING id"
     )
+    set_ids: list[int] = []
     for set_no, (set_type, reps, weight_kg, is_completed) in enumerate(spec.sets, start=1):
         params = {
             "seid": session_exercise_id,
@@ -372,11 +375,12 @@ async def _insert_sets(db: AsyncSession, session_exercise_id: str, spec: _Sessio
             "completed_at": spec.started_at if is_completed else None,
             "at": spec.started_at,
         }
-        await db.execute(sql, params)
+        set_ids.append(int(await db.scalar(sql, params)))
+    return set_ids
 
 
-async def _insert_session(db: AsyncSession, spec: _SessionSpec) -> None:
-    """Chèn buổi tập + một bài `barbell-back-squat` + các hiệp theo `spec`."""
+async def _insert_session(db: AsyncSession, spec: _SessionSpec) -> list[int]:
+    """Chèn buổi tập + một bài `barbell-back-squat` + các hiệp theo `spec`; trả `id` các hiệp."""
     session_id = await _insert_session_row(db, spec)
     session_exercise_id = await db.scalar(
         text(
@@ -385,7 +389,7 @@ async def _insert_session(db: AsyncSession, spec: _SessionSpec) -> None:
         ),
         {"sid": session_id, "eid": await _squat_exercise_id(db), "at": spec.started_at},
     )
-    await _insert_sets(db, str(session_exercise_id), spec)
+    return await _insert_sets(db, str(session_exercise_id), spec)
 
 
 async def _insert_sysr05_sessions(db: AsyncSession) -> None:
@@ -438,3 +442,140 @@ async def test_get_system_summary_excludes_abandoned_deleted_and_deleted_user_se
     assert _daily_by_date(body, "total_volume_kg")["2001-03-10"] == 1000.0
     assert _daily_by_date(body, "completed_sessions")["2001-03-11"] == 1
     assert body["workouts"] == {"completed_sessions_total": 2, "total_volume_kg": 1400.0}
+
+
+# ---------------------------------------------------------------------------
+# SYSR-07..08: lượt dùng AI, dữ liệu tự chèn ở tháng 3–4/2001
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _VideoJobSpec:
+    """Một job video chèn bằng SQL; `created_at` = `queued_at` để thoả ck_video_analysis_jobs_times."""
+
+    status: str
+    queued_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    error_message: str | None = None
+
+
+async def _insert_demo_set(db: AsyncSession) -> int:
+    """Một buổi tập completed của demo@ ngày 10/3/2001 với một hiệp working; trả `id` hiệp."""
+    working_set = (("working", 5, 60.0, True),)
+    set_ids = await _insert_session(db, _SessionSpec(DEMO_ID, _march(10, 7), _march(10, 7, 45), working_set))
+    return set_ids[0]
+
+
+async def _insert_pose_analysis(db: AsyncSession, set_id: int, mode: str, created_at: datetime) -> str:
+    # Bản realtime_edge bắt buộc có analyzed_at (ck_pose_analyses_realtime_done); bản video chưa phân tích xong.
+    analyzed_at = created_at if mode == "realtime_edge" else None
+    sql = text(
+        "INSERT INTO ai.pose_analyses (set_id, mode, model_name, model_version, analyzed_at, created_at, updated_at)"
+        " VALUES (:set_id, CAST(:mode AS ai.analysis_mode), 'yolov8_pose', '8.2.0', :analyzed_at, :at, :at)"
+        " RETURNING id::text"
+    )
+    params = {"set_id": set_id, "mode": mode, "analyzed_at": analyzed_at, "at": created_at}
+    return str(await db.scalar(sql, params))
+
+
+async def _insert_video_media(db: AsyncSession) -> str:
+    sql = text(
+        "INSERT INTO media.media_files (uploaded_by_user_id, bucket, object_key, mime_type, size_bytes,"
+        " checksum_sha256, status)"
+        " VALUES (:owner, 'smart-workout-media', :key, 'video/mp4', 1000, repeat('a', 64), 'available')"
+        " RETURNING id::text"
+    )
+    return str(await db.scalar(sql, {"owner": DEMO_ID, "key": f"tests/sysr/{uuid.uuid4()}.mp4"}))
+
+
+async def _insert_video_job(db: AsyncSession, set_id: int, spec: _VideoJobSpec) -> None:
+    """Chèn một `pose_analysis` video_server riêng + video gốc (+ video kết quả nếu completed) + job."""
+    pose_analysis_id = await _insert_pose_analysis(db, set_id, "video_server", spec.queued_at)
+    result_media_id = await _insert_video_media(db) if spec.status == "completed" else None
+    sql = text(
+        "INSERT INTO ai.video_analysis_jobs (pose_analysis_id, source_video_media_id, result_video_media_id, status,"
+        " queued_at, started_at, finished_at, error_message, created_at, updated_at)"
+        " VALUES (:pa_id, :source_id, :result_id, CAST(:status AS util.job_status), :queued_at, :started_at,"
+        " :finished_at, :error_message, :queued_at, :updated_at)"
+    )
+    params = {
+        "pa_id": pose_analysis_id,
+        "source_id": await _insert_video_media(db),
+        "result_id": result_media_id,
+        "status": spec.status,
+        "queued_at": spec.queued_at,
+        "started_at": spec.started_at,
+        "finished_at": spec.finished_at,
+        "error_message": spec.error_message,
+        "updated_at": spec.finished_at or spec.queued_at,
+    }
+    await db.execute(sql, params)
+
+
+async def _insert_equipment_scan(db: AsyncSession, user_id: str, scanned_at: datetime) -> None:
+    sql = text(
+        "INSERT INTO ai.equipment_scans (user_id, model_name, model_version, scanned_at)"
+        " VALUES (:uid, 'yolov8_cls_gym', '1.0.0', :scanned_at)"
+    )
+    await db.execute(sql, {"uid": user_id, "scanned_at": scanned_at})
+
+
+async def _insert_sysr07_ai_usage(db: AsyncSession) -> None:
+    set_id = await _insert_demo_set(db)
+    await _insert_pose_analysis(db, set_id, "realtime_edge", _march(10, 8))
+    await _insert_video_job(db, set_id, _VideoJobSpec("queued", _march(10, 9)))
+    await _insert_equipment_scan(db, DEMO_ID, _march(11, 1))
+    # Lượt quét của user đã xoá mềm phải bị loại (spec §6 ý 8).
+    await _insert_equipment_scan(db, DELETED_ID, _march(10, 5))
+
+
+@pytest.mark.tc("SYSR-07")
+async def test_get_system_summary_ai_usage_grouped_by_utc_day_without_double_count(
+    client: AsyncClient, db: AsyncSession, auth_headers
+) -> None:
+    await _insert_sysr07_ai_usage(db)
+
+    body = await _get_summary(client, await auth_headers("admin"), MARCH_2001)
+
+    assert _daily_by_date(body, "pose_analyses") == _march_days_with({"2001-03-10": 1}, 0)
+    assert _daily_by_date(body, "video_jobs") == _march_days_with({"2001-03-10": 1}, 0)
+    assert _daily_by_date(body, "equipment_scans") == _march_days_with({"2001-03-11": 1}, 0)
+    ai_usage = body["ai_usage"]
+    # Bản video_server không tính vào pose_analyses_total, chỉ tính qua video_jobs (spec §6 ý 10).
+    assert ai_usage["pose_analyses_total"] == 1
+    assert ai_usage["equipment_scans_total"] == 1
+    assert ai_usage["video_jobs_total"] == 1
+
+
+async def _insert_sysr08_video_jobs(db: AsyncSession) -> None:
+    set_id = await _insert_demo_set(db)
+    await _insert_video_job(db, set_id, _VideoJobSpec("queued", _march(12, 8)))
+    failed = _VideoJobSpec(
+        "failed", _march(13, 8), started_at=_march(13, 8, 5), finished_at=_march(13, 8, 10),
+        error_message="Không phát hiện được người trong video",
+    )
+    await _insert_video_job(db, set_id, failed)
+    april_at = datetime(2001, 4, 5, 8, tzinfo=UTC)
+    completed = _VideoJobSpec(
+        "completed", april_at, started_at=april_at + timedelta(minutes=1), finished_at=april_at + timedelta(minutes=5)
+    )
+    await _insert_video_job(db, set_id, completed)
+
+
+@pytest.mark.tc("SYSR-08")
+async def test_get_system_summary_video_jobs_by_status_counts_only_jobs_created_in_range(
+    client: AsyncClient, db: AsyncSession, auth_headers
+) -> None:
+    await _insert_sysr08_video_jobs(db)
+
+    body = await _get_summary(client, await auth_headers("admin"), MARCH_2001)
+
+    ai_usage = body["ai_usage"]
+    assert ai_usage["video_jobs_by_status"] == {
+        "queued": 1, "processing": 0, "completed": 0, "failed": 1, "cancelled": 0,
+    }
+    # Job completed ngày 2001-04-05 nằm ngoài khoảng nên không được đếm.
+    assert ai_usage["video_jobs_total"] == 2
+    assert _daily_by_date(body, "video_jobs") == _march_days_with({"2001-03-12": 1, "2001-03-13": 1}, 0)
+    assert ai_usage["pose_analyses_total"] == 0
