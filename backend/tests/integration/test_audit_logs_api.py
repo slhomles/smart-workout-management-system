@@ -2,7 +2,8 @@
 
 import uuid
 from collections.abc import AsyncGenerator
-from typing import NamedTuple
+from datetime import datetime, timezone
+from typing import Any, NamedTuple
 
 import pytest
 import pytest_asyncio
@@ -12,11 +13,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis_client import get_redis
-from app.models.auth import AuditLog
+from app.models.auth import AuditLog, UserProfile
 from app.services.permission_service import cache_key
 from tests.conftest import persona_id
 
 USERS = "/api/v1/users"
+AUDIT_LOGS = "/api/v1/audit-logs"
 CACHE_TOUCHED_PERSONAS = (1, 2, 3, 12, 13)
 
 
@@ -295,3 +297,163 @@ async def test_failed_admin_actions_do_not_record_audit_log(
 
     _assert_error(res, case.status, case.error_code)
     assert await _count_audit_logs(db, target) == before
+
+
+_AUDIT_ITEM_KEYS = frozenset(
+    {
+        "id",
+        "actor",
+        "action",
+        "resource_type",
+        "resource_id",
+        "changes",
+        "ip_address",
+        "request_id",
+        "created_at",
+    }
+)
+
+
+async def _insert_audit(
+    db: AsyncSession,
+    *,
+    resource_id: str,
+    actor: uuid.UUID | None,
+    **extra: Any,
+) -> AuditLog:
+    """Chèn trực tiếp một dòng `auth.audit_logs` (chỉ flush) cho test GET /audit-logs."""
+    changes = extra.get("changes")
+    log = AuditLog(
+        actor_user_id=actor,
+        action=extra.get("action", "user.lock"),
+        resource_type=extra.get("resource_type", "user"),
+        resource_id=resource_id,
+        changes={} if changes is None else changes,
+        ip_address=extra.get("ip_address"),
+        request_id=extra.get("request_id"),
+    )
+    if extra.get("created_at") is not None:
+        log.created_at = extra["created_at"]
+    db.add(log)
+    await db.flush()
+    return log
+
+
+def _assert_audit_item_shape(
+    item: dict[str, Any],
+    expected_ts: datetime,
+    expected_actor: dict[str, Any] | None,
+) -> None:
+    assert set(item) == _AUDIT_ITEM_KEYS
+    assert type(item["id"]) is int
+    assert item["created_at"].endswith("Z")
+    assert datetime.fromisoformat(item["created_at"]) == expected_ts
+    assert item["actor"] == expected_actor
+
+
+@pytest.mark.tc("AUDIT-09")
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_returns_items_desc_with_actor_profile(
+    client: AsyncClient, db: AsyncSession, auth_headers
+) -> None:
+    admin_id = uuid.UUID(persona_id(1))
+    profile = await db.get(UserProfile, admin_id)
+    expected_actor = {
+        "id": str(admin_id),
+        "email": "admin@smartworkout.local",
+        "display_name": profile.display_name if profile else None,
+    }
+    resource_id = str(uuid.uuid4())
+    ts1 = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    ts2 = datetime(2020, 1, 2, tzinfo=timezone.utc)
+    ts3 = datetime(2020, 1, 3, tzinfo=timezone.utc)
+    changes_3 = {"before": {"status": "locked"}, "after": {"status": "active"}}
+    row1 = await _insert_audit(
+        db, resource_id=resource_id, actor=admin_id, created_at=ts1, ip_address="127.0.0.1", request_id="req_audit09_1"
+    )
+    row3 = await _insert_audit(
+        db, resource_id=resource_id, actor=admin_id, created_at=ts3, action="user.unlock", ip_address="127.0.0.1", request_id="req_audit09_3", changes=changes_3
+    )
+    row2 = await _insert_audit(db, resource_id=resource_id, actor=admin_id, created_at=ts2)
+
+    res = await client.get(AUDIT_LOGS, params={"resource_id": resource_id}, headers=await auth_headers("admin"))
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["pagination"] == {"next_cursor": None, "has_more": False}
+    items = body["data"]
+    assert [item["id"] for item in items] == [row3.id, row2.id, row1.id]
+    for item, expected_ts in zip(items, (ts3, ts2, ts1), strict=True):
+        _assert_audit_item_shape(item, expected_ts, expected_actor)
+    assert (items[0]["action"], items[0]["resource_type"], items[0]["resource_id"], items[0]["changes"], items[0]["ip_address"], items[0]["request_id"]) == (
+        "user.unlock", "user", resource_id, changes_3, "127.0.0.1", "req_audit09_3"
+    )
+    assert (items[1]["ip_address"], items[1]["request_id"], items[1]["changes"]) == (None, None, {})
+
+
+@pytest.mark.tc("AUDIT-10")
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_returns_null_actor_when_actor_user_id_is_null(
+    client: AsyncClient, db: AsyncSession, auth_headers
+) -> None:
+    resource_id = str(uuid.uuid4())
+    admin_id = uuid.UUID(persona_id(1))
+    null_row = await _insert_audit(
+        db,
+        resource_id=resource_id,
+        actor=None,
+        created_at=datetime(2020, 1, 2, tzinfo=timezone.utc),
+    )
+    admin_row = await _insert_audit(
+        db,
+        resource_id=resource_id,
+        actor=admin_id,
+        created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+    )
+
+    res = await client.get(
+        AUDIT_LOGS,
+        params={"resource_id": resource_id},
+        headers=await auth_headers("admin"),
+    )
+
+    assert res.status_code == 200, res.text
+    items = res.json()["data"]
+    assert [item["id"] for item in items] == [null_row.id, admin_row.id]
+    assert items[0]["actor"] is None
+    assert items[1]["actor"]["id"] == str(admin_id)
+
+
+@pytest.mark.tc("AUDIT-14")
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_empty_result_returns_empty_page(
+    client: AsyncClient, auth_headers
+) -> None:
+    res = await client.get(
+        AUDIT_LOGS,
+        params={"resource_id": str(uuid.uuid4())},
+        headers=await auth_headers("admin"),
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json() == {
+        "data": [],
+        "pagination": {"next_cursor": None, "has_more": False},
+    }
+
+
+@pytest.mark.tc("AUDIT-16")
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_without_token_returns_401(client: AsyncClient) -> None:
+    res = await client.get(AUDIT_LOGS)
+    _assert_error(res, 401, "token_invalid")
+
+
+@pytest.mark.tc("AUDIT-17")
+@pytest.mark.parametrize("persona", ["editor", "demo"])
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_audit_logs_without_permission_returns_403(
+    client: AsyncClient, auth_headers, persona: str
+) -> None:
+    res = await client.get(AUDIT_LOGS, headers=await auth_headers(persona))
+    _assert_error(res, 403, "permission_denied")
