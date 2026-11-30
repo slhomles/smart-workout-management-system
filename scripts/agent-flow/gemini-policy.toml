@@ -1,0 +1,59 @@
+# Chính sách chặn lệnh nguy hiểm cho Gemini CLI Policy Engine (tương đương flow-settings.json).
+# Được cli_adapters.py đồng bộ vào <account_home>/.gemini/policies/agent-flow.toml trước mỗi lượt gọi.
+# Priority 999 ghi đè cả chế độ `--approval-mode yolo` (không giám sát).
+
+[[rule]]
+toolName = "web_fetch"
+decision = "deny"
+priority = 999
+modes = ["yolo", "auto_edit", "default", "plan"]
+
+[[rule]]
+toolName = "google_web_search"
+decision = "deny"
+priority = 999
+modes = ["yolo", "auto_edit", "default", "plan"]
+
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = [
+  "git commit",
+  "git -c",
+  "git push",
+  "git pull",
+  "git fetch",
+  "git reset --hard",
+  "git clean",
+  "git rebase",
+  "git merge",
+  "git switch",
+  "git checkout",
+  "git config",
+  "git worktree",
+  "git branch -D",
+  "git branch -d",
+  "git branch -m",
+  "git tag",
+  "git remote",
+  "git filter-branch",
+  "git update-ref",
+  "gh ",
+  "docker compose down",
+  "docker-compose down",
+  "docker volume",
+  "docker system",
+  "docker rm",
+  "rm -rf",
+  "Remove-Item",
+]
+decision = "deny"
+priority = 999
+modes = ["yolo", "auto_edit", "default", "plan"]
+
+# Chặn cả khi lệnh cấm được ghép sau `&&`, `;`, `|` hoặc dùng biến thể cờ.
+[[rule]]
+toolName = "run_shell_command"
+commandRegex = "(^|[;&|]\\s*)(git\\s+(commit|-c|push|pull|fetch|reset\\s+--hard|clean|rebase|merge|switch|checkout|config|worktree|branch\\s+-[Ddm]|tag|remote|filter-branch|update-ref)\\b|git\\s+stash(\\s*$|\\s+(push|pop|apply|drop|clear|save|branch|store|create)\\b)|gh\\s+|docker(\\s+compose|-compose)\\s+down\\b|docker\\s+(volume|system|rm)\\b|rm\\s+-[a-zA-Z]*r[a-zA-Z]*f|Remove-Item\\b)"
+decision = "deny"
+priority = 999
+modes = ["yolo", "auto_edit", "default", "plan"]
