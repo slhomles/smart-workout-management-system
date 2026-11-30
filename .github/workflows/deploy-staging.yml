@@ -1,0 +1,304 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "ai-services/**"
+      - "frontend/**"
+      - "admin-web/**"
+      - "shared/constants/pose-rules.json"
+      - "infrastructure/docker/**"
+      - "infrastructure/caddy/**"
+      - "docker-compose.prod.yml"
+      - ".dockerignore"
+      - ".github/workflows/deploy-staging.yml"
+  workflow_dispatch:
+    inputs:
+      deploy_all:
+        description: "Build và deploy lại toàn bộ (backend, ai, web)"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.resolve.outputs.backend }}
+      ai: ${{ steps.resolve.outputs.ai }}
+      web: ${{ steps.resolve.outputs.web }}
+      compose: ${{ steps.resolve.outputs.compose }}
+      any: ${{ steps.resolve.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect changed components
+        id: filter
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.dockerignore'
+            ai:
+              - 'ai-services/**'
+              - 'shared/constants/pose-rules.json'
+              - 'infrastructure/docker/Dockerfile.ai'
+              - '.dockerignore'
+            web:
+              - 'frontend/**'
+              - 'admin-web/**'
+              - 'shared/constants/pose-rules.json'
+              - 'infrastructure/docker/Dockerfile.web'
+              - 'infrastructure/caddy/**'
+              - '.dockerignore'
+            compose:
+              - 'docker-compose.prod.yml'
+
+      - name: Resolve build matrix flags
+        id: resolve
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.deploy_all }}" == "true" ]]; then
+            backend="true"; ai="true"; web="true"; compose="true"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            backend="false"; ai="false"; web="false"; compose="true"
+          else
+            backend="${{ steps.filter.outputs.backend || 'false' }}"
+            ai="${{ steps.filter.outputs.ai || 'false' }}"
+            web="${{ steps.filter.outputs.web || 'false' }}"
+            compose="${{ steps.filter.outputs.compose || 'false' }}"
+          fi
+          any="false"
+          if [[ "$backend" == "true" || "$ai" == "true" || "$web" == "true" || "$compose" == "true" ]]; then
+            any="true"
+          fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "ai=$ai" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "compose=$compose" >> "$GITHUB_OUTPUT"
+          echo "any=$any" >> "$GITHUB_OUTPUT"
+
+  build-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image metadata
+        id: meta
+        shell: bash
+        run: |
+          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          SHA_SHORT="${GITHUB_SHA:0:7}"
+          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA_SHORT}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/smart-workout-backend:staging
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/smart-workout-backend:${{ steps.meta.outputs.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+  build-ai:
+    needs: changes
+    if: needs.changes.outputs.ai == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image metadata
+        id: meta
+        shell: bash
+        run: |
+          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          SHA_SHORT="${GITHUB_SHA:0:7}"
+          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA_SHORT}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push AI image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./infrastructure/docker/Dockerfile.ai
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/smart-workout-ai:staging
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/smart-workout-ai:${{ steps.meta.outputs.sha }}
+          cache-from: type=gha,scope=ai
+          cache-to: type=gha,mode=max,scope=ai
+
+  build-web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate staging domain variables
+        env:
+          APP_DOMAIN: ${{ vars.STAGING_APP_DOMAIN }}
+          ADMIN_DOMAIN: ${{ vars.STAGING_ADMIN_DOMAIN }}
+        run: |
+          if [[ -z "$APP_DOMAIN" || -z "$ADMIN_DOMAIN" ]]; then
+            echo "Thiếu GitHub Repository Variables: STAGING_APP_DOMAIN và/hoặc STAGING_ADMIN_DOMAIN" >&2
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image metadata
+        id: meta
+        shell: bash
+        run: |
+          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          SHA_SHORT="${GITHUB_SHA:0:7}"
+          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA_SHORT}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push web gateway image (App Web + Admin Web + Caddy)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./infrastructure/docker/Dockerfile.web
+          push: true
+          build-args: |
+            APP_API_URL=https://${{ vars.STAGING_APP_DOMAIN }}
+            ADMIN_API_URL=https://${{ vars.STAGING_ADMIN_DOMAIN }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/smart-workout-web:staging
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/smart-workout-web:${{ steps.meta.outputs.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    needs: [changes, build-backend, build-ai, build-web]
+    if: >-
+      always() &&
+      needs.changes.outputs.any == 'true' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate SSH secrets
+        env:
+          VM_HOST: ${{ secrets.STAGING_VM_HOST }}
+          VM_USER: ${{ secrets.STAGING_VM_USER }}
+          VM_SSH_KEY: ${{ secrets.STAGING_VM_SSH_KEY }}
+        run: |
+          if [[ -z "$VM_HOST" || -z "$VM_USER" || -z "$VM_SSH_KEY" ]]; then
+            echo "Thiếu GitHub Secrets: STAGING_VM_HOST, STAGING_VM_USER, STAGING_VM_SSH_KEY" >&2
+            exit 1
+          fi
+
+      - name: Prepare SSH key
+        env:
+          VM_HOST: ${{ secrets.STAGING_VM_HOST }}
+          VM_SSH_KEY: ${{ secrets.STAGING_VM_SSH_KEY }}
+        run: |
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VM_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          ssh-keyscan -H "$VM_HOST" >> "$HOME/.ssh/known_hosts"
+
+      - name: Sync docker-compose.prod.yml and deploy on VM
+        env:
+          VM_HOST: ${{ secrets.STAGING_VM_HOST }}
+          VM_USER: ${{ secrets.STAGING_VM_USER }}
+          CHANGED_BACKEND: ${{ needs.changes.outputs.backend }}
+          CHANGED_AI: ${{ needs.changes.outputs.ai }}
+          CHANGED_WEB: ${{ needs.changes.outputs.web }}
+        run: |
+          scp -i "$HOME/.ssh/deploy_key" docker-compose.prod.yml \
+            "${VM_USER}@${VM_HOST}:/opt/smart-workout/docker-compose.prod.yml"
+
+          SERVICES=()
+          [[ "$CHANGED_BACKEND" == "true" ]] && SERVICES+=(backend)
+          [[ "$CHANGED_AI" == "true" ]] && SERVICES+=(ai-services video-worker)
+          [[ "$CHANGED_WEB" == "true" ]] && SERVICES+=(web)
+          PULL_LIST="${SERVICES[*]}"
+
+          ssh -i "$HOME/.ssh/deploy_key" "${VM_USER}@${VM_HOST}" \
+            "PULL_LIST='$PULL_LIST' CHANGED_BACKEND='$CHANGED_BACKEND' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd /opt/smart-workout
+
+          if [[ -n "$PULL_LIST" ]]; then
+            docker compose -f docker-compose.prod.yml pull $PULL_LIST
+          fi
+
+          if [[ "$CHANGED_BACKEND" == "true" ]]; then
+            docker compose -f docker-compose.prod.yml run --rm --no-deps backend alembic upgrade head
+          fi
+
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans
+          docker image prune -af --filter "until=72h"
+          docker compose -f docker-compose.prod.yml ps
+          REMOTE
+
+      - name: Verify public health endpoint
+        if: vars.STAGING_APP_DOMAIN != ''
+        env:
+          APP_DOMAIN: ${{ vars.STAGING_APP_DOMAIN }}
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "https://${APP_DOMAIN}/api/v1/health"; then
+              echo ""
+              echo "Health check OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Health check thất bại sau 60 giây" >&2
+          exit 1
