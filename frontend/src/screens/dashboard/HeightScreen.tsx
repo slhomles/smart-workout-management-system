@@ -42,7 +42,7 @@ function HeightContent() {
 
 export default function HeightScreen() {
   return (
-    <Screen header={<AccountHeader title="Chiều cao" />}>
+    <Screen header={<AccountHeader title="Chiều cao" />} keyboardAvoiding>
       <HeightContent />
     </Screen>
   );

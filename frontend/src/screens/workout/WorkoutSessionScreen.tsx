@@ -54,7 +54,7 @@ function SessionContent({ session, unit, canAnalyzeVideo }: ContentProps) {
     actions.clearError();
   };
   return (
-    <Screen>
+    <Screen keyboardAvoiding>
       <SessionHeader
         name={session.name}
         exercises={view.exercises.map((exercise) => exercise.item)}

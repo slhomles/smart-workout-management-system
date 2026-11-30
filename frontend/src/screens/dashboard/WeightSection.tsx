@@ -23,9 +23,9 @@ function WeightHeader() {
         Cân nặng
       </AppText>
       <Pressable
-        onPress={() => router.push('/stats/record-weight')}
         accessibilityRole="button"
         accessibilityLabel="Ghi lại"
+        onPress={() => router.push('/stats/record-weight')}
         style={[styles.recordButton, { backgroundColor: theme.primary }]}
       >
         <AppText variant="button" color={theme.onPrimary}>

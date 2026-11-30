@@ -34,9 +34,9 @@ export function ComparisonCard({ comparison, unitSystem, onPress }: Props) {
   const weights = weightRange(comparison, unitSystem);
   return (
     <Pressable
-      onPress={() => onPress(comparison)}
       accessibilityRole="button"
       accessibilityLabel={`Xem so sánh ${title}`}
+      onPress={() => onPress(comparison)}
       style={[styles.card, { backgroundColor: theme.surface }]}
     >
       <View style={styles.body}>

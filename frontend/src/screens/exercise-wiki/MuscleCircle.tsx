@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common';
-import { radius, spacing, useTheme } from '@/styles/theme';
+import { opacity, radius, spacing, useTheme } from '@/styles/theme';
 import type { MuscleGroup } from '@/types/exercise-wiki';
 
 // Kích thước theo spec §4 "Giao diện": vòng đường kính ~72, đang chọn viền 2 px.
@@ -22,11 +22,11 @@ export function MuscleCircle({ group, isSelected, onToggle }: Props) {
   };
   return (
     <Pressable
-      onPress={() => onToggle(group.id)}
       accessibilityRole="button"
       accessibilityLabel={group.name}
       accessibilityState={{ selected: isSelected }}
-      style={styles.item}
+      onPress={() => onToggle(group.id)}
+      style={({ pressed }) => [styles.item, { opacity: pressed ? opacity.pressed : 1 }]}
     >
       <View style={[styles.circle, circleColors]}>
         <Ionicons name="body-outline" size={ICON_SIZE} color={theme.primary} />

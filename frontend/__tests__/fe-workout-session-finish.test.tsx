@@ -123,7 +123,7 @@ describe('Đang tập: đồng hồ nghỉ (spec §2.2 "Nghỉ"; AGENT_RESOURCES
     await advance(60_000);
     expect(screen.getByText('01:30')).toBeTruthy();
 
-    await fireEvent.press(button('+20s'));
+    await fireEvent.press(button('Thêm 20 giây'));
     expect(screen.getByText('01:50')).toBeTruthy();
     expect(useActiveWorkout.getState().restEndsAt).toBe(NOW.getTime() + 170_000);
 
@@ -144,7 +144,7 @@ describe('Đang tập: đồng hồ nghỉ (spec §2.2 "Nghỉ"; AGENT_RESOURCES
     await confirmFirstSetAtNow();
     expect(await screen.findByText(NEXT_SET_2, {}, WAIT)).toBeTruthy();
 
-    await fireEvent.press(button('Bỏ qua'));
+    await fireEvent.press(button('Bỏ qua nghỉ'));
 
     expect(await screen.findByRole('button', { name: 'Xác nhận hiệp 2' }, WAIT)).toBeTruthy();
     expect(screen.queryByText(REST_TITLE)).toBeNull();

@@ -15,6 +15,9 @@ type Props = {
   /** Đơn vị hiện cạnh ô, vd "kg"/"lb". */
   suffix?: string;
   autoCapitalize?: TextInputProps['autoCapitalize'];
+  /** Gợi ý tự điền cho email/mật khẩu (frontend-standards §10.3). */
+  autoComplete?: TextInputProps['autoComplete'];
+  textContentType?: TextInputProps['textContentType'];
 };
 
 /**

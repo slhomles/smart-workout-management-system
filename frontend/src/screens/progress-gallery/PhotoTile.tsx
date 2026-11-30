@@ -60,10 +60,10 @@ export function PhotoTile({ photo, unitSystem, selected, onPress }: Props) {
   const uri = usePhotoMediaUrl(photo.thumbnail_media_id);
   return (
     <Pressable
-      onPress={() => onPress(photo)}
       accessibilityRole="button"
       accessibilityLabel={`Ảnh ${formatDate(photo.taken_date)}, ${angleLabel(photo.angle)}`}
       accessibilityState={{ selected }}
+      onPress={() => onPress(photo)}
       style={styles.tile}
     >
       <View style={[styles.frame, { borderColor: selected ? theme.primary : 'transparent' }]}>

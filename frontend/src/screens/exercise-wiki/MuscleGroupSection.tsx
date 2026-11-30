@@ -1,6 +1,8 @@
 // Mục "Nhóm cơ" của tab Khám phá (spec fe-exercise-wiki §2.2 ý 3, §6 ý 6): chỉ các nút gốc, theo đúng thứ tự
 // server trả; chọn nhiều; chip "Chỉ nhóm cơ chính" chỉ hiện khi đã chọn ít nhất một nhóm cơ.
-import { ScrollView, StyleSheet, View } from 'react-native';
+// Danh sách từ API nên dùng `FlatList` ngang, item `React.memo` (frontend-standards §10.6).
+import { memo } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
 
 import { Chip, SectionHeader } from '@/components/common';
 import type { MuscleGroupsQuery } from '@/hooks/exercise-wiki/useMuscleGroups';
@@ -18,6 +20,8 @@ const LABELS: FilterStateLabels = {
 
 type Props = { query: MuscleGroupsQuery; explore: ExploreFiltersState };
 
+const MemoMuscleCircle = memo(MuscleCircle);
+
 export function MuscleGroupSection({ query, explore }: Props) {
   const { muscleGroupIds, isPrimaryOnly } = explore.filters;
   return (
@@ -25,16 +29,18 @@ export function MuscleGroupSection({ query, explore }: Props) {
       <SectionHeader title="Nhóm cơ" />
       <FilterQueryState query={query} labels={LABELS}>
         {(groups) => (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-            {groups.data.map((group) => (
-              <MuscleCircle
-                key={group.id}
-                group={group}
-                isSelected={muscleGroupIds.includes(group.id)}
-                onToggle={explore.toggleMuscleGroup}
-              />
-            ))}
-          </ScrollView>
+          <FlatList
+            testID="muscle-group-list"
+            horizontal
+            data={groups.data}
+            keyExtractor={(group) => String(group.id)}
+            renderItem={({ item }) => (
+              <MemoMuscleCircle group={item} isSelected={muscleGroupIds.includes(item.id)} onToggle={explore.toggleMuscleGroup} />
+            )}
+            extraData={muscleGroupIds}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.row}
+          />
         )}
       </FilterQueryState>
       {muscleGroupIds.length > 0 && (

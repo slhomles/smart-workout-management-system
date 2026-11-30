@@ -14,6 +14,8 @@ const brand = {
   badgeYellow: '#FFD84D',
   tagPeach: '#FBE3C4',
   onPrimary: '#FFFFFF',
+  // Chữ trên nhãn tagPeach/badgeYellow: nền nhãn giữ nguyên ở cả chế độ sáng lẫn tối nên chữ luôn tối.
+  onTag: '#111318',
   link: '#1E5EFF',
   boltOff: '#D5D9E0',
   glass: 'rgba(255,255,255,0.22)', // nút/ô mờ trên nền gradient (ảnh mẫu 01, 10)
@@ -75,6 +77,8 @@ export const typography = {
 export const radius = { card: 20, hero: 24, thumb: 20, icon: 12, pill: 999 };
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, section: 32 };
 export const sizes = { touch: 44, button: 56, thumb: 104, thumbSmall: 64, tabIcon: 26 };
+// Độ mờ phản hồi khi nhấn và khi nút bị khoá (frontend-standards §10.2): đổi opacity, không xê dịch bố cục.
+export const opacity = { pressed: 0.85, disabled: 0.5 };
 
 export const palettes = { light, dark };
 
