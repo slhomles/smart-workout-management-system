@@ -57,9 +57,9 @@ function HeightRow() {
         )}
       </View>
       <Pressable
-        onPress={() => router.push('/stats/height')}
         accessibilityRole="button"
         accessibilityLabel="Sửa chiều cao"
+        onPress={() => router.push('/stats/height')}
         style={styles.iconButton}
       >
         <Ionicons name="pencil" size={sizes.touch / 2} color={theme.textMuted} />

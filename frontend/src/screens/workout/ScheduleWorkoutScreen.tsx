@@ -30,7 +30,7 @@ export default function ScheduleWorkoutScreen() {
   const readyMuscles = useReadyMuscles(hasWarning);
   const readyNames = readyMuscles.data?.data.map((item) => item.muscle_name) ?? [];
   return (
-    <Screen header={<ScheduleHeader />}>
+    <Screen header={<ScheduleHeader />} keyboardAvoiding>
       <View style={styles.form}>
         <AppText variant="itemTitle">{dayName}</AppText>
         <TextField label={DATE_LABEL} value={form.dateText} onChangeText={form.setDateText} error={form.fieldError} />

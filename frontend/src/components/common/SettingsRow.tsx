@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { radius, sizes, spacing, useTheme } from '@/styles/theme';
+import { opacity, radius, sizes, spacing, useTheme } from '@/styles/theme';
 
 import { AppText } from './AppText';
 import type { IconName } from './FilterTile';
@@ -12,7 +12,12 @@ type Props = { icon: IconName; iconColor: string; label: string; sublabel?: stri
 export function SettingsRow({ icon, iconColor, label, sublabel, hasDot = false, onPress }: Props) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.row, { borderBottomColor: theme.divider }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, { borderBottomColor: theme.divider, opacity: pressed ? opacity.pressed : 1 }]}
+    >
       <View style={[styles.icon, { backgroundColor: iconColor }]}>
         <Ionicons name={icon} size={24} color={theme.onPrimary} />
       </View>

@@ -17,9 +17,9 @@ function AlternativeOption({ item, onPick }: { item: ExerciseAlternative; onPick
   const theme = useTheme();
   return (
     <Pressable
-      onPress={() => onPick(item)}
       accessibilityRole="button"
       accessibilityLabel={item.name}
+      onPress={() => onPick(item)}
       style={[styles.option, { borderBottomColor: theme.divider }]}
     >
       <AppText variant="itemTitle" style={styles.flex}>

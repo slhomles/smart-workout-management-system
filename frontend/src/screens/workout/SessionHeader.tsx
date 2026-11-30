@@ -1,12 +1,21 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { memo } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
 
 import { AppText, Chip } from '@/components/common';
 import { spacing, useTheme } from '@/styles/theme';
 import type { SessionExercise } from '@/types/workout';
 
 type Props = { name: string | null; exercises: SessionExercise[]; selectedIndex: number; onSelect: (index: number) => void };
+type ExerciseChipProps = { item: SessionExercise; index: number; isSelected: boolean; onSelect: (index: number) => void };
 
-/** Đầu màn đang tập: tên buổi, "Bài {i}/{n}", chip từng bài theo `order_no` (spec fe-workout §2.2 "Đang tập"). */
+const ExerciseChip = memo(function ExerciseChip({ item, index, isSelected, onSelect }: ExerciseChipProps) {
+  return <Chip label={item.exercise.name} selected={isSelected} onPress={() => onSelect(index)} />;
+});
+
+/**
+ * Đầu màn đang tập: tên buổi, "Bài {i}/{n}", chip từng bài theo `order_no` (spec fe-workout §2.2 "Đang tập").
+ * Số bài theo dữ liệu buổi tập nên hàng chip dùng `FlatList` ngang, item `React.memo` (frontend-standards §10.6).
+ */
 export function SessionHeader({ name, exercises, selectedIndex, onSelect }: Props) {
   const theme = useTheme();
   return (
@@ -15,11 +24,18 @@ export function SessionHeader({ name, exercises, selectedIndex, onSelect }: Prop
       <AppText variant="meta" color={theme.textMuted}>
         {`Bài ${selectedIndex + 1}/${exercises.length}`}
       </AppText>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {exercises.map((item, index) => (
-          <Chip key={item.id} label={item.exercise.name} selected={index === selectedIndex} onPress={() => onSelect(index)} />
-        ))}
-      </ScrollView>
+      <FlatList
+        testID="session-exercise-chips"
+        horizontal
+        data={exercises}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item, index }) => (
+          <ExerciseChip item={item} index={index} isSelected={index === selectedIndex} onSelect={onSelect} />
+        )}
+        extraData={selectedIndex}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chips}
+      />
     </View>
   );
 }

@@ -19,10 +19,10 @@ function SourceCard({ option, isPicking, onPick }: { option: SourceOption } & Om
   const theme = useTheme();
   return (
     <Pressable
-      onPress={() => onPick(option.source)}
       disabled={isPicking}
       accessibilityRole="button"
       accessibilityLabel={option.label}
+      onPress={() => onPick(option.source)}
       style={[styles.card, { backgroundColor: theme.surface }]}
     >
       <View style={[styles.icon, { backgroundColor: theme.primarySoft }]}>

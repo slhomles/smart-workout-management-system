@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo } from 'react';
+import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { AppText, EmptyState, HeroCard, SectionHeader } from '@/components/common';
 import { useClonePlanTemplate } from '@/hooks/workout/useClonePlanTemplate';
@@ -13,25 +14,39 @@ import { QueryStates } from './QueryStates';
 const CARD_WIDTH_RATIO = 0.82;
 
 type CarouselProps = { templates: PlanTemplate[]; onUse: (templateId: string) => void };
+type CardProps = { template: PlanTemplate; isOrange: boolean; width: number; onUse: (templateId: string) => void };
 
+const TemplateCard = memo(function TemplateCard({ template, isOrange, width, onUse }: CardProps) {
+  return (
+    <View style={{ width }}>
+      <HeroCard
+        tag={template.difficulty?.name}
+        title={template.name}
+        stats={templateStats(template)}
+        ctaLabel="Dùng giáo án"
+        onPress={() => onUse(template.id)}
+        tone={isOrange ? 'orange' : 'blue'}
+      />
+    </View>
+  );
+});
+
+/** Danh sách từ API nên dùng `FlatList` ngang, item `React.memo` (frontend-standards §10.6). */
 function TemplateCarousel({ templates, onUse }: CarouselProps) {
   const { width } = useWindowDimensions();
   if (templates.length === 0) return <EmptyState title="Chưa có giáo án mẫu" icon="albums-outline" />;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
-      {templates.map((template, index) => (
-        <View key={template.id} style={{ width: width * CARD_WIDTH_RATIO }}>
-          <HeroCard
-            tag={template.difficulty?.name}
-            title={template.name}
-            stats={templateStats(template)}
-            ctaLabel="Dùng giáo án"
-            onPress={() => onUse(template.id)}
-            tone={index % 2 === 1 ? 'orange' : 'blue'}
-          />
-        </View>
-      ))}
-    </ScrollView>
+    <FlatList
+      testID="plan-template-list"
+      horizontal
+      data={templates}
+      keyExtractor={(template) => template.id}
+      renderItem={({ item, index }) => (
+        <TemplateCard template={item} isOrange={index % 2 === 1} width={width * CARD_WIDTH_RATIO} onUse={onUse} />
+      )}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.carousel}
+    />
   );
 }
 

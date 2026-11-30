@@ -42,7 +42,7 @@ function RecordWeightForm({ unitSystem }: { unitSystem: UnitSystem }) {
 
 export default function RecordWeightScreen() {
   return (
-    <Screen header={<AccountHeader title="Ghi cân nặng" />}>
+    <Screen header={<AccountHeader title="Ghi cân nặng" />} keyboardAvoiding>
       {/* `null` coi như `metric` (spec §6 ý 8). */}
       <MeStates>{(me) => <RecordWeightForm unitSystem={me.unit_system ?? 'metric'} />}</MeStates>
     </Screen>

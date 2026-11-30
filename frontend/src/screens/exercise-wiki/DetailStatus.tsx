@@ -17,7 +17,7 @@ function BackBar() {
   const theme = useTheme();
   return (
     <View style={styles.bar}>
-      <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={() => router.back()} style={styles.back}>
         <Ionicons name="arrow-back" size={sizes.tabIcon} color={theme.text} />
       </Pressable>
     </View>

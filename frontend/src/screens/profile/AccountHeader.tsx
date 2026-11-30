@@ -13,7 +13,7 @@ export function AccountHeader({ title }: { title: string }) {
   const theme = useTheme();
   return (
     <View style={styles.row}>
-      <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={() => router.back()} style={styles.back}>
         <Ionicons name="chevron-back" size={sizes.tabIcon} color={theme.text} />
       </Pressable>
       <AppText variant="display" accessibilityRole="header" style={styles.title}>

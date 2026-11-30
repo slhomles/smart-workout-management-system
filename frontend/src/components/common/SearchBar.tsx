@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { fonts, radius, sizes, spacing, useTheme } from '@/styles/theme';
+import { fonts, opacity, radius, sizes, spacing, useTheme } from '@/styles/theme';
 
 import { AppText } from './AppText';
 
@@ -38,7 +38,12 @@ export function SearchBar({ value, onChangeText, placeholder = 'Tìm kiếm bài
         />
       </Pressable>
       {onCancel && (
-        <Pressable onPress={onCancel} hitSlop={8} accessibilityRole="button">
+        <Pressable
+          accessibilityRole="button"
+          onPress={onCancel}
+          hitSlop={spacing.sm}
+          style={({ pressed }) => ({ opacity: pressed ? opacity.pressed : 1 })}
+        >
           <AppText color={theme.link}>Huỷ</AppText>
         </Pressable>
       )}
