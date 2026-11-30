@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { radius, spacing, useTheme } from '@/styles/theme';
+import { opacity, radius, spacing, useTheme } from '@/styles/theme';
 
 import { AppText } from './AppText';
 
@@ -24,7 +24,13 @@ export function SectionHeader({ title, isNew = false, onMore, moreLabel = 'Thêm
       )}
       <View style={styles.spacer} />
       {onMore && (
-        <Pressable onPress={onMore} hitSlop={10} style={styles.more} accessibilityRole="button" accessibilityLabel={moreLabel}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={moreLabel}
+          onPress={onMore}
+          hitSlop={10}
+          style={({ pressed }) => [styles.more, { opacity: pressed ? opacity.pressed : 1 }]}
+        >
           <AppText color={theme.link}>{moreLabel}</AppText>
           <Ionicons name="chevron-forward" size={18} color={theme.link} />
         </Pressable>

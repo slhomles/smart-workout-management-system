@@ -18,6 +18,8 @@ type Props = {
   nextLabel?: string;
   onAdd?: () => void;
   addLabel?: string;
+  /** Nhãn trợ năng của nút cộng giờ (chữ hiển thị "+20s" là ký hiệu); đổi cùng `addLabel`. */
+  addAccessibilityLabel?: string;
   onSkip?: () => void;
 };
 
@@ -25,7 +27,15 @@ type Props = {
  * Màn nghỉ toàn màn xanh (ảnh mẫu 10): "TIẾP THEO", đồng hồ trắng rất lớn, "+20s" và "Bỏ qua".
  * Đồng hồ hiển thị `secondsLeft` do màn gọi tính từ thời điểm kết thúc đã lưu (AGENT_RESOURCES.md §3.1).
  */
-export function FullscreenTimer({ title, secondsLeft, nextLabel, onAdd, addLabel = '+20s', onSkip }: Props) {
+export function FullscreenTimer({
+  title,
+  secondsLeft,
+  nextLabel,
+  onAdd,
+  addLabel = '+20s',
+  addAccessibilityLabel = 'Thêm 20 giây',
+  onSkip,
+}: Props) {
   const theme = useTheme();
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: theme.primary }]}>
@@ -45,12 +55,12 @@ export function FullscreenTimer({ title, secondsLeft, nextLabel, onAdd, addLabel
       <View style={styles.actions}>
         {onAdd && (
           <View style={styles.fill}>
-            <GradientButton label={addLabel} onPress={onAdd} variant="ghost" />
+            <GradientButton label={addLabel} accessibilityLabel={addAccessibilityLabel} onPress={onAdd} variant="ghost" />
           </View>
         )}
         {onSkip && (
           <View style={styles.fill}>
-            <GradientButton label="Bỏ qua" onPress={onSkip} variant="white" />
+            <GradientButton label="Bỏ qua" accessibilityLabel="Bỏ qua nghỉ" onPress={onSkip} variant="white" />
           </View>
         )}
       </View>

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 
-import { levelColors, radius, sizes, spacing, useTheme, type LevelCode } from '@/styles/theme';
+import { levelColors, opacity, radius, sizes, spacing, useTheme, type LevelCode } from '@/styles/theme';
 
 import { AppText } from './AppText';
 
@@ -21,7 +21,10 @@ export function Chip({ label, selected = false, solid = false, onPress }: ChipPr
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={[styles.chip, { backgroundColor: bg, borderColor: active ? theme.primary : 'transparent' }]}
+      style={({ pressed }) => [
+        styles.chip,
+        { backgroundColor: bg, borderColor: active ? theme.primary : 'transparent', opacity: pressed ? opacity.pressed : 1 },
+      ]}
     >
       <AppText variant="itemTitle" color={fg}>
         {label}
@@ -47,7 +50,11 @@ export function LevelChip({ level, label, selected = false, onPress }: LevelChip
       onPress={onPress}
       disabled={!onPress}
       {...a11y}
-      style={[styles.chip, { backgroundColor: color.bg }, selected && { borderColor: color.fg }]}
+      style={({ pressed }) => [
+        styles.chip,
+        { backgroundColor: color.bg, opacity: pressed ? opacity.pressed : 1 },
+        selected && { borderColor: color.fg },
+      ]}
     >
       <AppText variant="itemTitle" color={color.fg}>
         {text}
