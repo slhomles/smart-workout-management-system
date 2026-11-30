@@ -1,6 +1,7 @@
 """Endpoint /reports (chức năng 3, bước 5): xuất thẻ báo cáo tuần/tháng."""
 
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,11 +11,13 @@ from app.core.dependencies import CurrentUser, require_permission
 from app.models.enums import ReportType
 from app.schemas.base import ERROR_RESPONSES, Page
 from app.schemas.report import CreateReportExportRequest, ReportExportResponse
-from app.services import report_service
+from app.schemas.system_report import SystemSummaryResponse
+from app.services import report_service, system_report_service
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
 OWN = require_permission("report", "export_own")
+SYSTEM_REPORT = require_permission("system_report", "read")
 PERM = "Quyền: `report:export_own`; chỉ thấy báo cáo của chính mình."
 
 
@@ -55,6 +58,30 @@ async def list_reports(
     db: AsyncSession = Depends(get_db),
 ) -> Page[ReportExportResponse]:
     return await report_service.list_reports(db, current.id, report_type=report_type, limit=limit, cursor=cursor)
+
+
+# Phải khai báo trước "/{report_id}", nếu không Starlette khớp nhầm và trả 422 vì không phải UUID.
+@router.get(
+    "/system-summary",
+    response_model=SystemSummaryResponse,
+    status_code=200,
+    responses=ERROR_RESPONSES,
+    summary="Thống kê tổng hợp toàn hệ thống (admin)",
+    description=(
+        "Quyền: `system_report:read` (chỉ admin). Số user theo trạng thái (ảnh chụp hiện tại), user mới, buổi tập "
+        "hoàn thành, tổng khối lượng (kg) và lượt dùng AI theo từng ngày trong khoảng `from`–`to` (tính cả hai đầu). "
+        "Ngày tính theo UTC. Mặc định `to` = hôm nay UTC, `from` = `to` − 29 ngày. `from > to` hoặc khoảng quá 90 "
+        "ngày → 422 `validation_error`. Chỉ trả số đếm/tổng, không có dữ liệu cá nhân."
+    ),
+)
+async def get_system_summary(
+    date_from: date | None = Query(None, alias="from", description="Ngày đầu (YYYY-MM-DD, UTC)"),
+    date_to: date | None = Query(None, alias="to", description="Ngày cuối (YYYY-MM-DD, UTC), mặc định hôm nay"),
+    _: CurrentUser = Depends(SYSTEM_REPORT),
+    db: AsyncSession = Depends(get_db),
+) -> SystemSummaryResponse:
+    """Thống kê toàn hệ thống cho trang Tổng quan của website quản trị."""
+    return await system_report_service.get_system_summary(db, date_from, date_to)
 
 
 @router.get(
