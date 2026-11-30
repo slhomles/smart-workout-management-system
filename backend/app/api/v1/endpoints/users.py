@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -152,11 +152,12 @@ async def get_user(
 async def replace_user_roles(
     user_id: uuid.UUID,
     body: UpdateUserRolesRequest,
+    request: Request,
     current: CurrentUser = Depends(ASSIGN_ROLES),
     db: AsyncSession = Depends(get_db),
 ) -> UserAdminOut:
     return await user_service.replace_roles(
-        db, user_id, body.roles, actor_id=current.id
+        db, user_id, body.roles, actor_id=current.id, request=request
     )
 
 
@@ -176,10 +177,13 @@ async def replace_user_roles(
 )
 async def lock_user(
     user_id: uuid.UUID,
+    request: Request,
     current: CurrentUser = Depends(LOCK_USERS),
     db: AsyncSession = Depends(get_db),
 ) -> UserAdminOut:
-    return await user_service.lock_user(db, user_id, actor_id=current.id)
+    return await user_service.lock_user(
+        db, user_id, actor_id=current.id, request=request
+    )
 
 
 @router.post(
@@ -197,7 +201,10 @@ async def lock_user(
 )
 async def unlock_user(
     user_id: uuid.UUID,
+    request: Request,
     current: CurrentUser = Depends(LOCK_USERS),
     db: AsyncSession = Depends(get_db),
 ) -> UserAdminOut:
-    return await user_service.unlock_user(db, user_id, actor_id=current.id)
+    return await user_service.unlock_user(
+        db, user_id, actor_id=current.id, request=request
+    )
