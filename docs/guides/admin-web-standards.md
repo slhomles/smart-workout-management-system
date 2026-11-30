@@ -25,7 +25,7 @@ Thư viện đã có trong `admin-web/package.json` thì dùng lại. Muốn th�
 
 ```
 admin-web/
-├── index.html · vite.config.ts · tsconfig*.json · eslint.config.js   # file core
+├── index.html · vite.config.ts · tsconfig.json · eslint.config.js   # file core
 ├── .env.example            # VITE_API_URL=http://localhost:8000 (file .env không commit)
 └── src/
     ├── main.tsx · App.tsx  # provider (QueryClient, ConfigProvider, router): file core
@@ -51,7 +51,7 @@ admin-web/
 - **File core** chỉ được sửa khi spec có `allow_core_changes: yes`:
   - `src/main.tsx`, `src/App.tsx`, `src/app/router.tsx`, `src/layout/`;
   - `src/services/api/`, `src/styles/theme.ts`, `src/test/`;
-  - `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `index.html`.
+  - `vite.config.ts`, `tsconfig.json` (một file duy nhất, không dùng project references, để `tsc --noEmit -p .` kiểm cả `src/`), `eslint.config.js`, `index.html`.
 
 ## 3. Gọi API
 
@@ -152,7 +152,7 @@ Theo doc 04 §7, với ngoại lệ dành cho admin web ở ý 1 của mục đ�
 
 ## 8. Kiểm tra bằng máy (agent flow)
 
-Spec có `target: admin-web` thì `check_done.py` chạy các cổng `spec`, `protected`, `clean`, `tsc`, `eslint`, `jest` (chạy Vitest), `tc`, `coverage`, `standards`. Cổng `standards` áp ngưỡng ở §6, chỉ cảnh báo. Quét `[ui]` của `frontend-standards.md` §10.7 không áp dụng cho admin web.
+Spec có `target: admin-web` thì `check_done.py` chạy các cổng `spec`, `protected`, `clean`, `tsc`, `eslint`, `jest` (chạy Vitest), `tc`, `coverage`, `standards`. Cổng `standards` áp ngưỡng ở §6 và quét tĩnh các lỗi UI/UX web ở §10.7 (dòng có nhãn `[ui]`) trên file `.tsx` được thêm hoặc sửa; tất cả chỉ là cảnh báo. Orchestrator PHẢI đọc từng cảnh báo `[ui]`: sửa, hoặc ghi lý do giữ lại trong `REPORT.md`. Luật quét của app mobile (`frontend-standards.md` §10.7) không áp dụng cho admin web.
 
 Agent không nhìn thấy giao diện, nên sau khi module merge owner PHẢI mở admin web trên trình duyệt để kiểm tra. Thấy lỗi thì chạy lại module.
 
@@ -170,3 +170,139 @@ Agent không nhìn thấy giao diện, nên sau khi module merge owner PHẢI m�
 - [ ] Mỗi test case trong spec có test Vitest mang đúng ID
 - [ ] `tsc`, `eslint`, `vitest` sạch; không có `any`, không `console.log`
 - [ ] Không sửa file core, không thêm thư viện khi spec chưa cho phép
+- [ ] Đã đi hết checklist UI/UX §10.8; mọi cảnh báo `[ui]` của cổng `standards` đã sửa hoặc có lý do trong `REPORT.md`
+
+## 10. Chất lượng UI/UX (rút từ bộ quy tắc ui-ux-pro-max)
+
+Mục này lấy các quy tắc cho web và dashboard từ bộ quy tắc ui-ux-pro-max (`references/quick-reference.md` §1–§10, stack `react`), lọc theo Ant Design và nghiệp vụ quản trị. Agent trong worktree không gọi được skill nên đọc mục này thay thế.
+
+**Thứ tự ưu tiên:**
+- §5 và token trong `theme.ts` quyết định **màu, font, bo góc**: màu chính `#1E5EFF`, font Be Vietnam Pro, cùng nhận diện với app.
+- Bộ quy tắc này chỉ bổ sung về **trợ năng, tương tác, form, điều hướng, bảng, biểu đồ, hiệu năng**.
+- Bảng màu, font, phong cách mà công cụ ui-ux-pro-max gợi ý cho "admin dashboard" (glassmorphism, nền tối, xanh lá, font Fira) KHÔNG được dùng thay §5.
+
+### 10.1. Trợ năng (mức nghiêm trọng cao nhất)
+
+- **Tương phản:** chữ thường ≥ 4,5:1; chữ lớn, icon mang nghĩa và viền ô nhập ≥ 3:1. Áp dụng ở cả chế độ sáng và tối.
+- **Bàn phím:**
+  - mọi thao tác làm được bằng bàn phím, thứ tự Tab theo thứ tự hiển thị;
+  - vòng focus luôn thấy được, không bị header dính hay banner che (`focus-not-obscured`);
+  - đầu trang có liên kết "Bỏ qua đến nội dung chính", trỏ tới `<main>`.
+- **Nhãn cho nút và ảnh:**
+  - nút chỉ có icon (`<Button icon={…} />` không có chữ) PHẢI có `aria-label` tiếng Việt mô tả hành động ("Sửa bài tập", "Xoá thiết bị");
+  - icon trang trí đứng cạnh chữ thì ẩn khỏi trình đọc màn hình;
+  - ảnh mang nghĩa (GIF, ảnh bài tập) PHẢI có `alt`.
+- **Tiêu đề:** đúng thứ tự `h1` → `h2` → `h3`. Mỗi trang có đúng một `h1`, đặt trong `PageHeader`.
+- **Màu không là tín hiệu duy nhất:** trạng thái (user, nội dung, job), lỗi và cảnh báo PHẢI có chữ hoặc icon đi kèm (`StatusTag`).
+- **Modal:** khi mở thì focus vào modal và Tab chỉ chạy trong modal; Esc đóng modal; đóng xong thì focus trả về nút đã mở nó.
+- **Chuyển route:** xong thì focus vào tiêu đề trang mới.
+- **Thông báo:** toast không lấy focus (`message` của Ant Design đã dùng `aria-live`). Lỗi form dùng `role="alert"` hoặc `aria-live`.
+- **Icon:** không dùng emoji làm icon. Icon chỉ lấy từ `@ant-design/icons`, một kiểu (viền) cho toàn ứng dụng.
+
+### 10.2. Tương tác
+
+- **Phần tử bấm được:** dùng `<Button>`, `<a>` hoặc `<Link>`. KHÔNG gắn `onClick` lên `<div>` hay `<span>`.
+- **Kích thước và trạng thái:**
+  - vùng bấm ≥ 24 × 24 px (WCAG 2.2 AA), nút chính cao 32–40 px;
+  - có `cursor: pointer`;
+  - hover, focus, đang nhấn và bị khoá trông khác nhau rõ ràng.
+- **Không chỉ dựa vào hover:** tooltip mở được cả khi focus; thao tác trong hàng của bảng luôn hiện, không chỉ hiện khi rê chuột.
+- **Nút gửi:**
+  - đang gửi thì `loading` và không bấm lặp được;
+  - KHÔNG khoá nút từ trước khi người dùng nhập (`submit-not-pre-disabled`): bấm thì hiện chỗ cần sửa.
+- **Thao tác phá huỷ** (§5):
+  - dùng màu `danger`, đặt tách khỏi nút chính;
+  - hộp xác nhận nêu rõ đối tượng và hậu quả, ví dụ "Khoá tài khoản demo@…? Người này bị đăng xuất khỏi mọi thiết bị";
+  - nút đăng xuất đặt tách khỏi menu điều hướng.
+- **Một nút chính mỗi trang** (`type="primary"`). Các thao tác khác dùng nút thường hoặc menu "Thêm".
+
+### 10.3. Form
+
+- **Nhãn:** luôn hiện (`Form.Item label`), không dùng placeholder thay nhãn. Ô bắt buộc có dấu `*`.
+- **Lỗi từng ô:**
+  - đặt ngay dưới ô, nói rõ nguyên nhân và cách sửa;
+  - không báo lỗi khi người dùng chưa nhập xong (chỉ kiểm khi rời ô hoặc khi gửi);
+  - ô đã sửa đúng thì lỗi biến mất ngay.
+- **Khi gửi thất bại:** giữ nguyên mọi giá trị đã nhập, focus vào ô lỗi đầu tiên. Lỗi `validation_error` từ server đổ vào đúng ô theo `details[].field` (§3).
+- **Form dài** (bài tập nhiều tab): chia nhóm có tiêu đề. Đóng modal hoặc rời trang khi còn thay đổi chưa lưu thì hỏi xác nhận; không có thay đổi thì không hỏi.
+- **Email và mật khẩu:**
+  - email: `type="email"`, `autoComplete="email"`;
+  - mật khẩu: có nút hiện/ẩn, `autoComplete="current-password"`, cho phép dán.
+- **Số và chuỗi:** số dùng `InputNumber` ghi kèm đơn vị (kg, giây). Bỏ khoảng trắng đầu và cuối trước khi gửi.
+- **Phản hồi:**
+  - thành công: `message.success` ngắn, hiện 3–5 giây;
+  - lỗi quan trọng: hiện cố định bằng `Alert` cho tới khi được xử lý, không dùng toast tự tắt.
+
+### 10.4. Điều hướng và bố cục
+
+- **Sidebar** là điều hướng chính:
+  - mỗi mục có cả icon và chữ, mục đang ở được tô đậm;
+  - vị trí không đổi giữa các trang;
+  - không trộn tab, sidebar và breadcrumb ở cùng một cấp.
+- **Breadcrumb** cho trang sâu từ 3 cấp trở lên (Danh mục › Bài tập › Sửa).
+- **URL và quay lại:**
+  - mọi trang chính có URL riêng; bộ lọc và tìm kiếm nằm trên query string;
+  - bấm quay lại thì giữ bộ lọc, cursor hiện tại và vị trí cuộn.
+- **Mục không có quyền:** ẩn đi (§4). Mở thẳng URL thì hiện trang 403 giải thích lý do, không để trang trắng.
+- **Bố cục:**
+  - nội dung có `max-width` thống nhất, khoảng cách theo bậc 4/8 (token của Ant Design);
+  - không cuộn ngang, trừ bảng rộng (dùng `scroll.x`);
+  - kiểm ở 1024, 1280 và 1440 px.
+- **Viewport:** dùng `<meta name="viewport" content="width=device-width, initial-scale=1">`, không chặn phóng to.
+
+### 10.5. Bảng dữ liệu
+
+- **Cấu trúc bảng:**
+  - `<Table>` luôn có `rowKey` theo ID;
+  - cột số và ngày căn phải, dùng chữ số đều (`font-variant-numeric: tabular-nums`);
+  - chuỗi dài (email, UUID) xuống dòng, hoặc cắt kèm tooltip hiện đủ;
+  - cột sắp xếp được có `aria-sort`; chỉ bật sắp xếp khi API hỗ trợ `sort`.
+- **Bốn trạng thái:**
+  - đang tải: dùng `loading`, giữ khung bảng để bố cục không nhảy;
+  - rỗng: có lời nhắn và hành động gợi ý ("Chưa có bài tập nào" kèm nút "Thêm bài tập");
+  - lỗi: `ErrorState` có nút "Thử lại".
+- **Phân trang cursor** (§3): nút "Trang trước" và "Trang sau", không hiện tổng số. Đổi bộ lọc thì quay về trang đầu.
+- **Tìm kiếm:** ô tìm kiếm debounce khoảng 300 ms.
+- **Thao tác hàng loạt:** chỉ làm khi spec yêu cầu, và phải có xác nhận.
+
+### 10.6. Biểu đồ (dashboard)
+
+- **Chọn loại:** xu hướng theo ngày dùng đường, so sánh dùng cột, tỷ lệ dùng tròn. Biểu đồ tròn tối đa 5 phần; nhiều hơn thì đổi sang cột.
+- **Trục và chú thích:**
+  - trục có tên, đơn vị và độ chi tiết thời gian (ngày, tuần);
+  - số và ngày theo định dạng Việt Nam;
+  - chú thích đặt gần biểu đồ;
+  - tooltip hiện đúng giá trị khi hover hoặc focus.
+- **Màu:** lấy từ token; phân biệt được cả với người mù màu (không dùng mỗi cặp đỏ và xanh lá); đường lưới mờ.
+- **Bản thay thế cho trình đọc màn hình:** kèm bảng hoặc tóm tắt bằng chữ, ví dụ "7 ngày qua: 42 buổi tập, tăng 12%".
+- **Trạng thái:**
+  - đang tải: skeleton, không vẽ trục rỗng;
+  - không có dữ liệu: "Chưa có dữ liệu" kèm hướng dẫn;
+  - lỗi: có nút "Thử lại".
+- **Hoạt ảnh:** tôn trọng `prefers-reduced-motion`.
+
+### 10.7. Kiểm tra bằng máy (cảnh báo `[ui]` của cổng `standards`)
+
+| Cảnh báo | Quy tắc |
+|---|---|
+| Màu viết cứng (chuỗi `'#…'`) ngoài `theme.ts` | §5, §10.1 |
+| Emoji trong giao diện | §10.1 |
+| `<img>` hoặc `<Image>` thiếu `alt` | §10.1 |
+| `<Button>` chỉ có icon (`icon=` mà không có chữ) thiếu `aria-label` | §10.1 |
+| `onClick` gắn trên `<div>` hoặc `<span>` | §10.2 |
+| `<Table>` thiếu `rowKey` | §10.5 |
+| `dangerouslySetInnerHTML` | §5 (an toàn) |
+
+Máy chỉ bắt được dấu hiệu. Các quy tắc còn lại của §10 do orchestrator review bằng mắt khi đọc diff.
+
+### 10.8. Checklist UI/UX trước khi báo xong một trang
+
+- [ ] Một `h1` mỗi trang, heading đúng thứ tự; có liên kết bỏ qua đến nội dung chính
+- [ ] Nút chỉ có icon có `aria-label`; ảnh có `alt`; trạng thái có chữ đi kèm màu
+- [ ] Dùng hết được bằng bàn phím, focus luôn thấy được; modal giữ và trả focus đúng
+- [ ] Không có `onClick` trên `div` hay `span`; một nút chính mỗi trang; thao tác phá huỷ màu `danger`, có xác nhận nêu rõ hậu quả
+- [ ] Form có nhãn hiện, lỗi dưới ô, giữ giá trị khi lỗi, hỏi trước khi rời trang lúc chưa lưu
+- [ ] Bảng có `rowKey`, cột số căn phải, đủ 4 trạng thái; bộ lọc nằm trên URL
+- [ ] Biểu đồ có trục, đơn vị, chú thích, tóm tắt bằng chữ, trạng thái rỗng và lỗi
+- [ ] Tương phản đạt ở cả chế độ sáng và tối; đã kiểm ở 1024 và 1440 px
+- [ ] Không còn cảnh báo `[ui]` chưa giải thích
