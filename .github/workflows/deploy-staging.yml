@@ -248,7 +248,7 @@ jobs:
           VM_SSH_KEY: ${{ secrets.STAGING_VM_SSH_KEY }}
         run: |
           install -d -m 700 "$HOME/.ssh"
-          printf '%s\n' "$VM_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$VM_SSH_KEY" | tr -d '\r' > "$HOME/.ssh/deploy_key"
           chmod 600 "$HOME/.ssh/deploy_key"
           ssh-keyscan -H "$VM_HOST" >> "$HOME/.ssh/known_hosts"
 
@@ -265,7 +265,7 @@ jobs:
 
           SERVICES=()
           [[ "$CHANGED_BACKEND" == "true" ]] && SERVICES+=(backend)
-          [[ "$CHANGED_AI" == "true" ]] && SERVICES+=(ai-services video-worker)
+          [[ "$CHANGED_AI" == "true" ]] && SERVICES+=(ai-services)
           [[ "$CHANGED_WEB" == "true" ]] && SERVICES+=(web)
           PULL_LIST="${SERVICES[*]}"
 
@@ -275,11 +275,25 @@ jobs:
           cd /opt/smart-workout
 
           if [[ -n "$PULL_LIST" ]]; then
-            docker compose -f docker-compose.prod.yml pull $PULL_LIST
+            for svc in $PULL_LIST; do
+              ok=false
+              for attempt in 1 2 3; do
+                if docker compose -f docker-compose.prod.yml pull --quiet "$svc"; then
+                  ok=true
+                  break
+                fi
+                echo "Pull $svc thất bại (lần $attempt/3), thử lại sau 10s..." >&2
+                sleep 10
+              done
+              if [[ "$ok" != "true" ]]; then
+                echo "Không pull được image cho $svc sau 3 lần thử" >&2
+                exit 1
+              fi
+            done
           fi
 
           if [[ "$CHANGED_BACKEND" == "true" ]]; then
-            docker compose -f docker-compose.prod.yml run --rm --no-deps backend alembic upgrade head
+            docker compose -f docker-compose.prod.yml run -T --rm --no-deps backend alembic upgrade head </dev/null
           fi
 
           docker compose -f docker-compose.prod.yml up -d --remove-orphans
