@@ -4,16 +4,17 @@ Flow cho Claude Code tự làm một module từ spec đến khi **mọi test ca
 Flow dùng chính tài khoản Claude đang đăng nhập trong `claude` CLI và chạy trên máy này.
 
 ```
-run_flow.py (vòng lặp, không phải AI)
-  │  mỗi iteration: tạo phiên `claude -p --agent orchestrator` mới, context sạch
+run_flow.py (vòng lặp, không phải AI — chọn tài khoản qua provider_pool.py)
+  │  mỗi iteration:
+  │    1. gọi vai `orchestrator` (Primary: Claude 1..2 · Fallback: Gemini 1..3)
+  │       └─ ghi Phiếu giao việc vào `state/dispatch.md` rồi dừng lượt
+  │    2. runner phát hiện `dispatch.md` → gọi vai `implementer`
+  │       (Primary: Gemini 1..3 OAuth · Fallback: Claude 1..2)
+  │       viết test (TDD) + code, không commit → lưu `state/implementer-report.md`
+  │    3. runner gọi lại `orchestrator` tự kiểm chứng: git diff + check_done.py + review
+  │       đạt → commit · không đạt → rework (ghi dispatch.md mới, tối đa 3 lượt/iter)
   ▼
-orchestrator ── giao 1 task / lần ──► implementer (subagent)
-  │  ▲                                  viết test (TDD) + code, không commit
-  │  └──── báo cáo DONE/BLOCKED ────────┘
-  │  tự kiểm chứng: git diff + check_done.py + review theo docs
-  │  đạt → commit · không đạt → rework (tối đa 3 lần) · thiếu tài liệu → question
-  ▼
-state/ (state.json, journal.md): trí nhớ giữa các iteration
+state/ (state.json, journal.md, dispatch.md, implementer-report.md): trí nhớ giữa các lượt
   │
   ▼
 runner tự chạy check_done.py trên HEAD → chỉ dừng "XONG" khi:
@@ -24,7 +25,10 @@ runner tự chạy check_done.py trên HEAD → chỉ dừng "XONG" khi:
 |---|---|
 | `.claude/agents/orchestrator.md` | Agent điều phối + kiểm duyệt (không viết code sản phẩm) |
 | `.claude/agents/implementer.md` | Agent triển khai, mỗi lần làm đúng một task |
-| `scripts/agent-flow/run_flow.py` | Vòng lặp chạy không giám sát: worktree, preflight, giới hạn sử dụng, phát hiện kẹt, báo cáo |
+| `scripts/agent-flow/provider_pool.py` | Quản lý pool 2 Claude + 3 Google/Antigravity OAuth (`pool-state.json`): xoay vòng LRU, fallback chéo, tự hồi phục primary |
+| `scripts/agent-flow/cli_adapters.py` | Adapter gọi `claude` CLI (`CLAUDE_CONFIG_DIR`) và Antigravity CLI `agy` OAuth (`HOME`, xoá API key) |
+| `scripts/agent-flow/agy-settings.json`, `agy-settings-readonly.json` | Lớp chặn lệnh nguy hiểm cho Antigravity CLI `agy` (tương đương `flow-settings.json`) |
+| `scripts/agent-flow/run_flow.py` | Vòng lặp chạy không giám sát: worktree, preflight, runner-driven dispatch, phát hiện kẹt, báo cáo |
 | `scripts/agent-flow/check_done.py` | Cổng "xong" chạy độc lập với model |
 | `scripts/agent-flow/timeline.py`, `transcript.py`, `timeline_render.py` | Dựng và hiển thị timeline thời gian của từng phiên (mục 4) |
 | `scripts/agent-flow/tc_plugin.py` | Plugin pytest ánh xạ `@pytest.mark.tc("ID")` → kết quả |
@@ -241,7 +245,15 @@ Bot chặn Windows tự sleep trong lúc chạy. Muốn bot tự bật khi đăn
 | `/answer <module> <nội dung>` | Trả lời câu hỏi của agent. Flow đang bị chặn sẽ tự được xếp hàng chạy tiếp |
 | `/merge <module>` | Đưa module **đã được duyệt** vào main (gộp main, giải xung đột, chạy lại cổng, PR, chờ CI, merge). Dùng để thử lại khi kết quả là "⚠️ xong, chưa vào main" |
 | `/owner <module> <thành viên>` | Đổi người phụ trách (commit của module mang tên người này) |
+| `/pool [enable\|disable <id>]` | Xem trạng thái pool 2 Claude + 3 Gemini OAuth (`ready` / `cooldown` / `disabled`), hoặc bật/tắt 1 tài khoản |
 | `/modules`, `/help` | Danh mục module, hướng dẫn |
+
+### Pool đa tài khoản Claude + Antigravity CLI (`agy`) OAuth
+
+- Tự phát hiện theo thứ tự: `<flow-root>/pool-config.json` → `--accounts-dir` / `FLOW_ACCOUNTS_DIR` → `/opt/agent-flow/accounts` (trên VM 2) → mặc định 1 tài khoản `claude-default` (máy cá nhân cũ).
+- Cô lập tài khoản: Claude qua `CLAUDE_CONFIG_DIR`, các slot Google (`gemini-1..3`) chạy qua Antigravity CLI (`agy`) cô lập theo `HOME` (chỉ dùng Google OAuth; runner tự xoá `GEMINI_API_KEY` và `GOOGLE_API_KEY` khỏi môi trường tiến trình con và ép `modelProvider = ""`).
+- Phân vai & fallback chéo: `spec-writer` / `orchestrator` / `integrator` ưu tiên Claude (`claude-1..2`), dự phòng Google/Antigravity (`gemini-1..3`); `implementer` ưu tiên Google/Antigravity (`gemini-1..3`), dự phòng Claude (`claude-1..2`). Tự hồi phục về Primary khi hết cooldown; chỉ ngủ chờ khi cả 5 tài khoản cùng đang cooldown.
+- Kiểm tra từng tài khoản: `python scripts/agent-flow/run_flow.py --smoke --accounts-dir /opt/agent-flow/accounts --account gemini-1` (bỏ `--account` để kiểm tra lần lượt cả pool).
 
 - Gõ lệnh trong group cho bot chung, hoặc nhắn riêng bot của mình. Trong group nên gõ dạng `/run@ten_bot_chung …`, hoặc tắt privacy mode của bot chung (@BotFather → `/setprivacy` → Disable) để bot nhận được `/run …`.
 - Chỉ 3 tài khoản Telegram trong `team.json` ra lệnh và bấm nút được; người khác nhận "⛔".

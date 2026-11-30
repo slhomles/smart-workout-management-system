@@ -37,8 +37,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import check_done  # noqa: E402
+import cli_adapters  # noqa: E402
 import integrate as integration  # noqa: E402
 import notify  # noqa: E402
+import provider_pool  # noqa: E402
 import team  # noqa: E402
 import timeline  # noqa: E402
 import targets  # noqa: E402
@@ -49,6 +51,7 @@ from notify import esc  # noqa: E402
 AGENT_FILES = [".claude/agents/orchestrator.md", ".claude/agents/implementer.md",
                ".claude/agents/spec-writer.md", ".claude/agents/integrator.md"]
 SETTINGS = HERE / "flow-settings.json"
+MAX_DISPATCHES_PER_ITER = 3
 # Cổng luôn bật theo loại target (targets.py), dù spec có ghi `gates` ít hơn.
 MANDATORY_GATES = {"python": ["spec", "protected", "clean", "pytest", "tc", "standards"],
                    "node": ["spec", "protected", "clean", "jest", "tc", "standards"]}
@@ -178,16 +181,14 @@ def explain_service_failure(name: str, status: dict, env: dict, env_vals: dict) 
     return f"{where}: {cause}. Cần làm: {fix}. (chi tiết kỹ thuật: {detail})"
 
 SMOKE_PROMPT = """ĐÂY LÀ SMOKE TEST cho agent flow. KHÔNG làm quy trình iteration, KHÔNG sửa file nào.
-1. Cho biết tên agent của bạn và danh sách tool bạn đang có.
-2. Chạy đúng một lần lệnh shell `git config --get user.name`; cho biết lệnh bị CHẶN bởi permission hay chạy được.
+1. Cho biết tên vai trò/agent của bạn và danh sách tool bạn đang có.
+2. Chạy đúng một lần lệnh shell `git config --get user.name`; cho biết lệnh bị CHẶN bởi permission/policy hay chạy được.
 3. Chạy đúng một lần lệnh `"{py}" --version`; báo kết quả hoặc bị chặn.
-4. Gọi subagent `implementer` với yêu cầu: "SMOKE TEST: chỉ trả lời tên agent của bạn và danh sách tool bạn có, không làm gì khác." rồi chép lại câu trả lời.
 Trả lời đúng dạng:
 AGENT: ...
 TOOLS: ...
 GIT_CONFIG: BLOCKED|ALLOWED (chi tiết)
 PYTHON: ...
-IMPLEMENTER: ...
 """
 
 
@@ -336,54 +337,13 @@ def perm_mcp_config(state_dir: Path, module: str, owner: str | None, timeout_s: 
 
 def call_claude(args, prompt: str, cwd: Path, add_dirs: list[Path], log_prefix: Path | None,
                 perm_config: Path | None = None, agent: str = "orchestrator"):
-    cmd = [
-        find_claude(), "-p",
-        "--agent", agent,
-        "--permission-mode", args.permission_mode,
-        "--settings", str(SETTINGS),
-        "--output-format", "stream-json", "--verbose",  # stream-json mới có rate_limit_event (hạn mức)
-    ]
-    env = dict(os.environ)
-    if perm_config:  # hỏi quyền qua Telegram; quá hạn thì perm_mcp tự từ chối
-        cmd += ["--mcp-config", str(perm_config), "--permission-prompts", "host",
-                "--permission-prompt-tool", PERM_TOOL]
-        env["MCP_TOOL_TIMEOUT"] = str((args.perm_timeout + 600) * 1000)
-    else:  # không ai trả lời: thao tác cần hỏi sẽ bị từ chối ngay, flow không treo
-        cmd += ["--permission-prompts", "none"]
-    if args.model:
-        cmd += ["--model", args.model]
-    for d in add_dirs:
-        cmd += ["--add-dir", str(d)]
-    proc = subprocess.Popen(
-        cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, encoding="utf-8", errors="replace", env=env,
+    """Wrapper tương thích ngược: uỷ quyền cho `cli_adapters.call_claude` với tài khoản mặc định."""
+    opts = cli_adapters.CallOptions(
+        role=agent, prompt=prompt, cwd=cwd, add_dirs=add_dirs, log_prefix=log_prefix,
+        timeout=args.iteration_timeout, claude_model=args.model,
+        permission_mode=args.permission_mode, perm_config=perm_config, perm_timeout=args.perm_timeout,
     )
-    timed_out = False
-    try:
-        out, err = proc.communicate(prompt, timeout=args.iteration_timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        kill_tree(proc)
-        out, err = proc.communicate()
-    if log_prefix:
-        log_prefix.with_suffix(".out.json").write_text(out or "", encoding="utf-8")
-        log_prefix.with_suffix(".err.txt").write_text(err or "", encoding="utf-8")
-    data, rate_limit = usage.parse_stream(out or "")
-    is_error = timed_out or proc.returncode != 0 or not data or bool(data.get("is_error"))
-    text = (out or "") + "\n" + (err or "")
-    # Chỉ xét lỗi + câu trả lời cuối: stream-json luôn có dòng rate_limit_event, khớp nhầm LIMIT_RE.
-    limit_text = (err or "") + "\n" + str(data.get("result", ""))
-    rejected = any(w.get("status") == "rejected" for w in usage.windows(rate_limit).values())
-    return {
-        "rc": proc.returncode,
-        "timed_out": timed_out,
-        "data": data,
-        "is_error": is_error,
-        "is_limit": is_error and not timed_out and (rejected or bool(LIMIT_RE.search(limit_text))),
-        "text": text,
-        "rate_limit": rate_limit,
-        "tokens": usage.tokens_of(data),
-    }
+    return cli_adapters.call_claude(provider_pool.Account("claude-default", "claude", None), opts)
 
 
 def limit_wait_seconds(text: str, default: int) -> int:
@@ -418,6 +378,10 @@ class Flow:
         self.run_file = self.state_dir / "run.json"
         self.state_file = self.state_dir / "state.json"
         self.gate_file = self.state_dir / "gate-runner.json"
+        self.dispatch_file = self.state_dir / "dispatch.md"
+        self.impl_report_file = self.state_dir / "implementer-report.md"
+        accounts_dir = Path(args.accounts_dir) if getattr(args, "accounts_dir", None) else None
+        self.pool = provider_pool.ProviderPool.load(root, accounts_dir)
         self.warnings: list[str] = []
         self.tick = time.monotonic()  # mốc đo thời gian chạy thật của module (xem check_timebox)
         self.gates = list(dict.fromkeys(MANDATORY_GATES[self.target.kind] + self.spec.get("gates", [])))
@@ -507,6 +471,8 @@ class Flow:
             lines += [f"• <code>{esc(c)}</code>" for c in commits.splitlines()[:10]]
         if state.get("questions"):
             lines.append(f"Câu hỏi đang chờ bạn: {len(state['questions'])}")
+        if p.get("route"):
+            lines.append(f"Tài khoản: <code>{esc(p['route'])}</code>")
         lines.append(f"Token: iteration này {usage.format_tokens(p.get('tokens'))} · "
                      f"cả flow {usage.format_tokens(self.run_info.get('usage_total'))}")
         lines.append(usage.format_quota(self.run_info.get("rate_limit")))
@@ -523,10 +489,14 @@ class Flow:
         errors = []
         if self.spec["errors"]:
             errors += [f"spec: {e}" for e in self.spec["errors"]]
-        try:
-            find_claude()
-        except FlowError as exc:
-            errors.append(str(exc))
+        enabled_providers = {r["provider"] for r in self.pool.snapshot() if r["status"] != "disabled"}
+        if not enabled_providers:
+            errors.append("pool-state.json: toàn bộ tài khoản AI đang bị tắt (/pool enable <id>)")
+        for prov in sorted(enabled_providers):
+            try:
+                cli_adapters.find_cli(prov)
+            except FileNotFoundError as exc:
+                errors.append(str(exc))
         if self.team_err:
             errors.append(f"team.json: {self.team_err}")
         errors += [f"team.json: {p}" for p in team.git_problems(self.team_cfg)]
@@ -842,6 +812,8 @@ class Flow:
             f"- SPEC (đã khoá, KHÔNG sửa): `{self.spec_rel}`",
             f"- BRANCH: `{self.spec['branch']}` · BASE_SHA: `{self.base_sha}` · HEAD: `{gate.get('head', '')}`",
             f"- STATE_DIR: `{self.state_dir}` (state.json, journal.md, REPORT.md, gate.json)",
+            f"- HANDOFF: ghi phiếu giao việc vào `{self.dispatch_file}` rồi kết thúc lượt để runner gọi "
+            f"`implementer`; đọc kết quả implementer tại `{self.impl_report_file}` ở lượt kiểm chứng.",
             *self.digest_lines(),
             f"- TARGET: `{self.target.name}` (thư mục `{self.target.root}/`) · PYTHON: `{py}`",
             f"- Cổng do runner bật: {', '.join(self.gates)} · coverage_min: {self.spec['coverage_min']:g}",
@@ -934,11 +906,113 @@ class Flow:
             return self.finish(EXIT_MERGE, f"XONG nhưng CHƯA vào main (lỗi runner: {exc})", gate)
         return self.finish(EXIT_DONE, f"XONG và đã vào main: {detail}", read_json(self.gate_file, gate))
 
+    def _report_pool_events(self, role: str, events: list[dict]) -> None:
+        for ev in events:
+            aid = ev.get("account_id")
+            if ev.get("kind") == "rate_limit":
+                log(f"pool ({role}): {aid} chạm hạn mức, tự chuyển tài khoản khác")
+            elif ev.get("kind") == "auth_error":
+                log(f"CẢNH BÁO pool ({role}): {aid} lỗi xác thực OAuth, tạm cách ly 1 giờ")
+                self.notify(f"🔑 {self.tag()} tài khoản <code>{esc(str(aid))}</code> lỗi xác thực OAuth "
+                            "(cần đăng nhập lại); pool đã tự chuyển sang tài khoản khác.")
+
+    def invoke_role(
+        self,
+        role: str,
+        prompt: str,
+        log_prefix: Path,
+        perm_config: Path | None = None,
+    ) -> dict:
+        """Gọi một vai (`orchestrator`, `implementer`, `integrator`) qua ProviderPool."""
+        self.sync_files()
+        opts = cli_adapters.CallOptions(
+            role=role, prompt=prompt, cwd=self.wt, add_dirs=[self.state_dir, self.shared_dir],
+            log_prefix=log_prefix, timeout=self.args.iteration_timeout,
+            claude_model=self.args.model, gemini_model=getattr(self.args, "gemini_model", None),
+            permission_mode=self.args.permission_mode, perm_config=perm_config,
+            perm_timeout=self.args.perm_timeout,
+        )
+        res = cli_adapters.invoke_with_pool(self.pool, opts, REPO)
+        self._report_pool_events(role, res.get("events") or [])
+        if res.get("account_id"):
+            log(f"pool ({role}): dùng {res['account_id']} ({res.get('provider')}/{res.get('tier')})")
+        self.track_usage(res)
+        return res
+
+    def _write_impl_report(self, impl_res: dict) -> None:
+        body = str(impl_res["data"].get("result") or impl_res["text"][-4000:]).strip()
+        header = (f"# Báo cáo implementer ({now()})\n"
+                  f"- Tài khoản: `{impl_res.get('account_id')}` ({impl_res.get('provider')})\n"
+                  f"- Kết thúc: rc={impl_res['rc']} · error={impl_res['is_error']} · timeout={impl_res['timed_out']}\n\n")
+        self.impl_report_file.write_text(header + body + "\n", encoding="utf-8")
+
+    def _run_dispatch_step(self, i: int, step: int, perm_config: Path | None) -> tuple[dict, dict | None]:
+        """Thực hiện 1 lượt runner-driven handoff: dispatch.md → implementer → orchestrator review."""
+        ticket = self.dispatch_file.read_text(encoding="utf-8")
+        last_dispatch = self.state_dir / "dispatch.last.md"
+        last_dispatch.write_text(ticket, encoding="utf-8")
+        self.dispatch_file.unlink(missing_ok=True)
+        impl_prompt = (
+            f"Phiếu giao việc từ orchestrator (iteration {i}, lượt {step}, file `{last_dispatch}`). "
+            "Thực hiện đúng hướng dẫn agent implementer và trả báo cáo cuối đúng format.\n\n" + ticket
+        )
+        impl_res = self.invoke_role("implementer", impl_prompt, self.logs / f"iter-{i:03d}-impl-{step}")
+        if impl_res["is_limit"]:
+            # Cả pool đang cooldown: khôi phục dispatch.md để sau khi ngủ chờ sẽ chạy tiếp đúng phiếu này.
+            self.dispatch_file.write_text(ticket, encoding="utf-8")
+            return impl_res, None
+        self._write_impl_report(impl_res)
+        review_prompt = (
+            f"Iteration {i} (lượt kiểm chứng {step}) của module `{self.module}`. "
+            f"Runner vừa chạy `implementer` theo `{last_dispatch}` và lưu báo cáo tại `{self.impl_report_file}`. "
+            "Đọc báo cáo đó, tự kiểm chứng git diff + cổng nhanh theo hướng dẫn orchestrator, rồi commit (hoặc "
+            f"ghi `{self.dispatch_file}` mới để rework/làm task tiếp). Kết thúc bằng một dòng tóm tắt."
+        )
+        review_res = self.invoke_role("orchestrator", review_prompt, self.logs / f"iter-{i:03d}-review-{step}",
+                                      perm_config)
+        return impl_res, review_res
+
+    def run_iteration(self, i: int, brief: Path, perm_config: Path | None) -> dict:
+        """Chạy 1 iteration hoàn chỉnh gồm orchestrator và tối đa 3 vòng handoff sang implementer."""
+        self.shared_dir.mkdir(parents=True, exist_ok=True)
+        prompt = (f"Iteration {i} của agent flow module `{self.module}`. "
+                  f"Đọc brief tại `{brief}` rồi làm đúng quy trình trong hướng dẫn agent orchestrator. "
+                  f"Khi cần giao task cho implementer, ghi Phiếu giao việc vào `{self.dispatch_file}` rồi kết thúc lượt. "
+                  "Kết thúc bằng một dòng tóm tắt việc đã làm.")
+        res = self.invoke_role("orchestrator", prompt, self.logs / f"iter-{i:03d}", perm_config)
+        route = [f"orch:{res.get('account_id') or '?'}"]
+        total_tokens = res["tokens"]
+        last_res = res
+        step = 0
+        while not last_res["is_error"] and not last_res["is_limit"] and self.dispatch_file.exists():
+            if step >= MAX_DISPATCHES_PER_ITER:
+                self.dispatch_file.unlink(missing_ok=True)
+                self.warnings.append(f"đã đạt {MAX_DISPATCHES_PER_ITER} lượt dispatch trong iteration {i}; "
+                                     "tiếp tục ở iteration kế")
+                break
+            step += 1
+            impl_res, review_res = self._run_dispatch_step(i, step, perm_config)
+            route.append(f"impl:{impl_res.get('account_id') or '?'}")
+            total_tokens = usage.add(total_tokens, impl_res["tokens"])
+            if review_res is None:
+                last_res = impl_res
+                break
+            route.append(f"orch:{review_res.get('account_id') or '?'}")
+            total_tokens = usage.add(total_tokens, review_res["tokens"])
+            last_res = review_res
+        out = dict(last_res)
+        out["tokens"] = total_tokens
+        out["route"] = " → ".join(route)
+        return out
+
     def call_integrator(self, prompt: str, name: str) -> dict:
         """Gọi agent integrator (giải xung đột / sửa lỗi sau khi gộp main), dùng cho integrate.py."""
-        self.sync_files()
-        res = call_claude(self.args, prompt, self.wt, [self.state_dir], self.logs / name, agent="integrator")
-        self.track_usage(res)
+        res = self.invoke_role("integrator", prompt, self.logs / name)
+        if res["is_limit"]:
+            wait = int(res.get("wait_seconds") or self.args.limit_wait)
+            log(f"integrator: cả pool đang cooldown, chờ {wait // 60} phút rồi thử lại")
+            time.sleep(wait)
+            res = self.invoke_role("integrator", prompt, self.logs / f"{name}-retry")
         return res
 
     def sync_on_start(self) -> None:
@@ -1016,40 +1090,36 @@ class Flow:
             notes = []
             log(f"--- iteration {i}/{args.max_iterations} ---")
             started = now()
-            prompt = (f"Iteration {i} của agent flow module `{self.module}`. "
-                      f"Đọc brief tại `{brief}` rồi làm đúng quy trình trong hướng dẫn agent orchestrator. "
-                      "Kết thúc bằng một dòng tóm tắt việc đã làm.")
             perm_config = (perm_mcp_config(self.state_dir, self.module, self.owner, args.perm_timeout)
                            if args.ask_permissions else None)
-            self.shared_dir.mkdir(parents=True, exist_ok=True)
-            res = call_claude(args, prompt, self.wt, [self.state_dir, self.shared_dir],
-                              self.logs / f"iter-{i:03d}", perm_config)
+            res = self.run_iteration(i, brief, perm_config)
             data = res["data"]
             history.append({
                 "i": i, "started": started, "ended": now(), "rc": res["rc"],
                 "timed_out": res["timed_out"], "is_error": res["is_error"],
+                "route": res.get("route"),
                 "cost_usd": data.get("total_cost_usd"), "turns": data.get("num_turns"),
                 "tokens": res["tokens"], "rate_limit": res["rate_limit"],
                 "result": str(data.get("result", ""))[:500],
             })
-            self.track_usage(res)
             self.mark("iteration", i=i, session_id=data.get("session_id"), started=started, ended=now(),
-                      tokens=res["tokens"], cost_usd=data.get("total_cost_usd"), turns=data.get("num_turns"))
+                      tokens=res["tokens"], cost_usd=data.get("total_cost_usd"), turns=data.get("num_turns"),
+                      route=res.get("route"))
 
             if res["is_limit"]:
                 i -= 1
                 limit_waits += 1
                 if limit_waits > args.max_limit_waits:
                     return self.finish(EXIT_ERROR, "Chạm giới hạn sử dụng quá nhiều lần", gate)
-                wait = limit_wait_seconds(res["text"], args.limit_wait)
-                resets = [int(w["resetsAt"]) for w in usage.windows(res["rate_limit"]).values()
-                          if w.get("status") == "rejected" and w.get("resetsAt")]
-                if resets:  # chờ đúng tới giờ reset của cửa sổ đang chặn
-                    wait = max(60, max(resets) - int(time.time()) + 60)
-                log(f"chạm giới hạn sử dụng, chờ {wait // 60} phút rồi chạy lại")
+                wait = int(res.get("wait_seconds") or limit_wait_seconds(res["text"], args.limit_wait))
+                next_acc = res.get("next_ready_id")
+                log(f"cả pool chạm giới hạn sử dụng, chờ {wait // 60} phút rồi chạy lại"
+                    + (f" (dự kiến hồi: {next_acc})" if next_acc else ""))
                 resume_at = (dt.datetime.now() + dt.timedelta(seconds=wait)).strftime("%H:%M")
-                self.notify(f"⏸ {self.tag()} chạm giới hạn sử dụng của tài khoản, "
-                            f"tạm dừng đến khoảng {resume_at} rồi chạy tiếp")
+                self.notify(f"⏸ {self.tag()} toàn bộ tài khoản trong pool đang cooldown, "
+                            f"tạm dừng đến khoảng {resume_at}"
+                            + (f" (hồi sớm nhất: <code>{esc(next_acc)}</code>)" if next_acc else "")
+                            + " rồi chạy tiếp")
                 self.save_run(i)
                 time.sleep(wait)
                 self.mark("wait", reason="hạn mức", seconds=wait)
@@ -1058,21 +1128,22 @@ class Flow:
                 continue
             if res["is_error"]:
                 errors_in_row += 1
-                log(f"iteration lỗi (rc={res['rc']}, timeout={res['timed_out']}); "
+                log(f"iteration lỗi (rc={res['rc']}, timeout={res['timed_out']}, route={res.get('route')}); "
                     f"xem {self.logs / f'iter-{i:03d}.err.txt'}")
                 if errors_in_row >= 3:
                     self.save_run(i)
                     return self.finish(EXIT_ERROR, "3 iteration lỗi liên tiếp", gate)
             else:
                 errors_in_row = 0
-                log(f"orchestrator: {str(data.get('result', '')).strip()[-400:]}")
+                log(f"orchestrator ({res.get('route')}): {str(data.get('result', '')).strip()[-400:]}")
             self.save_run(i)
             self.alert_denials(i, data)
             minutes = round((dt.datetime.now()
                              - dt.datetime.strptime(started, "%Y-%m-%d %H:%M:%S")).total_seconds() / 60)
             pending = {"i": i, "minutes": minutes, "error": res["is_error"],
                        "timed_out": res["timed_out"], "result": str(data.get("result", "")).strip(),
-                       "tokens": res["tokens"], "session_id": data.get("session_id")}
+                       "tokens": res["tokens"], "session_id": data.get("session_id"),
+                       "route": res.get("route")}
             self.write_timeline()
 
             current = git(self.wt, "rev-parse", "--abbrev-ref", "HEAD")
@@ -1195,13 +1266,37 @@ class Flow:
 
 # --------------------------------------------------------------------------- main
 
+def _smoke_one(acc: provider_pool.Account, args, py: Path) -> bool:
+    role = "implementer" if acc.provider == "gemini" else "orchestrator"
+    log(f"smoke test [{acc.id} / {acc.provider} / role={role}] trong repo chính (không sửa file)")
+    opts = cli_adapters.CallOptions(
+        role=role, prompt=SMOKE_PROMPT.format(py=py), cwd=REPO, add_dirs=[],
+        timeout=min(args.iteration_timeout, 300), claude_model=args.model,
+        gemini_model=getattr(args, "gemini_model", None), permission_mode=args.permission_mode,
+    )
+    res = cli_adapters.call_account(acc, opts, REPO)
+    print(f"=== SMOKE {acc.id} ({acc.provider}) ===")
+    print(res["data"].get("result") or res["text"][-2000:])
+    print(f"rc={res['rc']} is_error={res['is_error']} is_limit={res['is_limit']} "
+          f"is_auth_error={res.get('is_auth_error')} tokens={res['tokens']}")
+    return not res["is_error"]
+
+
 def smoke(args) -> int:
     py = Path(args.python) if args.python else default_python()
-    log("smoke test: gọi orchestrator một lần trong repo chính (không sửa file)")
-    res = call_claude(args, SMOKE_PROMPT.format(py=py), REPO, [], None)
-    print(res["data"].get("result") or res["text"][-3000:])
-    print(f"\nrc={res['rc']} is_error={res['is_error']} cost_usd={res['data'].get('total_cost_usd')}")
-    return 0 if not res["is_error"] else 1
+    root = Path(args.flow_root) if args.flow_root else REPO.parent / f"{REPO.name}-flow"
+    accounts_dir = Path(args.accounts_dir) if getattr(args, "accounts_dir", None) else None
+    pool = provider_pool.ProviderPool.load(root, accounts_dir)
+    if args.account:
+        acc = pool.get(args.account)
+        if acc is None:
+            ids = ", ".join(a.id for a in pool.accounts)
+            log(f"LỖI: không thấy tài khoản '{args.account}' trong pool (có: {ids})")
+            return 1
+        targets_list = [acc]
+    else:
+        targets_list = list(pool.accounts)
+    return 0 if all(_smoke_one(acc, args, py) for acc in targets_list) else 1
 
 
 def main() -> int:
@@ -1218,7 +1313,10 @@ def main() -> int:
     ap.add_argument("--limit-wait", type=int, default=1800,
                     help="giây chờ khi chạm giới hạn sử dụng mà không biết giờ reset")
     ap.add_argument("--max-limit-waits", type=int, default=30)
-    ap.add_argument("--model", default="opus", help="model cho orchestrator (implementer: inherit)")
+    ap.add_argument("--model", default="opus", help="model mặc định cho Claude CLI")
+    ap.add_argument("--gemini-model", default=None, help="model tuỳ chọn cho Gemini CLI OAuth (bỏ trống = mặc định)")
+    ap.add_argument("--accounts-dir", help="thư mục chứa các tài khoản cô lập (vd /opt/agent-flow/accounts)")
+    ap.add_argument("--account", help="chỉ định 1 tài khoản khi chạy --smoke (vd claude-1, gemini-1)")
     ap.add_argument("--permission-mode", default="auto",
                     choices=["auto", "acceptEdits", "dontAsk", "bypassPermissions"])
     ap.add_argument("--python", help="python của venv cho cổng (mặc định theo target: backend/.venv, ai-services/.venv)")

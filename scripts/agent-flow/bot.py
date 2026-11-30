@@ -15,6 +15,7 @@ Lệnh (gửi trong group cho bot chung, hoặc nhắn riêng bot của bạn):
   /answer <module> <nội dung>  trả lời câu hỏi của agent (flow đang bị chặn sẽ chạy tiếp)
   /owner <module> <thành viên> đổi người phụ trách module (key trong team.json)
   /auto [on|off]            bật/tắt tự xếp hàng các module chưa chạy (mặc định bật)
+  /pool [enable|disable <id>]  xem trạng thái pool Claude/Gemini hoặc bật/tắt 1 tài khoản
 
 Chỉ nhận lệnh/nút bấm từ tài khoản Telegram của thành viên trong team.json.
 Nút ✅/⛔ xin quyền do perm_mcp.py gửi; bot ghi câu trả lời để agent chạy tiếp.
@@ -40,7 +41,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import check_done  # noqa: E402
+import cli_adapters  # noqa: E402
 import notify  # noqa: E402
+import provider_pool  # noqa: E402
 import run_flow as rf  # noqa: E402
 import team  # noqa: E402
 import timeline  # noqa: E402
@@ -119,6 +122,8 @@ class Bot:
         self.args = args
         self.root = Path(args.flow_root) if args.flow_root else REPO.parent / f"{REPO.name}-flow"
         self.root.mkdir(parents=True, exist_ok=True)
+        self.accounts_dir = Path(args.accounts_dir) if getattr(args, "accounts_dir", None) else None
+        self.pool = provider_pool.ProviderPool.load(self.root, self.accounts_dir)
         self.state_file = self.root / "bot-state.json"
         self.log = rf.Logger()
         self.log.file = self.root / "bot.log"
@@ -223,6 +228,7 @@ class Bot:
             "/run": self.cmd_run, "/status": self.cmd_status, "/timeline": self.cmd_timeline, "/stop": self.cmd_stop,
             "/merge": self.cmd_merge,
             "/answer": self.cmd_answer, "/owner": self.cmd_owner, "/auto": self.cmd_auto,
+            "/pool": self.cmd_pool,
         }.get(cmd)
         if not handler:
             self.reply(token, chat_id, "Lệnh không rõ. Gõ /help để xem danh sách lệnh.")
@@ -351,19 +357,55 @@ class Bot:
             return
         self.reply(token, chat_id, timeline_render.telegram(key, report))
 
+    def _pool_summary_line(self, rows: list[dict]) -> str:
+        ready = sum(1 for r in rows if r["status"] == "ready")
+        parts = []
+        for prov in ("claude", "gemini"):
+            sub = [r for r in rows if r["provider"] == prov]
+            if sub:
+                parts.append(f"{prov} {sum(1 for r in sub if r['status'] == 'ready')}/{len(sub)}")
+        return f"Pool AI: {ready}/{len(rows)} sẵn sàng ({' · '.join(parts)}) — xem chi tiết: /pool"
+
     def usage_lines(self, cur: dict | None) -> list[str]:
-        """Token flow đang chạy đã dùng (spec + iteration) và hạn mức Claude còn lại."""
+        """Token flow đang chạy đã dùng, trạng thái pool và hạn mức Claude."""
         lines, info = [], None
         if cur:
             mdir = self.root / cur["module"]
-            spent = usage.summarize_logs(sorted(mdir.glob("spec-writer-*.log"))
+            spent = usage.summarize_logs(sorted(mdir.glob("spec-writer-*.out.json"))
+                                         + sorted(mdir.glob("spec-writer-*.log"))
                                          + sorted((mdir / "logs").glob("iter-*.out.json")))
             lines.append(f"   token đã dùng: {usage.format_tokens(spent)}")
             info = rf.read_json(mdir / "state" / "run.json", {}).get("rate_limit")
-        if info is None:  # không có flow chạy hoặc chưa có số liệu: hỏi trực tiếp (cache 10 phút)
-            info = usage.probe_quota(rf.find_claude())
-        lines.append(usage.format_quota(info))
+        rows = self.pool.snapshot()
+        lines.append(self._pool_summary_line(rows))
+        is_legacy = len(rows) == 1 and rows[0]["id"] == "claude-default"
+        if info is None and is_legacy:
+            try:
+                info = usage.probe_quota(rf.find_claude())
+            except rf.FlowError:
+                info = None
+        if info is not None:
+            lines.append(usage.format_quota(info))
         return lines
+
+    def cmd_pool(self, token, chat_id, who, args) -> None:
+        """Xem trạng thái pool tài khoản AI hoặc bật/tắt 1 tài khoản."""
+        if not args:
+            self.reply(token, chat_id, self.pool.format_status())
+            return
+        action = args[0].strip().lower()
+        target = args[1].strip() if len(args) > 1 else ""
+        if action not in ("enable", "disable") or not target:
+            ids = ", ".join(f"<code>{esc(a.id)}</code>" for a in self.pool.accounts)
+            self.reply(token, chat_id, "Cách dùng: <code>/pool</code> hoặc "
+                       f"<code>/pool enable|disable &lt;id&gt;</code>.\nTài khoản hiện có: {ids}")
+            return
+        if not self.pool.set_enabled(target, action == "enable"):
+            ids = ", ".join(f"<code>{esc(a.id)}</code>" for a in self.pool.accounts)
+            self.reply(token, chat_id, f"Không thấy tài khoản <code>{esc(target)}</code>. Có: {ids}")
+            return
+        verb = "✅ đã BẬT" if action == "enable" else "⛔ đã TẮT"
+        self.announce(None, f"🧩 {esc(self.name(who))} {verb} tài khoản <code>{esc(target)}</code> trong pool.")
 
     def cmd_stop(self, token, chat_id, who, args) -> None:
         key = self.module_arg(token, chat_id, args)
@@ -596,6 +638,10 @@ class Bot:
                 self.save()
             cmd = [sys.executable, str(HERE / "run_flow.py"), str(spec_path.relative_to(REPO)),
                    "--flow-root", str(self.root)]
+            if self.accounts_dir:
+                cmd += ["--accounts-dir", str(self.accounts_dir)]
+            if getattr(self.args, "gemini_model", None):
+                cmd += ["--gemini-model", self.args.gemini_model]
             if self.args.ask_permissions:  # mặc định tắt: thao tác không chắc chắn bị từ chối ngay, không chờ ai
                 cmd.append("--ask-permissions")
             if job.get("resume"):
@@ -620,6 +666,30 @@ class Bot:
             self.announce(owner, f"❌ <b>[{key}]</b> bot gặp lỗi khi chạy: {esc(exc)}")
             self.finish_job(key, 1)
 
+    def _call_spec_writer(self, key: str, attempt: int, prompt: str, shared: Path) -> dict | None:
+        """Gọi vai `spec-writer` qua ProviderPool (Primary Claude, Fallback Gemini chỉ đọc)."""
+        opts = cli_adapters.CallOptions(
+            role="spec-writer", prompt=prompt, cwd=REPO, add_dirs=[shared],
+            log_prefix=self.root / key / f"spec-writer-{attempt}",
+            timeout=1800, claude_model=self.args.model,
+            gemini_model=getattr(self.args, "gemini_model", None), read_only=True,
+            on_proc=lambda p: setattr(self, "spec_proc", p),
+        )
+        for _ in range(3):
+            if (self.state.get("current") or {}).get("stopped_by"):
+                return None
+            res = cli_adapters.invoke_with_pool(self.pool, opts, REPO)
+            if not res["is_limit"]:
+                return res
+            wait = int(res.get("wait_seconds") or 900)
+            self.log(f"[{key}] spec-writer: cả pool cooldown, chờ {wait // 60} phút")
+            end_at = time.time() + wait
+            while time.time() < end_at:
+                if (self.state.get("current") or {}).get("stopped_by"):
+                    return None
+                time.sleep(min(5, max(0.5, end_at - time.time())))
+        return None
+
     def write_spec(self, key: str, entry: dict, spec_path: Path) -> bool:
         owner = entry["owner"]
         self.announce(owner, f"📝 <b>[{key}]</b> đang soạn spec từ Mô tả dự án + tài liệu… (vài phút)")
@@ -636,33 +706,15 @@ class Bot:
                 + "\nLàm đúng hướng dẫn agent spec-writer; trả lời đúng định dạng <<<SPEC … SPEC>>>."
                 + (f"\nLần soạn trước bị lỗi, hãy sửa: {'; '.join(errors)}" if errors else "")
             )
-            cmd = [rf.find_claude(), "-p", "--agent", "spec-writer", "--tools", "Read,Grep,Glob",
-                   "--permission-mode", "dontAsk", "--permission-prompts", "none",
-                   "--settings", str(rf.SETTINGS), "--output-format", "json",
-                   "--model", self.args.model, "--add-dir", str(shared)]
-            self.spec_proc = subprocess.Popen(cmd, cwd=REPO, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                              stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                              errors="replace")
-            try:
-                out, err = self.spec_proc.communicate(prompt, timeout=1800)
-            except subprocess.TimeoutExpired:
-                rf.kill_tree(self.spec_proc)
-                out, err = "", "quá 30 phút"
-            if (self.state.get("current") or {}).get("stopped_by"):
+            res = self._call_spec_writer(key, attempt, prompt, shared)
+            if res is None or (self.state.get("current") or {}).get("stopped_by"):
                 return False
-            (self.root / key).mkdir(parents=True, exist_ok=True)
-            (self.root / key / f"spec-writer-{attempt}.log").write_text(out + "\n---\n" + err, encoding="utf-8")
-            data = {}
-            for line in reversed(out.strip().splitlines()):
-                try:
-                    data = json.loads(line)
-                    break
-                except ValueError:
-                    continue
+            data = res.get("data") or {}
             match = SPEC_RE.search(str(data.get("result", "")))
             if not match:
+                detail = str(data.get("result") or res.get("text", ""))[-200:]
                 errors = ["không thấy spec giữa <<<SPEC và SPEC>>>"
-                          + (f" ({str(data.get('result', err))[:200]})" if not data or data.get("is_error") else "")]
+                          + (f" ({detail})" if res.get("is_error") else "")]
                 continue
             text = match.group(1).strip() + "\n"
             with tempfile.TemporaryDirectory() as tmp:
@@ -685,7 +737,8 @@ class Bot:
             spec_path.parent.mkdir(parents=True, exist_ok=True)
             spec_path.write_text(text, encoding="utf-8")
             tcs = parsed["tcs"]
-            lines = [f"📝 <b>[{key}]</b> spec xong: {len(tcs)} test case · nhánh "
+            who_ai = f"{res.get('account_id') or '?'}/{res.get('provider') or '?'}"
+            lines = [f"📝 <b>[{key}]</b> spec xong ({esc(who_ai)}): {len(tcs)} test case · nhánh "
                      f"<code>{esc(parsed['branch'])}</code> · owner {esc(self.name(owner))}"]
             lines += [f"• <b>{esc(t['id'])}</b> {esc(t['desc'][:110])}" for t in tcs[:20]]
             if len(tcs) > 20:
@@ -758,7 +811,9 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--model", default="opus", help="model cho spec-writer")
+    ap.add_argument("--model", default="opus", help="model mặc định cho Claude CLI")
+    ap.add_argument("--gemini-model", default=None, help="model tuỳ chọn cho Gemini CLI OAuth")
+    ap.add_argument("--accounts-dir", help="thư mục chứa tài khoản cô lập (vd /opt/agent-flow/accounts)")
     ap.add_argument("--flow-root", help="thư mục worktree + state (mặc định ../<repo>-flow)")
     ap.add_argument("--ask-permissions", action="store_true",
                     help="gửi thao tác cần duyệt lên Telegram (nút ✅/⛔) thay vì tự từ chối ngay")

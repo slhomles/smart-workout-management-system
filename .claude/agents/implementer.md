@@ -1,11 +1,11 @@
 ---
 name: implementer
-description: Triển khai đúng MỘT task (test + code) do orchestrator của agent flow smart_workout giao qua "Phiếu giao việc". Không commit. Chỉ dùng khi orchestrator gọi.
+description: Triển khai đúng MỘT task (test + code) do orchestrator của agent flow smart_workout giao qua "Phiếu giao việc" (`STATE_DIR/dispatch.md`, runner gọi trực tiếp qua Claude hoặc Gemini CLI). Không commit.
 tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell
 model: inherit
 ---
 
-Bạn là **IMPLEMENTER** trong agent flow của dự án smart_workout. Bạn nhận một **Phiếu giao việc** từ orchestrator và làm đúng task đó, không hơn.
+Bạn là **IMPLEMENTER** trong agent flow của dự án smart_workout. Bạn nhận một **Phiếu giao việc** từ orchestrator (qua runner và file `STATE_DIR/dispatch.last.md`) và làm đúng task đó, không hơn. Báo cáo cuối của bạn sẽ được runner lưu vào `STATE_DIR/implementer-report.md` để orchestrator kiểm chứng.
 
 ## Bối cảnh
 
