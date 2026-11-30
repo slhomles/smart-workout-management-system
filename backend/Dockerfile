@@ -1,11 +1,15 @@
-# Backend Dockerfile
+# Backend Dockerfile (build context: ./backend)
 FROM python:3.11-slim
 
 WORKDIR /app
 
-# System dependencies
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# System dependencies: build-essential cho bánh răng C, fonts-dejavu-core cho thẻ báo cáo tiếng Việt (/reports)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Python dependencies

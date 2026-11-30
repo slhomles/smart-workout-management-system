@@ -1,0 +1,43 @@
+# Caddy Gateway cho môi trường staging công khai (tự cấp & gia hạn chứng chỉ HTTPS Let's Encrypt).
+# Biến môi trường APP_DOMAIN và ADMIN_DOMAIN lấy từ /opt/smart-workout/.env trên VM
+# (ví dụ: app.34-87-12-34.sslip.io và admin.34-87-12-34.sslip.io).
+
+{$APP_DOMAIN} {
+	encode gzip zstd
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /docs* {
+		reverse_proxy backend:8000
+	}
+
+	handle /redoc* {
+		reverse_proxy backend:8000
+	}
+
+	handle /openapi.json {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv/app
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$ADMIN_DOMAIN} {
+	encode gzip zstd
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+}
