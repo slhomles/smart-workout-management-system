@@ -30,7 +30,7 @@ export function HeroCard({ title, tag, subtitle, stats = [], ctaLabel, onPress, 
     <View style={styles.wrap}>
       {tag && (
         <View style={[styles.tag, { backgroundColor: theme.tagPeach }]}>
-          <AppText variant="label" color="#111318">
+          <AppText variant="label" color={theme.onTag}>
             {tag.toUpperCase()}
           </AppText>
         </View>

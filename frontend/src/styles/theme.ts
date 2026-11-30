@@ -14,6 +14,8 @@ const brand = {
   badgeYellow: '#FFD84D',
   tagPeach: '#FBE3C4',
   onPrimary: '#FFFFFF',
+  // Chữ trên nhãn tagPeach/badgeYellow: nền nhãn giữ nguyên ở cả chế độ sáng lẫn tối nên chữ luôn tối.
+  onTag: '#111318',
   link: '#1E5EFF',
   boltOff: '#D5D9E0',
   glass: 'rgba(255,255,255,0.22)', // nút/ô mờ trên nền gradient (ảnh mẫu 01, 10)

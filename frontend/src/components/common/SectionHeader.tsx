@@ -17,7 +17,7 @@ export function SectionHeader({ title, isNew = false, onMore, moreLabel = 'Thêm
       </AppText>
       {isNew && (
         <View style={[styles.badge, { backgroundColor: theme.badgeYellow }]}>
-          <AppText variant="label" color="#111318">
+          <AppText variant="label" color={theme.onTag}>
             MỚI
           </AppText>
         </View>

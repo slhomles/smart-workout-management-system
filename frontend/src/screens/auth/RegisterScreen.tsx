@@ -55,9 +55,9 @@ export default function RegisterScreen() {
         ) : null}
         <GradientButton label="Đăng ký" onPress={form.submit} loading={form.isSubmitting} />
         <Pressable
-          onPress={() => router.replace('/login')}
           accessibilityRole="button"
           accessibilityLabel={LOGIN_LINK}
+          onPress={() => router.replace('/login')}
           style={styles.link}
         >
           <AppText color={theme.link}>{LOGIN_LINK}</AppText>

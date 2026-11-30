@@ -22,10 +22,10 @@ export function MuscleCircle({ group, isSelected, onToggle }: Props) {
   };
   return (
     <Pressable
-      onPress={() => onToggle(group.id)}
       accessibilityRole="button"
       accessibilityLabel={group.name}
       accessibilityState={{ selected: isSelected }}
+      onPress={() => onToggle(group.id)}
       style={styles.item}
     >
       <View style={[styles.circle, circleColors]}>
