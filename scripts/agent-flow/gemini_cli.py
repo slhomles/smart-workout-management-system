@@ -1,34 +1,20 @@
-"""Hỗ trợ riêng cho Gemini CLI OAuth: đồng bộ policy/settings và parse stream-json."""
+"""Hỗ trợ chạy Antigravity CLI (`agy`) bằng Google OAuth cho các slot `gemini-*`.
+
+`@google/gemini-cli` đã ngừng hỗ trợ OAuth cá nhân từ 18/06/2026 và chuyển sang
+Antigravity CLI (`agy`). Module này chuẩn hoá env cô lập theo `HOME`, truyền
+prompt dạng NDJSON qua `--input-format stream-json`, nạp luật chặn lệnh qua
+`--settings agy-settings.json` và parse `--output-format stream-json`.
+"""
 
 from __future__ import annotations
 
 import json
 import os
-import shutil
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-GEMINI_POLICY = HERE / "gemini-policy.toml"
-
-GEMINI_READONLY_POLICY = """# Chính sách chỉ đọc cho vai spec-writer trên Gemini CLI.
-[[rule]]
-toolName = "write_file"
-decision = "deny"
-priority = 999
-modes = ["yolo", "auto_edit", "default", "plan"]
-
-[[rule]]
-toolName = "replace"
-decision = "deny"
-priority = 999
-modes = ["yolo", "auto_edit", "default", "plan"]
-
-[[rule]]
-toolName = "run_shell_command"
-decision = "deny"
-priority = 999
-modes = ["yolo", "auto_edit", "default", "plan"]
-"""
+AGY_SETTINGS = HERE / "agy-settings.json"
+AGY_SETTINGS_READONLY = HERE / "agy-settings-readonly.json"
 
 
 def load_role_prompt(repo: Path, role: str) -> str:
@@ -44,62 +30,33 @@ def load_role_prompt(repo: Path, role: str) -> str:
     return text
 
 
-def sync_gemini_home(account_home: Path, read_only: bool = False) -> None:
-    """Đồng bộ settings headless và Policy Engine chống lệnh nguy hiểm vào `<home>/.gemini/`."""
-    gemini_dir = account_home / ".gemini"
-    policies_dir = gemini_dir / "policies"
-    policies_dir.mkdir(parents=True, exist_ok=True)
-    if GEMINI_POLICY.exists():
-        shutil.copy2(GEMINI_POLICY, policies_dir / "agent-flow.toml")
-    ro_file = policies_dir / "agent-flow-readonly.toml"
-    if read_only:
-        ro_file.write_text(GEMINI_READONLY_POLICY, encoding="utf-8")
-    elif ro_file.exists():
-        ro_file.unlink()
-    settings_path = gemini_dir / "settings.json"
+def sync_agy_home(account_home: Path, cwd: Path | None = None) -> None:
+    """Đảm bảo `<home>/.gemini/antigravity-cli/settings.json` tin cậy `cwd` và không bật API key."""
+    cfg_dir = account_home / ".gemini" / "antigravity-cli"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    settings_path = cfg_dir / "settings.json"
     try:
         cfg = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.exists() else {}
     except (OSError, ValueError):
         cfg = {}
-    cfg.setdefault("tools", {}).setdefault("shell", {})["enableInteractiveShell"] = False
-    cfg.setdefault("security", {}).setdefault("folderTrust", {})["enabled"] = False
+    if cfg.get("modelProvider"):
+        cfg["modelProvider"] = ""
+    if cwd is not None:
+        trusted = list(cfg.get("trustedWorkspaces") or [])
+        cwd_str = str(cwd)
+        if cwd_str not in trusted:
+            trusted.append(cwd_str)
+        cfg["trustedWorkspaces"] = trusted
     settings_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _int_from(mapping: dict, *keys: str) -> int:
-    for key in keys:
-        val = mapping.get(key)
-        if val is not None:
-            return int(val)
-    return 0
-
-
-def _tokens_from_models(models: dict) -> tuple[int, int]:
-    inp = out = 0
-    for item in models.values():
-        tok = (item or {}).get("tokens")
-        if isinstance(tok, dict):
-            inp += _int_from(tok, "prompt", "input")
-            out += _int_from(tok, "candidates", "output")
-    return inp, out
-
-
-def extract_gemini_tokens(stats: dict) -> dict:
-    """Rút tổng token từ nhiều dạng trường `stats` của Gemini CLI."""
-    if not isinstance(stats, dict):
+def _extract_agy_tokens(usage_obj: dict) -> dict:
+    if not isinstance(usage_obj, dict):
         return {"total": 0, "output": 0, "cost_usd": 0.0}
-    inp = _int_from(stats, "input_tokens")
-    out = _int_from(stats, "output_tokens")
-    total = _int_from(stats, "total_tokens")
-    if not total and isinstance(stats.get("tokens"), dict):
-        tok = stats["tokens"]
-        inp = _int_from(tok, "prompt", "input")
-        out = _int_from(tok, "candidates", "output")
-        total = _int_from(tok, "total") or (inp + out)
-    if not total and isinstance(stats.get("models"), dict):
-        inp, out = _tokens_from_models(stats["models"])
-        total = inp + out
-    return {"total": total or (inp + out), "output": out, "cost_usd": 0.0}
+    inp = int(usage_obj.get("input_tokens") or 0)
+    out = int(usage_obj.get("output_tokens") or 0)
+    total = int(usage_obj.get("total_tokens") or (inp + out))
+    return {"total": total, "output": out, "cost_usd": 0.0}
 
 
 def _iter_json_lines(text: str) -> list[dict]:
@@ -117,59 +74,91 @@ def _iter_json_lines(text: str) -> list[dict]:
     return events
 
 
-def _first_str(mapping: dict, *keys: str) -> str:
-    for key in keys:
-        val = mapping.get(key)
-        if val:
-            return str(val)
-    return ""
+def _extract_step_delta(ev: dict) -> str:
+    step = ev.get("step_update")
+    if not isinstance(step, dict) or step.get("step_type") != "agent_response":
+        return ""
+    return str(step.get("text_delta") or "")
 
 
-def _apply_stream_event(ev: dict, acc: dict) -> None:
-    ev_type = ev.get("type")
-    if ev_type == "init":
-        acc["session_id"] = _first_str(ev, "session_id", "sessionId") or None
-    elif ev_type == "message" and ev.get("role") in ("assistant", "model"):
-        acc["chunks"].append(str(ev.get("content") or ""))
-    elif ev_type == "error":
-        acc["errors"].append(_first_str(ev, "message", "error"))
-    elif ev_type == "result" or ("response" in ev and not acc["result"]):
+def _apply_agy_event(ev: dict, acc: dict) -> None:
+    ev_name = ev.get("event")
+    if ev_name == "init":
+        acc["session_id"] = ev.get("conversation_id")
+    elif ev_name == "step_update":
+        delta = _extract_step_delta(ev)
+        if delta:
+            acc["chunks"].append(delta)
+    elif ev_name == "result" and isinstance(ev.get("result"), dict):
+        acc["result"] = ev["result"]
+    elif not acc["result"] and "status" in ev:
+        # Fallback cho `--output-format json` (1 object duy nhất, không bọc trong `event`).
         acc["result"] = ev
 
 
-def parse_gemini_stream(out: str) -> tuple[dict, dict]:
-    """Đọc `stream-json` (hoặc `json`) của Gemini CLI → (data chuẩn hoá, tokens)."""
-    acc: dict = {"chunks": [], "errors": [], "session_id": None, "result": {}}
+def _is_agy_error(res: dict) -> bool:
+    if res.get("error"):
+        return True
+    status = str(res.get("status") or "").upper()
+    return bool(status) and status != "SUCCESS"
+
+
+def _resolve_agy_text(res: dict, chunks: list[str], is_err: bool) -> str:
+    text = str(res.get("response") or "".join(chunks)).strip()
+    if text:
+        return text
+    return str(res.get("error") or "") if is_err else ""
+
+
+def parse_agy_stream(out: str) -> tuple[dict, dict]:
+    """Đọc `stream-json` (hoặc `json`) của `agy` → (data chuẩn hoá, tokens)."""
+    acc: dict = {"chunks": [], "session_id": None, "result": {}}
     for ev in _iter_json_lines(out):
-        _apply_stream_event(ev, acc)
+        _apply_agy_event(ev, acc)
     res = acc["result"]
-    text = str(res.get("response") or res.get("result") or "".join(acc["chunks"])).strip()
-    is_err = res.get("status") == "error" or bool(res.get("error"))
-    if is_err and not text:
-        text = str(res.get("error") or "; ".join(acc["errors"]))
-    data = {"result": text, "is_error": is_err, "session_id": acc["session_id"], "errors": acc["errors"]}
-    return data, extract_gemini_tokens(res.get("stats") or {})
+    is_err = _is_agy_error(res)
+    err_val = res.get("error")
+    data = {
+        "result": _resolve_agy_text(res, acc["chunks"], is_err),
+        "is_error": is_err,
+        "session_id": res.get("conversation_id") or acc["session_id"],
+        "errors": [str(err_val)] if err_val else [],
+        "num_turns": res.get("num_turns"),
+    }
+    return data, _extract_agy_tokens(res.get("usage") or {})
 
 
-def build_gemini_env(account_home: Path | None, read_only: bool) -> dict[str, str]:
-    """Chuẩn bị env cô lập `HOME` và xoá tuyệt đối API key để ép chỉ dùng OAuth."""
+def build_agy_env(account_home: Path | None, cwd: Path | None = None) -> dict[str, str]:
+    """Chuẩn bị env cô lập `HOME` và xoá tuyệt đối API key để ép chỉ dùng Google OAuth."""
     env = dict(os.environ)
     env.pop("GEMINI_API_KEY", None)
     env.pop("GOOGLE_API_KEY", None)
     if account_home is not None:
-        sync_gemini_home(account_home, read_only=read_only)
+        sync_agy_home(account_home, cwd=cwd)
         env["HOME"] = str(account_home)
         if os.name == "nt":
             env["USERPROFILE"] = str(account_home)
     return env
 
 
-def build_gemini_cmd(binary: str, model: str | None, add_dirs: list[Path], read_only: bool) -> list[str]:
-    """Tạo lệnh gọi Gemini CLI chế độ headless `stream-json`."""
-    cmd = [binary, "-p", "", "--output-format", "stream-json",
-           "--approval-mode", "plan" if read_only else "yolo"]
+def build_agy_cmd(binary: str, model: str | None, add_dirs: list[Path], read_only: bool) -> list[str]:
+    """Tạo lệnh gọi Antigravity CLI (`agy`) chế độ headless `stream-json`."""
+    settings_file = AGY_SETTINGS_READONLY if read_only else AGY_SETTINGS
+    cmd = [
+        binary,
+        "--input-format", "stream-json",
+        "--output-format", "stream-json",
+        "--mode", "plan" if read_only else "auto",
+        "--disable-slash-commands",
+        "--settings", str(settings_file),
+    ]
     if model:
         cmd += ["--model", model]
-    if add_dirs:
-        cmd += ["--include-directories", ",".join(str(d) for d in add_dirs)]
+    for d in add_dirs:
+        cmd += ["--add-dir", str(d)]
     return cmd
+
+
+def encode_agy_stdin(prompt: str) -> str:
+    """Đóng gói prompt thành 1 dòng NDJSON `user` cho `agy --input-format stream-json`."""
+    return json.dumps({"event": "user", "message": {"content": prompt}}, ensure_ascii=False) + "\n"

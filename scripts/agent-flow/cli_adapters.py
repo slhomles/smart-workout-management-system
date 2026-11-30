@@ -1,4 +1,4 @@
-"""Adapter gọi `claude` CLI và `gemini` CLI (OAuth) qua ProviderPool.
+"""Adapter gọi `claude` CLI và Antigravity CLI (`agy`, Google OAuth) qua ProviderPool.
 
 Chỉ dùng thư viện chuẩn. Chuẩn hoá kết quả của hai CLI về cùng một dict để
 `run_flow.py` và `bot.py` không phải rẽ nhánh theo nhà cung cấp.
@@ -21,9 +21,8 @@ from provider_pool import Account, PoolExhaustedError, ProviderPool
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE / "flow-settings.json"
 PERM_TOOL = "mcp__flowperm__approve"
-GEMINI_READONLY_POLICY = gemini_cli.GEMINI_READONLY_POLICY
-sync_gemini_home = gemini_cli.sync_gemini_home
-parse_gemini_stream = gemini_cli.parse_gemini_stream
+sync_agy_home = gemini_cli.sync_agy_home
+parse_agy_stream = gemini_cli.parse_agy_stream
 load_role_prompt = gemini_cli.load_role_prompt
 
 LIMIT_RE = re.compile(
@@ -33,7 +32,7 @@ LIMIT_RE = re.compile(
 )
 AUTH_RE = re.compile(
     r"invalid_grant|not authenticated|login required|oauth.*expired|"
-    r"unauthenticated|please log in|authentication required|re-authenticate",
+    r"unauthenticated|please log in|authentication required|authentication failed|re-authenticate",
     re.I,
 )
 RESET_EPOCH_RE = re.compile(r"limit reached\|(\d{10})")
@@ -60,8 +59,8 @@ class CallOptions:
 
 
 def find_cli(provider: str) -> str:
-    """Tìm binary `claude` hoặc `gemini` trong PATH."""
-    binary = "gemini" if provider == "gemini" else "claude"
+    """Tìm binary `claude` hoặc `agy` (Antigravity CLI cho slot Google/Gemini) trong PATH."""
+    binary = "agy" if provider == "gemini" else "claude"
     found = shutil.which(binary)
     if not found:
         raise FileNotFoundError(f"không tìm thấy lệnh `{binary}` trong PATH")
@@ -164,15 +163,16 @@ def call_claude(account: Account, opts: CallOptions) -> dict:
 
 
 def call_gemini(account: Account, opts: CallOptions, repo: Path) -> dict:
-    """Gọi `gemini` CLI OAuth cô lập qua `HOME` (tuyệt đối không dùng API key)."""
-    env = gemini_cli.build_gemini_env(account.home_dir, opts.read_only)
-    cmd = gemini_cli.build_gemini_cmd(find_cli("gemini"), account.model or opts.gemini_model,
-                                      opts.add_dirs, opts.read_only)
+    """Gọi Antigravity CLI (`agy`) bằng Google OAuth cô lập qua `HOME` (tuyệt đối không dùng API key)."""
+    env = gemini_cli.build_agy_env(account.home_dir, cwd=opts.cwd)
+    cmd = gemini_cli.build_agy_cmd(find_cli("gemini"), account.model or opts.gemini_model,
+                                   opts.add_dirs, opts.read_only)
     role_md = gemini_cli.load_role_prompt(repo, opts.role)
     full_prompt = (f"=== HƯỚNG DẪN VAI TRÒ ({opts.role}) ===\n{role_md}\n\n"
                    f"=== YÊU CẦU LƯỢT NÀY ===\n{opts.prompt}\n" if role_md else opts.prompt)
-    rc, timed_out, out, err = _run_cli(cmd, opts, env, full_prompt)
-    data, tokens = gemini_cli.parse_gemini_stream(out)
+    stdin_payload = gemini_cli.encode_agy_stdin(full_prompt)
+    rc, timed_out, out, err = _run_cli(cmd, opts, env, stdin_payload)
+    data, tokens = gemini_cli.parse_agy_stream(out)
     has_err = timed_out or rc != 0 or bool(data.get("is_error"))
     is_error = has_err or (not data.get("result") and bool(err.strip()))
     limit_text = "\n".join([err, str(data.get("result", "")), " ".join(data.get("errors") or [])])

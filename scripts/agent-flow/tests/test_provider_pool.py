@@ -1,4 +1,4 @@
-"""Unit test cho pool đa tài khoản Claude + Gemini CLI OAuth, adapter và dispatch handoff."""
+"""Unit test cho pool đa tài khoản Claude + Antigravity CLI (`agy`) OAuth, adapter và dispatch handoff."""
 
 from __future__ import annotations
 
@@ -220,56 +220,81 @@ def test_enable_disable_and_exhausted_pool(tmp_path: Path) -> None:
     assert "claude-1" in status_html and "sẵn sàng" in status_html and "đã tắt" in status_html
 
 
-def test_gemini_adapter_enforces_oauth_and_parses_stream(tmp_path: Path, monkeypatch) -> None:
+def test_agy_adapter_enforces_oauth_and_parses_stream(tmp_path: Path, monkeypatch) -> None:
     home_dir = tmp_path / "accounts" / "gemini-1"
     home_dir.mkdir(parents=True)
     acc = Account("gemini-1", "gemini", home_dir)
     monkeypatch.setenv("GEMINI_API_KEY", "strip-me")
     monkeypatch.setenv("GOOGLE_API_KEY", "strip-me-too")
-    monkeypatch.setattr(cli_adapters, "find_cli", lambda _p: "/usr/bin/gemini")
+    monkeypatch.setattr(cli_adapters, "find_cli", lambda _p: "/usr/local/bin/agy")
 
     captured: dict = {}
     stream_out = "\n".join([
-        json.dumps({"type": "init", "session_id": "gem-sess-1"}),
-        json.dumps({"type": "message", "role": "assistant", "content": "Hello "}),
-        json.dumps({"type": "message", "role": "assistant", "content": "world"}),
-        json.dumps({"type": "result", "status": "success",
-                    "stats": {"models": {"gemini-2.5-pro": {"tokens": {"prompt": 120, "candidates": 30}}}}}),
+        json.dumps({"event": "init", "conversation_id": "agy-conv-1"}),
+        json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "Hello "}}),
+        json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "world"}}),
+        json.dumps({"event": "result", "result": {
+            "status": "SUCCESS", "conversation_id": "agy-conv-1", "response": "Hello world",
+            "usage": {"input_tokens": 120, "output_tokens": 30, "total_tokens": 150},
+        }}),
     ])
-    monkeypatch.setattr(cli_adapters, "_run_cli",
-                        lambda cmd, o, env, s: (captured.update(cmd=cmd, env=env, stdin=s) or (0, False, stream_out, "")))
 
+    def fake_run(cmd, _opts, env, stdin_text):
+        captured.update(cmd=cmd, env=env, stdin=stdin_text)
+        return 0, False, stream_out, ""
+
+    monkeypatch.setattr(cli_adapters, "_run_cli", fake_run)
     opts = CallOptions(role="implementer", prompt="Do T01", cwd=tmp_path, add_dirs=[tmp_path / "state"])
     res = cli_adapters.call_gemini(acc, opts, REPO_ROOT)
     assert not res["is_error"]
     assert res["data"]["result"] == "Hello world"
+    assert res["data"]["session_id"] == "agy-conv-1"
     assert res["tokens"] == {"total": 150, "output": 30, "cost_usd": 0.0}
     assert "GEMINI_API_KEY" not in captured["env"]
     assert "GOOGLE_API_KEY" not in captured["env"]
     assert captured["env"]["HOME"] == str(home_dir)
-    assert "yolo" in captured["cmd"]
-    assert "IMPLEMENTER" in captured["stdin"]
+    assert ["--mode", "auto"] == captured["cmd"][captured["cmd"].index("--mode"):captured["cmd"].index("--mode") + 2]
+    assert str(cli_adapters.gemini_cli.AGY_SETTINGS) in captured["cmd"]
+    stdin_obj = json.loads(captured["stdin"].strip())
+    assert stdin_obj["event"] == "user"
+    assert "IMPLEMENTER" in stdin_obj["message"]["content"]
+    assert "Do T01" in stdin_obj["message"]["content"]
 
 
-def test_gemini_adapter_syncs_policy_and_readonly_mode(tmp_path: Path, monkeypatch) -> None:
+def test_agy_adapter_syncs_home_readonly_and_auth_error(tmp_path: Path, monkeypatch) -> None:
     home_dir = tmp_path / "accounts" / "gemini-2"
-    home_dir.mkdir(parents=True)
+    cfg_dir = home_dir / ".gemini" / "antigravity-cli"
+    cfg_dir.mkdir(parents=True)
+    (cfg_dir / "settings.json").write_text(json.dumps({"modelProvider": "gemini-api-key"}), encoding="utf-8")
     acc = Account("gemini-2", "gemini", home_dir)
-    monkeypatch.setattr(cli_adapters, "find_cli", lambda _p: "/usr/bin/gemini")
+    monkeypatch.setattr(cli_adapters, "find_cli", lambda _p: "/usr/local/bin/agy")
     captured: dict = {}
-    monkeypatch.setattr(cli_adapters, "_run_cli",
-                        lambda cmd, o, env, s: (captured.update(cmd=cmd) or (0, False, '{"response":"ok"}', "")))
+    ok_stream = json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "ok"}})
 
+    def run_ok(cmd, _o, _e, _s):
+        captured["cmd"] = cmd
+        return 0, False, ok_stream, ""
+
+    monkeypatch.setattr(cli_adapters, "_run_cli", run_ok)
     cli_adapters.call_gemini(acc, CallOptions(role="implementer", prompt="x", cwd=tmp_path), REPO_ROOT)
-    assert (home_dir / ".gemini" / "policies" / "agent-flow.toml").exists()
-    assert not (home_dir / ".gemini" / "policies" / "agent-flow-readonly.toml").exists()
-    settings = json.loads((home_dir / ".gemini" / "settings.json").read_text(encoding="utf-8"))
-    assert settings["tools"]["shell"]["enableInteractiveShell"] is False
-    assert settings["security"]["folderTrust"]["enabled"] is False
+    settings = json.loads((cfg_dir / "settings.json").read_text(encoding="utf-8"))
+    assert settings["modelProvider"] == ""
+    assert str(tmp_path) in settings["trustedWorkspaces"]
+    assert "auto" in captured["cmd"]
+    assert str(cli_adapters.gemini_cli.AGY_SETTINGS) in captured["cmd"]
 
-    cli_adapters.call_gemini(acc, CallOptions(role="spec-writer", prompt="s", cwd=tmp_path, read_only=True), REPO_ROOT)
+    auth_stream = json.dumps({"event": "result", "result": {"status": "ERROR", "error": "authentication failed or timed out"}})
+
+    def run_auth_err(cmd, _o, _e, _s):
+        captured["cmd"] = cmd
+        return 1, False, auth_stream, "authentication required"
+
+    monkeypatch.setattr(cli_adapters, "_run_cli", run_auth_err)
+    res_ro = cli_adapters.call_gemini(acc, CallOptions(role="spec-writer", prompt="s", cwd=tmp_path, read_only=True), REPO_ROOT)
     assert "plan" in captured["cmd"]
-    assert (home_dir / ".gemini" / "policies" / "agent-flow-readonly.toml").exists()
+    assert str(cli_adapters.gemini_cli.AGY_SETTINGS_READONLY) in captured["cmd"]
+    assert res_ro["is_error"]
+    assert res_ro["is_auth_error"]
 
 
 def test_detect_limit_and_auth_patterns() -> None:
@@ -279,6 +304,9 @@ def test_detect_limit_and_auth_patterns() -> None:
 
     is_lim2, is_auth2, reset2 = cli_adapters.detect_limit_and_auth("OAuth invalid_grant: please log in")
     assert not is_lim2 and is_auth2 and reset2 is None
+
+    is_lim3, is_auth3, reset3 = cli_adapters.detect_limit_and_auth("authentication failed or timed out")
+    assert not is_lim3 and is_auth3 and reset3 is None
 
 
 def _make_stub_flow(tmp_path: Path) -> tuple[run_flow.Flow, Path]:

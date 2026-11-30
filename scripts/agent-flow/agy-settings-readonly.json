@@ -1,0 +1,19 @@
+{
+  "agentMode": "plan",
+  "allowNonWorkspaceAccess": true,
+  "enableTerminalSandbox": false,
+  "disableSlashCommands": true,
+  "modelProvider": "",
+  "permissions": {
+    "allow": [
+      "read_file(*)"
+    ],
+    "deny": [
+      "write_file(*)",
+      "command(*)",
+      "read_url(*)",
+      "execute_url(*)",
+      "download_url(*)"
+    ]
+  }
+}
