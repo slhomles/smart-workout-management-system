@@ -357,6 +357,7 @@ Model SQLAlchemy PHẢI: khai báo đúng schema (`__table_args__ = {"schema": "
 | Gallery & Media | `/media`, `/progress-photos`, `/photo-comparisons` | 4 | `media` | `@TODO` |
 | AI (API cầu nối) | `/ai/pose-analyses`, `/ai/video-jobs`, `/ai/equipment-scans` | 5, 6, 7 | `ai` | `@TODO` |
 | Reports | `/reports` | 3 (xuất báo cáo tuần), `analytics` | `analytics` | `@TODO` |
+| Audit log (quản trị) | `/audit-logs` (nhóm chốt 30/11/2026, module `be-audit-log`) | — (phục vụ website quản trị) | `auth` | `@TODO` |
 | Health & hạ tầng | `/health` (tức `/api/v1/health`) | — | — | Core owner |
 
 Quy tắc:
