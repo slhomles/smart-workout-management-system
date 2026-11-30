@@ -5,6 +5,7 @@ import uuid
 from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import Request
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.crud import auth as crud
@@ -12,7 +13,7 @@ from app.models.auth import User, UserProfile
 from app.models.enums import RoleCode, TokenRevokeReason, UserStatus
 from app.schemas.base import Page, build_page, decode_keyset_cursor
 from app.schemas.user import UserAdminOut
-from app.services import permission_service
+from app.services import audit_service, permission_service
 
 logger = logging.getLogger("app.users")
 
@@ -144,23 +145,30 @@ async def replace_roles(
     roles: list[RoleCode],
     *,
     actor_id: uuid.UUID,
+    request: Request | None = None,
 ) -> UserAdminOut:
     """
-    Thay thế toàn bộ tập role của user (doc 04 §4.10; spec auth-users quyết định 10).
-    User không có/đã xoá → 404 `user_not_found`. Admin tự gỡ `admin` khi là admin hiệu lực cuối cùng
-    → 409 `conflict`. Sau commit luôn xoá cache `perm:{user_id}` (doc 04 §2.4).
+    Thay thế tập role của user (doc 04 §4.10), ghi audit và xoá cache `perm:{user_id}`.
+    User không có/đã xoá → 404; admin cuối cùng tự gỡ `admin` → 409 `conflict`.
     """
     user, profile = await _get_user_row(db, user_id)
     states = await crud.list_user_role_states(db, user_id)
     wanted = {role.value for role in roles}
     is_dropping_own_admin = user_id == actor_id and _drops_active_admin(states, wanted)
     if is_dropping_own_admin and not await crud.has_other_active_admin(db, user_id):
-        raise ConflictError(
-            "conflict", "Không thể tự gỡ role admin khi bạn là admin cuối cùng"
-        )
-    changes = _plan_role_changes(states, wanted)
-    await _apply_role_changes(db, user_id, changes, granted_by=actor_id)
+        raise ConflictError("conflict", "Không thể tự gỡ role admin khi bạn là admin cuối cùng")
+    before_roles = list(await permission_service.get_role_codes(db, user_id))
+    await _apply_role_changes(db, user_id, _plan_role_changes(states, wanted), granted_by=actor_id)
     result = await _admin_out(db, user, profile)
+    await audit_service.record(
+        db,
+        actor=actor_id,
+        action="user.roles_update",
+        resource_type="user",
+        resource_id=str(user_id),
+        changes={"before": {"roles": before_roles}, "after": {"roles": list(result.roles)}},
+        request=request,
+    )
     await db.commit()
     await permission_service.invalidate_permissions(user_id)
     logger.info(
@@ -183,41 +191,63 @@ def _ensure_lock_manageable(user: User) -> None:
 
 
 async def lock_user(
-    db: AsyncSession, user_id: uuid.UUID, *, actor_id: uuid.UUID
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    actor_id: uuid.UUID,
+    request: Request | None = None,
 ) -> UserAdminOut:
     """
-    Khoá tài khoản (doc 04 §4.10; spec auth-users quyết định 11): `status='locked'` (idempotent)
-    và thu hồi mọi refresh token chưa thu hồi (`admin_revoked`). User không có/đã xoá → 404
-    `user_not_found`; tự khoá chính mình hoặc user `disabled`/`pending_verification` → 409 `conflict`.
+    Khoá tài khoản (doc 04 §4.10): đặt `status='locked'` (idempotent), thu hồi refresh token
+    và ghi audit. User không có/đã xoá → 404; tự khoá hoặc `disabled`/`pending_verification` → 409.
     """
     user, profile = await _get_user_row(db, user_id)
     if user_id == actor_id:
         raise ConflictError("conflict", "Không thể tự khoá tài khoản của chính mình")
     _ensure_lock_manageable(user)
+    before_status = user.status.value
     await crud.set_user_status(db, user, UserStatus.LOCKED)
     await crud.revoke_user_tokens(db, user_id, TokenRevokeReason.ADMIN_REVOKED)
     result = await _admin_out(db, user, profile)
-    await db.commit()
-    logger.info(
-        "admin_action action=lock actor_id=%s target_id=%s", actor_id, user_id
+    await audit_service.record(
+        db,
+        actor=actor_id,
+        action="user.lock",
+        resource_type="user",
+        resource_id=str(user_id),
+        changes={"before": {"status": before_status}, "after": {"status": UserStatus.LOCKED.value}},
+        request=request,
     )
+    await db.commit()
+    logger.info("admin_action action=lock actor_id=%s target_id=%s", actor_id, user_id)
     return result
 
 
 async def unlock_user(
-    db: AsyncSession, user_id: uuid.UUID, *, actor_id: uuid.UUID
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    actor_id: uuid.UUID,
+    request: Request | None = None,
 ) -> UserAdminOut:
     """
-    Mở khoá tài khoản (doc 04 §4.10; spec auth-users quyết định 11): `status='active'`,
-    `locked_until=NULL` (idempotent với user đang `active`). User không có/đã xoá → 404
-    `user_not_found`; user `disabled`/`pending_verification` → 409 `conflict`.
+    Mở khoá tài khoản (doc 04 §4.10): đặt `status='active'`, `locked_until=NULL` (idempotent)
+    và ghi audit. User không có/đã xoá → 404; `disabled`/`pending_verification` → 409.
     """
     user, profile = await _get_user_row(db, user_id)
     _ensure_lock_manageable(user)
+    before_status = user.status.value
     await crud.set_user_status(db, user, UserStatus.ACTIVE, clear_locked_until=True)
     result = await _admin_out(db, user, profile)
-    await db.commit()
-    logger.info(
-        "admin_action action=unlock actor_id=%s target_id=%s", actor_id, user_id
+    await audit_service.record(
+        db,
+        actor=actor_id,
+        action="user.unlock",
+        resource_type="user",
+        resource_id=str(user_id),
+        changes={"before": {"status": before_status}, "after": {"status": UserStatus.ACTIVE.value}},
+        request=request,
     )
+    await db.commit()
+    logger.info("admin_action action=unlock actor_id=%s target_id=%s", actor_id, user_id)
     return result
