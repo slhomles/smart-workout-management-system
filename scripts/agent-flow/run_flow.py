@@ -69,6 +69,10 @@ DIGEST_SOURCES = {
         "docs/guides/frontend-standards.md", "docs/architecture/04-auth-strategy.md", "frontend/README.md",
         "AGENT_RESOURCES.md", "docs/ui-refs/home-workout/README.md",
     ],
+    "admin-web": _COMMON_SOURCES + [
+        "docs/guides/admin-web-standards.md", "docs/architecture/04-auth-strategy.md",
+        "docs/architecture/05-tooling-workflow.md",
+    ],
 }
 
 EXIT_DONE, EXIT_ERROR, EXIT_BLOCKED, EXIT_STALLED, EXIT_BUDGET, EXIT_PREFLIGHT = 0, 1, 2, 3, 4, 5
@@ -814,6 +818,9 @@ class Flow:
 
     def quick_test_hint(self) -> str:
         cwd = self.wt / self.target.root
+        if self.target.test_runner == "vitest":
+            return (f"Test nhanh (cwd = `{cwd}`): `node node_modules/vitest/vitest.mjs run <file>`; "
+                    "kiểu: `node node_modules/typescript/bin/tsc --noEmit -p .`; lint: `node node_modules/eslint/bin/eslint.js .`.")
         if self.target.kind == "node":
             return (f"Test nhanh (cwd = `{cwd}`): `node node_modules/jest/bin/jest.js <file>`; "
                     "kiểu: `node node_modules/typescript/bin/tsc --noEmit`; lint: `node node_modules/eslint/bin/eslint.js .`.")

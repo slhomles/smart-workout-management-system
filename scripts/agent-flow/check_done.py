@@ -10,9 +10,9 @@ Cách dùng (chạy từ thư mục gốc của worktree):
         --base <sha> [--gates spec,pytest,tc] [--json-out gate.json]
     python scripts/agent-flow/check_done.py --spec ... --meta   # chỉ đọc spec
 
-Spec chọn target (`backend` mặc định, `ai-services`, `frontend`) theo targets.py: target python chạy
+Spec chọn target (`backend` mặc định, `ai-services`, `frontend`, `admin-web`) theo targets.py: target python chạy
 pytest/ruff/mypy trong thư mục của target bằng `--python` (venv của target, có pytest, pytest-cov, ruff,
-mypy); target frontend chạy tsc/eslint/jest qua check_frontend.py.
+mypy); target node (frontend, admin-web) chạy tsc/eslint/jest hoặc vitest qua check_frontend.py.
 Chỉ dùng thư viện chuẩn để run_flow.py có thể import.
 
 Exit code: 0 = mọi cổng đạt · 1 = có cổng trượt · 2 = lỗi cấu hình/spec.
@@ -407,11 +407,12 @@ def python_gates(root: Path, spec: dict, base: str | None, gates: list[str], run
 
 
 def node_gates(root: Path, spec: dict, base: str | None, gates: list[str], tests: list[str] | None) -> dict:
-    """Cổng của target frontend (check_frontend.py)."""
-    froot = root / targets.TARGETS[spec["target"]].root
+    """Cổng của target node (check_frontend.py); bộ chạy test và quét UI theo hồ sơ target."""
+    target = targets.TARGETS[spec["target"]]
+    froot = root / target.root
     problem = check_frontend.ensure_node_modules(froot)
     if problem:
-        return {"node_modules": {"ok": False, "summary": "không cài được thư viện frontend", "details": problem}}
+        return {"node_modules": {"ok": False, "summary": f"không cài được thư viện {target.root}", "details": problem}}
     results: dict[str, dict] = {}
     if "tsc" in gates:
         results["tsc"] = timed(check_frontend.gate_tsc, froot)
@@ -421,9 +422,9 @@ def node_gates(root: Path, spec: dict, base: str | None, gates: list[str], tests
             results["eslint"] = check_frontend.gate_eslint(lint)
         if "standards" in gates:
             changed = changed_files(root, base) if base else []
-            results["standards"] = check_frontend.gate_standards(lint, froot, changed)
+            results["standards"] = check_frontend.gate_standards(lint, froot, changed, target.ui_rules)
     if {"jest", "tc", "coverage"} & set(gates):
-        res = check_frontend.run_jest(froot, "coverage" in gates, tests)
+        res = check_frontend.run_tests(froot, target.test_runner, "coverage" in gates, tests)
         results.update(test_results(spec, res, gates, check_frontend.gate_jest(res, bool(tests))))
     return results
 

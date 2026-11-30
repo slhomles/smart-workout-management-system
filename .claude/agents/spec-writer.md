@@ -61,7 +61,7 @@ SPEC>>>
 
 ## Module không phải backend (`target` trong danh mục)
 
-Danh mục có `target: ai-services` hoặc `target: frontend` thì ghi đúng `target` vào frontmatter, đặt `gates` theo target và đổi cách viết test case:
+Danh mục có `target: ai-services`, `target: frontend` hoặc `target: admin-web` thì ghi đúng `target` vào frontmatter, đặt `gates` theo target và đổi cách viết test case:
 
 - **ai-services**:
   - `gates: spec, protected, clean, pytest, tc, coverage, ruff, mypy`;
@@ -79,3 +79,15 @@ Danh mục có `target: ai-services` hoặc `target: frontend` thì ghi đúng `
     - logic thuần (định dạng, tính toán);
     - trợ năng kiểm được bằng máy (`frontend-standards.md` §10.1): nút chỉ có icon tìm được bằng `getByLabelText`, nút có chữ bằng `getByRole('button', { name })`, chip/tab có `accessibilityState.selected`, nút đang gửi bị `disabled`.
   - KHÔNG viết TC kiểu "giống ảnh mẫu"; phần giao diện ghi ở mục 4 để agent đọc ảnh, kèm các quy tắc UI/UX §10 áp dụng cho từng màn (ví dụ danh sách phân trang dùng `FlatList`, màn có ô nhập cần xử lý bàn phím, thao tác xoá cần xác nhận).
+- **admin-web** (website quản trị):
+  - `gates: spec, protected, clean, tsc, eslint, jest, tc, coverage, standards` (cổng `jest` chạy Vitest);
+  - mục 2 Phạm vi liệt kê **trang** (tên, đường dẫn trong router, mục menu và `permission` theo `docs/guides/admin-web-standards.md` §4.1, endpoint backend gọi);
+  - đọc `admin-web-standards.md` (toàn bộ), `04-auth-strategy.md` §2, §7, và schema backend thật (`backend/app/schemas/`, `backend/app/api/v1/endpoints/`). Chỉ dùng endpoint đã có trong `main`; endpoint còn thiếu thì ghi vào mục 6 "Câu hỏi mở", KHÔNG viết TC phụ thuộc nó;
+  - test case kiểm chứng bằng Vitest, `@testing-library/react` và `msw`:
+    - bảng hiển thị đúng cột, phân trang cursor ("Trang sau" gửi `cursor`), đủ 4 trạng thái;
+    - form gửi đúng body, `validation_error` hiện tại đúng ô;
+    - thao tác phá huỷ hiện xác nhận rồi mới gọi API;
+    - ẩn route, menu, nút khi thiếu `permission`;
+    - xử lý `error.code` (`permission_denied`, `<resource>_not_found`, `conflict`…);
+    - trợ năng kiểm được bằng máy (`admin-web-standards.md` §10.1): nút chỉ có icon tìm được bằng `getByRole("button", { name })` theo `aria-label`, mỗi trang có một `h1`, hộp xác nhận nhận focus và đóng bằng Esc.
+  - phần giao diện không kiểm được bằng máy ghi ở mục 4 kèm quy tắc §10 áp dụng cho từng trang (bảng có `rowKey`, bộ lọc trên URL, biểu đồ có tóm tắt bằng chữ).

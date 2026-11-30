@@ -1,6 +1,6 @@
 """Hồ sơ theo target của một module: thư mục, cổng mặc định, file bảo vệ, test.
 
-Spec module ghi `target: backend | ai-services | frontend` trong frontmatter, mặc định `backend`
+Spec module ghi `target: backend | ai-services | frontend | admin-web` trong frontmatter, mặc định `backend`
 để các spec cũ chạy y nguyên. check_done.py, run_flow.py và standards.py đọc hồ sơ ở đây
 thay vì viết cứng `backend/`. Chỉ dùng thư viện chuẩn.
 """
@@ -29,6 +29,8 @@ class Target:
     test_suffixes: tuple[str, ...] = ()
     cov_package: str = "app"
     venv: str = ""  # venv python trong repo chính, rỗng = dùng chung venv backend
+    test_runner: str = "jest"  # target node: "jest" | "vitest" (check_frontend.py)
+    ui_rules: str = ""  # quét UI/UX tĩnh: "mobile" (frontend-standards §10.7) | "web" (admin-web-standards §10.7)
 
     def is_test(self, path: str) -> bool:
         return path.startswith(self.test_prefixes) or path.endswith(self.test_suffixes)
@@ -57,7 +59,18 @@ TARGETS: dict[str, Target] = {
               "frontend/jest.setup.ts", "frontend/eslint.config.js", "frontend/tsconfig.json",
               "frontend/app.config.ts"],
         deps=["frontend/package.json", "frontend/package-lock.json"],
-        test_prefixes=("frontend/__tests__/",), test_suffixes=(".test.ts", ".test.tsx"),
+        test_prefixes=("frontend/__tests__/",), test_suffixes=(".test.ts", ".test.tsx"), ui_rules="mobile",
+    ),
+    # Website quản trị (docs/guides/admin-web-standards.md §2, §8): Vite + React, test bằng Vitest.
+    "admin-web": Target(
+        name="admin-web", root="admin-web", kind="node", gates=NODE_GATES,
+        core=["admin-web/src/main.tsx", "admin-web/src/App.tsx", "admin-web/src/app/router.tsx",
+              "admin-web/src/layout/", "admin-web/src/services/api/", "admin-web/src/styles/theme.ts",
+              "admin-web/src/test/", "admin-web/vite.config.ts", "admin-web/tsconfig.json",
+              "admin-web/eslint.config.js", "admin-web/index.html"],
+        deps=["admin-web/package.json", "admin-web/package-lock.json"],
+        test_prefixes=("admin-web/src/test/",), test_suffixes=(".test.ts", ".test.tsx"), test_runner="vitest",
+        ui_rules="web",
     ),
 }
 DEFAULT_TARGET = "backend"
