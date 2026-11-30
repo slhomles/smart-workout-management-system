@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Hệ quản trị | **PostgreSQL 16** (nguồn dữ liệu duy nhất) |
-| Quy mô | 7 schema nghiệp vụ + `util` · **51 bảng** · 15 view/materialized view · 4 hàm nghiệp vụ · 84 khoá ngoại |
+| Quy mô | 7 schema nghiệp vụ + `util` · **52 bảng** (51 bảng baseline + `auth.audit_logs` từ migration `0002_audit_logs`) · 15 view/materialized view · 4 hàm nghiệp vụ · 85 khoá ngoại |
 | Chuẩn hoá | 3NF cho toàn bộ bảng, phần lớn đạt BCNF — xem [normalization.md](normalization.md) |
 | Tài liệu liên quan | [erd.md](erd.md) · [data-dictionary.md](data-dictionary.md) (tự sinh) · [`database/postgresql/README.md`](../../database/postgresql/README.md) |
 
@@ -43,7 +43,7 @@ Mobile App ──▶ Core Backend (FastAPI) ──▶ PostgreSQL 16  (nguồn d�
 
 | Schema | Số bảng | Nội dung |
 |---|---|---|
-| `auth` | 11 | users, user_profiles, roles, permissions, role_permissions, user_roles, oauth_accounts, user_devices, refresh_tokens, verification_tokens, login_attempts |
+| `auth` | 12 | users, user_profiles, roles, permissions, role_permissions, user_roles, oauth_accounts, user_devices, refresh_tokens, verification_tokens, login_attempts, audit_logs (migration `0002_audit_logs`) |
 | `media` | 3 | media_files, progress_photos, photo_comparisons |
 | `catalog` | 13 | difficulty_levels, body_regions, muscle_groups, equipment_categories, equipment, equipment_aliases, exercises, exercise_muscles, exercise_equipment, exercise_instructions, exercise_mistakes, exercise_media, exercise_alternatives |
 | `body` | 7 | activity_levels, fitness_goal_types, body_sites, user_body_profiles, body_measurements, body_circumferences, user_goals |
@@ -90,7 +90,7 @@ Tách schema theo *bounded context* giúp phân quyền theo nhóm dữ liệu (
   | Dữ liệu thuộc user (sessions, measurements, photos, scans, goals...) | `CASCADE`: xoá cứng tài khoản (quyền được quên – GDPR) dọn sạch dữ liệu cá nhân |
   | Tham chiếu danh mục (exercise, equipment, muscle group, lookup) | `RESTRICT`: bài tập đã có lịch sử chỉ được archive/xoá mềm |
   | Tham chiếu tuỳ chọn (avatar, ảnh minh hoạ, người cấp quyền, video kết quả) | `SET NULL` |
-  | Nhật ký bảo mật (`login_attempts.user_id`) | `SET NULL`: giữ log khi xoá user |
+  | Nhật ký bảo mật (`login_attempts.user_id`, `audit_logs.actor_user_id`) | `SET NULL`: giữ log khi xoá user |
 
 ## 6. Bảo mật
 
@@ -118,7 +118,7 @@ Backend kiểm tra quyền bằng một truy vấn duy nhất: `user_roles` (cò
 | Role (NOLOGIN) | Quyền |
 |---|---|
 | `sw_app_rw` | DML trên mọi schema nghiệp vụ, EXECUTE hàm; được gọi `analytics.refresh_materialized_views()` (SECURITY DEFINER) |
-| `sw_readonly` | SELECT dữ liệu nghiệp vụ & view cho BI. **Không** đọc được `users.password_hash`, `refresh_tokens`, `verification_tokens`, `oauth_accounts`, `user_devices`, `login_attempts` |
+| `sw_readonly` | SELECT dữ liệu nghiệp vụ & view cho BI. **Không** đọc được `users.password_hash`, `refresh_tokens`, `verification_tokens`, `oauth_accounts`, `user_devices`, `login_attempts`, `audit_logs` |
 
 Tài khoản đăng nhập thật do DevOps tạo và gán vào nhóm (`CREATE ROLE sw_backend LOGIN ... IN ROLE sw_app_rw`). Backend **không** nên dùng tài khoản owner/superuser khi chạy production.
 
@@ -197,6 +197,7 @@ YOLOv8 trả nhãn lớp → `catalog.equipment_aliases (alias_type='ai_label')`
 | Tài khoản bị xoá | Xoá mềm (`deleted_at`) ngay; job xoá cứng sau 30 ngày (CASCADE dữ liệu cá nhân) và xoá object trên storage |
 | `refresh_tokens`, `verification_tokens` hết hạn | Job dọn hằng ngày (index trên `expires_at`) |
 | `login_attempts` | Giữ 180 ngày |
+| `audit_logs` | Giữ tối thiểu 1 năm (nhật ký thao tác quản trị, append-only) |
 | `media_files` ở trạng thái `pending_upload` quá 24h hoặc không còn được tham chiếu | Job dọn dẹp xoá object và bản ghi |
 | Ảnh quét thiết bị | Có thể không lưu (`image_media_id = NULL`) để bảo vệ quyền riêng tư |
 | `analytics.mv_daily_user_summary` | Làm mới mỗi 15–60 phút bằng `SELECT analytics.refresh_materialized_views();` |

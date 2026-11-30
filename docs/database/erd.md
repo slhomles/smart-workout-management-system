@@ -115,6 +115,15 @@ erDiagram
         boolean succeeded
         enum failure_reason
     }
+    auth_audit_logs {
+        bigint id PK
+        uuid actor_user_id FK
+        varchar action
+        varchar resource_type
+        varchar resource_id
+        jsonb changes
+        timestamptz created_at
+    }
 
     auth_users ||--o| auth_user_profiles : ""
     auth_users ||--o{ auth_user_roles : ""
@@ -127,6 +136,7 @@ erDiagram
     auth_refresh_tokens |o--o{ auth_refresh_tokens : "token con"
     auth_users ||--o{ auth_verification_tokens : ""
     auth_users |o--o{ auth_login_attempts : ""
+    auth_users |o--o{ auth_audit_logs : "người thực hiện"
 ```
 
 ## 3. `catalog` — Thư viện bài tập (Exercise Wiki)

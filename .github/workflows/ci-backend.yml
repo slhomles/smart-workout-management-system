@@ -73,6 +73,21 @@ jobs:
           SW_SEED_TEST: "true"
         run: bash database/postgresql/init.sh
 
+      # Thay đổi sau baseline đi qua Alembic (doc 05 §8.1): DB vừa dựng chưa có alembic_version,
+      # nên upgrade chạy 0001 (rỗng) rồi các migration sau.
+      - name: Apply Alembic migrations
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: 5432
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: test_db
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+        run: |
+          cd backend
+          alembic upgrade head
+
       - name: Run tests
         env:
           POSTGRES_HOST: localhost

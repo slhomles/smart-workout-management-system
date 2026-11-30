@@ -464,6 +464,10 @@ Các handler đăng ký trong `main.py`:
 - **Mọi thay đổi schema sau đó** (thêm cột/bảng/index, đổi CHECK…): một PR gồm (a) model SQLAlchemy, (b) migration Alembic (`alembic revision --autogenerate`, rà soát tay), (c) cập nhật `docs/database/` (data dictionary/ERD nếu cần), (d) cập nhật seed nếu cần. Reviewer bắt buộc: Core owner.
 - Autogenerate KHÔNG hiểu view, hàm, trigger, partial index đặc thù → viết tay bằng `op.execute(...)` và đặt trong migration; không để autogenerate xoá chúng.
 - Model phải khớp DB: CI NÊN chạy `alembic check` (hoặc so sánh metadata) trên DB dựng từ `init.sh`.
+- **Áp migration** (nhóm chốt 30/11/2026, từ `0002_audit_logs`):
+  - DB dựng mới bằng `init.sh` chưa có `alembic_version`, nên sau `init.sh` PHẢI chạy `alembic upgrade head`. Lệnh này chạy `0001_baseline` (rỗng) rồi các migration sau. CI backend làm bước này tự động.
+  - DB dùng chung trên VM đã được `alembic stamp 0001_baseline`. Core owner chạy `alembic upgrade head` lên DB này **trước** khi chạy module cần bảng mới, vì test của agent flow chạy trên DB đó.
+  - Migration viết `COMMENT ON` cho bảng và cột mới. `docs/database/data-dictionary.md` sinh lại từ DB đã upgrade (`tools/data_dictionary.sql`). File baseline trong `schemas/` giữ nguyên.
 
 ### 8.2. Dựng & dựng lại DB local
 
