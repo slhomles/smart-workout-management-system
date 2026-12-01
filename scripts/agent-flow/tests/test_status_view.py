@@ -62,11 +62,15 @@ def _rows() -> list[dict]:
         "seven_day": {"utilization": 0.99, "resetsAt": reset, "status": "allowed_warning"},
     }}
     return [
-        {"id": "claude-1", "provider": "claude", "status": "ready", "calls": 41, "rate_limit": claude_quota},
+        {"id": "claude-1", "provider": "claude", "status": "ready", "calls": 41,
+         "usage_total": {"total": 25_870_000, "output": 418_000, "cost_usd": 32.4}, "rate_limit": claude_quota},
         {"id": "claude-2", "provider": "claude", "status": "cooldown", "calls": 2,
+         "usage_total": {"total": 2_690_000, "output": 32_000, "cost_usd": 2.4},
          "cooldown_until": reset, "cooldown_reason": "rate_limit", "rate_limit": None},
-        {"id": "gemini-1", "provider": "gemini", "status": "ready", "calls": 12},
-        {"id": "gemini-3", "provider": "gemini", "status": "disabled", "calls": 0},
+        {"id": "gemini-1", "provider": "gemini", "status": "ready", "calls": 12,
+         "usage_total": {"total": 1_890_000, "output": 325_000, "cost_usd": 0.0}},
+        {"id": "gemini-3", "provider": "gemini", "status": "disabled", "calls": 0,
+         "usage_total": {"total": 0, "output": 0, "cost_usd": 0.0}},
     ]
 
 
@@ -75,9 +79,16 @@ def test_render_pool_groups_providers_and_translates_reasons() -> None:
     assert text.startswith("🧩 <b>Pool tài khoản AI</b> · 2/4 sẵn sàng · Claude 1/2 · Gemini 1/2")
     assert text.index("<b>CLAUDE</b>") < text.index("claude-1") < text.index("<b>GEMINI</b>") < text.index("gemini-1")
     assert "nghỉ đến" in text and "(hết hạn mức)" in text and "rate_limit" not in text
-    assert "đã tắt" in text and "41 lượt" in text
+    assert "đã tắt" in text
     assert "5 giờ: ▰▰▰▰▰▰▰▰▰▱ còn 88%" in text
     assert "⚠️ 7 ngày: ▱▱▱▱▱▱▱▱▱▱ còn 1%" in text
+
+
+def test_render_pool_shows_cumulative_tokens() -> None:
+    text = status_view.render_pool(_rows())
+    assert "41 lượt · 25.87M token" in text
+    assert "12 lượt · 1.89M token" in text
+    assert "0 lượt · 0" not in text
 
 
 def _busy_view() -> dict:
