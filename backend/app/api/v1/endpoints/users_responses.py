@@ -101,3 +101,18 @@ UPDATE_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
         ),
     },
 }
+
+DELETE_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    401: USER_READ_RESPONSES[401],
+    403: {
+        "model": ErrorResponse,
+        "description": "permission_denied (thiếu quyền `user:delete`)",
+    },
+    404: GET_USER_RESPONSES[404],
+    409: {
+        "model": ErrorResponse,
+        "description": "conflict (tự xoá chính mình; xoá admin hoạt động cuối cùng)",
+    },
+    422: GET_USER_RESPONSES[422],
+}

@@ -14,6 +14,7 @@ from app.models.auth import User, UserProfile
 from app.models.enums import RoleCode, TokenRevokeReason, UserStatus
 from app.schemas.user import UpdateUserAdminRequest, UserAdminOut
 from app.services import audit_service, permission_service
+from app.services.user_service import to_admin_out
 
 logger = logging.getLogger("app.users")
 
@@ -29,23 +30,10 @@ class AdminContext(NamedTuple):
     request: Request | None = None
 
 
-def _to_admin_out(
-    user: User, profile: UserProfile | None, roles: list[str]
-) -> UserAdminOut:
-    return UserAdminOut(
-        id=user.id,
-        email=user.email,
-        status=user.status,
-        email_verified_at=user.email_verified_at,
-        locked_until=user.locked_until,
-        display_name=profile.display_name if profile else None,
-        full_name=profile.full_name if profile else None,
-        locale=profile.locale if profile else None,
-        timezone=profile.timezone if profile else None,
-        unit_system=profile.unit_system if profile else None,
-        roles=roles,
-        created_at=user.created_at,
-    )
+class _AuditEntry(NamedTuple):
+    action: str
+    user_id: uuid.UUID
+    changes: dict[str, dict[str, Any]]
 
 
 async def _get_user_row(
@@ -57,17 +45,19 @@ async def _get_user_row(
     return row
 
 
-async def _ensure_can_disable(
-    db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID, roles: list[str]
-) -> None:
+async def _ensure_not_self_or_last_admin(
+    db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID, *, verb: str
+) -> list[str]:
     if user_id == actor_id:
-        raise ConflictError("conflict", "Không thể tự vô hiệu hoá tài khoản của chính mình")
+        raise ConflictError("conflict", f"Không thể tự {verb} tài khoản của chính mình")
+    roles = await permission_service.get_role_codes(db, user_id)
     if RoleCode.ADMIN.value in roles and not await admin_crud.has_other_active_status_admin(
         db, user_id
     ):
         raise ConflictError(
-            "conflict", "Không thể vô hiệu hoá quản trị viên hoạt động cuối cùng"
+            "conflict", f"Không thể {verb} quản trị viên hoạt động cuối cùng"
         )
+    return roles
 
 
 async def _ensure_status_change_allowed(
@@ -82,9 +72,9 @@ async def _ensure_status_change_allowed(
             "Chỉ bật hoặc vô hiệu hoá được tài khoản đang hoạt động hoặc đang bị vô hiệu hoá",
         )
     if target_status == UserStatus.DISABLED:
-        roles = await permission_service.get_role_codes(db, user.id)
-        await _ensure_can_disable(db, user.id, actor_id, roles)
-        return roles
+        return await _ensure_not_self_or_last_admin(
+            db, user.id, actor_id, verb="vô hiệu hoá"
+        )
     return None
 
 
@@ -140,19 +130,16 @@ async def _apply_user_updates(
         await _apply_profile(db, profile, body)
 
 
-async def _commit_user_update(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    changes: dict[str, dict[str, Any]],
-    ctx: AdminContext,
+async def _record_and_commit(
+    db: AsyncSession, entry: _AuditEntry, ctx: AdminContext
 ) -> None:
     await audit_service.record(
         db,
         actor=ctx.actor_id,
-        action="user.update",
+        action=entry.action,
         resource_type="user",
-        resource_id=str(user_id),
-        changes=changes,
+        resource_id=str(entry.user_id),
+        changes=entry.changes,
         request=ctx.request,
     )
     await db.commit()
@@ -184,8 +171,8 @@ async def update_user(
     active_roles = (
         roles if roles is not None else await permission_service.get_role_codes(db, user_id)
     )
-    result = _to_admin_out(user, profile, active_roles)
-    await _commit_user_update(db, user_id, changes, ctx)
+    result = to_admin_out(user, profile, active_roles)
+    await _record_and_commit(db, _AuditEntry("user.update", user_id, changes), ctx)
     if body.status is not None:
         await permission_service.invalidate_permissions(user_id)
     logger.info(
@@ -195,3 +182,29 @@ async def update_user(
         ",".join(sorted(body.model_fields_set)),
     )
     return result
+
+
+async def delete_user(
+    db: AsyncSession, user_id: uuid.UUID, ctx: AdminContext
+) -> None:
+    """
+    Xoá mềm tài khoản người dùng (`DELETE /users/{user_id}`): đặt `deleted_at = now()`,
+    thu hồi mọi refresh token (`admin_revoked`), ghi audit `user.delete` cùng transaction,
+    rồi xoá cache quyền `perm:{user_id}` sau commit.
+    """
+    user, _ = await _get_user_row(db, user_id)
+    await _ensure_not_self_or_last_admin(db, user.id, ctx.actor_id, verb="xoá")
+    status_val = user.status.value
+    changes: dict[str, dict[str, Any]] = {
+        "before": {"status": status_val, "is_deleted": False},
+        "after": {"status": status_val, "is_deleted": True},
+    }
+    await admin_crud.soft_delete_user(db, user)
+    await auth_crud.revoke_user_tokens(db, user.id, TokenRevokeReason.ADMIN_REVOKED)
+    await _record_and_commit(db, _AuditEntry("user.delete", user_id, changes), ctx)
+    await permission_service.invalidate_permissions(user_id)
+    logger.info(
+        "admin_action action=delete actor_id=%s target_id=%s",
+        ctx.actor_id,
+        user_id,
+    )

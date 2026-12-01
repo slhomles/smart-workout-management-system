@@ -165,7 +165,7 @@ def _has_active_role(role: RoleCode):
         select(1)
         .select_from(UserRole)
         .join(Role, Role.id == UserRole.role_id)
-        .where(UserRole.user_id == User.id, Role.code == role.value, _is_role_active())
+        .where(UserRole.user_id == User.id, Role.code == role.value, is_role_active())
         .exists()
     )
 
@@ -217,15 +217,15 @@ class UserRoleState(NamedTuple):
     is_active: bool
 
 
-def _is_role_active():
-    # Role còn hiệu lực: vô thời hạn hoặc chưa tới hạn (doc 04 §2.1); so với now() của DB.
+def is_role_active():
+    """Biểu thức SQL lọc role còn hiệu lực (vô thời hạn hoặc chưa tới hạn theo `now()` của DB, doc 04 §2.1)."""
     return or_(UserRole.expires_at.is_(None), UserRole.expires_at > func.now())
 
 
 async def list_user_role_states(db: AsyncSession, user_id: uuid.UUID) -> list[UserRoleState]:
     """Mọi dòng `user_roles` của user, kể cả role đã hết hạn (`is_active=False`)."""
     rows = await db.execute(
-        select(UserRole.role_id, Role.code, _is_role_active())
+        select(UserRole.role_id, Role.code, is_role_active())
         .join(Role, Role.id == UserRole.role_id)
         .where(UserRole.user_id == user_id)
     )
@@ -243,7 +243,7 @@ async def has_other_active_admin(db: AsyncSession, user_id: uuid.UUID) -> bool:
                 UserRole.user_id == User.id,
                 UserRole.user_id != user_id,
                 User.deleted_at.is_(None),
-                _is_role_active(),
+                is_role_active(),
             )
         )
     )

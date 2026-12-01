@@ -3,10 +3,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.endpoints.users_responses import (
+    DELETE_USER_RESPONSES,
     GET_USER_RESPONSES,
     LIST_USERS_RESPONSES,
     LOCK_USER_RESPONSES,
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
 
 READ_USERS = require_permission("user", "read")
 UPDATE_USERS = require_permission("user", "update")
+DELETE_USERS = require_permission("user", "delete")
 ASSIGN_ROLES = require_permission("role", "assign")
 LOCK_USERS = require_permission("user", "lock")
 
@@ -98,6 +100,29 @@ async def update_user(
 ) -> UserAdminOut:
     ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
     return await user_admin_service.update_user(db, user_id, body, ctx)
+
+
+@router.delete(
+    "/{user_id}",
+    status_code=204,
+    responses=DELETE_USER_RESPONSES,
+    summary="Xoá mềm tài khoản người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:delete`**. Xoá mềm tài khoản (`deleted_at = now()`), "
+        "thu hồi mọi refresh token chưa thu hồi (`admin_revoked`) và xoá cache quyền `perm:{user_id}`. "
+        "Chặn tự xoá chính mình và chặn xoá quản trị viên hoạt động cuối cùng (409 `conflict`). "
+        "Ghi nhật ký audit `user.delete` trong cùng transaction. Trả `204` không có body."
+    ),
+)
+async def delete_user(
+    user_id: uuid.UUID,
+    request: Request,
+    current: CurrentUser = Depends(DELETE_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
+    await user_admin_service.delete_user(db, user_id, ctx)
+    return Response(status_code=204)
 
 
 @router.put(

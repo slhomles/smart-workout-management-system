@@ -694,3 +694,153 @@ async def test_patch_user_without_permission_returns_permission_denied(
     )
     _assert_error(res, 403, "permission_denied")
     assert await _new_audit_logs(db, max_id, resource_id=demo) == []
+
+
+# --- DELETE /users/{user_id} (AUSR-09, AUSR-10) ---
+async def _user_deleted_at(db: AsyncSession, user_id: str) -> datetime | None:
+    return await db.scalar(
+        select(User.deleted_at)
+        .where(User.id == uuid.UUID(user_id))
+        .execution_options(populate_existing=True)
+    )
+
+
+async def _assert_deleted_user_cannot_access(
+    client: AsyncClient,
+    admin_headers: dict[str, str],
+    demo_headers: dict[str, str],
+    demo_id: str,
+) -> None:
+    _assert_error(
+        await client.get(f"{USERS}/{demo_id}", headers=admin_headers),
+        404,
+        "user_not_found",
+    )
+    pages = await _fetch_all_pages(client, admin_headers, {"limit": 100})
+    listed_ids = {item["id"] for page in pages for item in page["data"]}
+    assert demo_id not in listed_ids
+    _assert_error(await client.get(ME, headers=demo_headers), 401, "token_invalid")
+    _assert_error(
+        await client.post(REFRESH, json={"refresh_token": DEMO_REFRESH}),
+        401,
+        "token_invalid",
+    )
+    _assert_error(
+        await _login(client, "demo@smartworkout.local"), 401, "invalid_credentials"
+    )
+
+
+@pytest.mark.tc("AUSR-09")
+async def test_delete_user_soft_deletes_revokes_tokens_clears_cache_and_audits(
+    client: AsyncClient, db: AsyncSession, auth_headers, perm_cache: Redis
+):
+    demo = persona_id(3)
+    admin_headers = await auth_headers("admin")
+    demo_headers = await auth_headers("demo")
+    perm_key = cache_key(uuid.UUID(demo))
+    await perm_cache.set(perm_key, "[]")
+    tokens_before = await _unrevoked_token_ids(db, demo)
+    assert await _token_id_by_raw(db, DEMO_REFRESH) in tokens_before
+    max_id = await _max_audit_id(db)
+
+    res = await client.delete(
+        f"{USERS}/{demo}", headers={**admin_headers, "X-Request-ID": "req_ausr09"}
+    )
+    assert res.status_code == 204, res.text
+    assert res.content == b""
+    assert await _user_deleted_at(db, demo) is not None
+    assert await perm_cache.exists(perm_key) == 0
+    await _assert_all_tokens_admin_revoked(db, demo, tokens_before)
+    await _assert_deleted_user_cannot_access(client, admin_headers, demo_headers, demo)
+    await _assert_single_audit(
+        db,
+        max_id,
+        _ExpectedAudit(
+            actor_id=persona_id(1),
+            action="user.delete",
+            resource_id=demo,
+            request_id="req_ausr09",
+            changes={
+                "before": {"status": "active", "is_deleted": False},
+                "after": {"status": "active", "is_deleted": True},
+            },
+        ),
+    )
+
+
+@pytest.mark.tc("AUSR-10")
+@pytest.mark.usefixtures("perm_cache")
+async def test_delete_user_self_returns_conflict_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    admin = persona_id(1)
+    max_id = await _max_audit_id(db)
+
+    res = await client.delete(f"{USERS}/{admin}", headers=await auth_headers("admin"))
+    _assert_error(res, 409, "conflict")
+    assert await _user_deleted_at(db, admin) is None
+    assert await _new_audit_logs(db, max_id, resource_id=admin) == []
+
+
+@pytest.mark.tc("AUSR-10")
+async def test_delete_user_last_active_admin_by_other_returns_conflict_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers, perm_cache: Redis
+):
+    admin = persona_id(1)
+    await _grant_role_permission(db, "content_editor", "user", "delete")
+    await perm_cache.delete(cache_key(uuid.UUID(persona_id(2))))
+    max_id = await _max_audit_id(db)
+
+    res = await client.delete(f"{USERS}/{admin}", headers=await auth_headers("editor"))
+    _assert_error(res, 409, "conflict")
+    assert await _user_deleted_at(db, admin) is None
+    assert await _new_audit_logs(db, max_id, resource_id=admin) == []
+
+
+@pytest.mark.tc("AUSR-10")
+@pytest.mark.parametrize(
+    "user_id", [persona_id(14), str(uuid.uuid4())], ids=["soft_deleted", "random_uuid"]
+)
+async def test_delete_user_deleted_or_unknown_returns_not_found_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers, user_id: str
+):
+    max_id = await _max_audit_id(db)
+    res = await client.delete(f"{USERS}/{user_id}", headers=await auth_headers("admin"))
+    _assert_error(res, 404, "user_not_found")
+    assert await _new_audit_logs(db, max_id, resource_id=user_id) == []
+
+
+@pytest.mark.tc("AUSR-10")
+async def test_delete_user_invalid_uuid_returns_validation_error_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    max_id = await _max_audit_id(db)
+    res = await client.delete(f"{USERS}/not-a-uuid", headers=await auth_headers("admin"))
+    error = _assert_error(res, 422, "validation_error")
+    assert "user_id" in {detail["field"] for detail in error["details"]}
+    assert await _new_audit_logs(db, max_id, action="user.delete") == []
+
+
+async def test_delete_user_without_token_returns_token_invalid(
+    client: AsyncClient, db: AsyncSession
+):
+    demo = persona_id(3)
+    max_id = await _max_audit_id(db)
+    res = await client.delete(f"{USERS}/{demo}")
+    _assert_error(res, 401, "token_invalid")
+    assert res.headers["WWW-Authenticate"] == "Bearer"
+    assert await _user_deleted_at(db, demo) is None
+    assert await _new_audit_logs(db, max_id, resource_id=demo) == []
+
+
+@pytest.mark.parametrize("persona", ["demo", "editor", "trainer"])
+@pytest.mark.usefixtures("perm_cache")
+async def test_delete_user_without_permission_returns_permission_denied(
+    client: AsyncClient, db: AsyncSession, auth_headers, persona: str
+):
+    demo = persona_id(3)
+    max_id = await _max_audit_id(db)
+    res = await client.delete(f"{USERS}/{demo}", headers=await auth_headers(persona))
+    _assert_error(res, 403, "permission_denied")
+    assert await _user_deleted_at(db, demo) is None
+    assert await _new_audit_logs(db, max_id, resource_id=demo) == []

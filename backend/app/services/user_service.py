@@ -22,9 +22,10 @@ _ADMIN = RoleCode.ADMIN.value
 _LOCK_MANAGEABLE = frozenset({UserStatus.ACTIVE, UserStatus.LOCKED})
 
 
-def _to_admin_out(
+def to_admin_out(
     user: User, profile: UserProfile | None, roles: list[str]
 ) -> UserAdminOut:
+    """Chuyển cặp `(User, UserProfile)` và danh sách role hiệu lực sang `UserAdminOut`."""
     return UserAdminOut(
         id=user.id,
         email=user.email,
@@ -45,7 +46,7 @@ async def _admin_out(
     db: AsyncSession, user: User, profile: UserProfile | None
 ) -> UserAdminOut:
     # get_role_codes đã bỏ role hết hạn và sắp xếp tăng dần (doc 04 §2.1).
-    return _to_admin_out(
+    return to_admin_out(
         user, profile, await permission_service.get_role_codes(db, user.id)
     )
 
