@@ -55,6 +55,7 @@ interface BuildTabItemsParams {
   loadingRefs: boolean;
   onNameChange: (name: string) => void;
   onSlugManualEdit: () => void;
+  onSuccessMessage: (messageText: string) => void;
 }
 
 function buildEditorTabItems(params: BuildTabItemsParams): TabsProps['items'] {
@@ -107,7 +108,15 @@ function buildEditorTabItems(params: BuildTabItemsParams): TabsProps['items'] {
       key: EXERCISE_EDITOR_TABS.MEDIA,
       label: EXERCISE_EDITOR_TAB_LABELS.media,
       forceRender: true,
-      children: <MediaTab isCreateMode={isCreateMode} media={exercise?.media ?? []} />,
+      children: (
+        <MediaTab
+          isCreateMode={isCreateMode}
+          exerciseId={exercise?.id}
+          exerciseName={exercise?.name}
+          media={exercise?.media ?? []}
+          onSuccessMessage={params.onSuccessMessage}
+        />
+      ),
     },
   ];
 }
@@ -143,6 +152,7 @@ function ExerciseEditorForm({
     loadingRefs,
     onNameChange: editor.handleNameChange,
     onSlugManualEdit: editor.handleSlugManualEdit,
+    onSuccessMessage,
   });
 
   return (

@@ -1,6 +1,6 @@
 /** Hook quản lý trạng thái biểu mẫu tạo/sửa bài tập, submit, ánh xạ lỗi 422/409 và cảnh báo rời trang. */
 import { useQueryClient } from '@tanstack/react-query';
-import { Form, type FormInstance } from 'antd';
+import { Form, message, type FormInstance } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type BlockerFunction, useBlocker, useNavigate } from 'react-router';
 import { getErrorCode, getErrorDetails, getErrorMessage } from '@/services/api/errors';
@@ -287,10 +287,11 @@ export function useExerciseEditor({
   const handleDeleteSuccess = useCallback(
     (messageText: string) => {
       markDirty(false);
-      onSuccessMessage(messageText);
+      // Dùng message toàn cục để toast không bị huỷ ngay khi ExerciseEditorPage unmount lúc điều hướng.
+      void message.success(messageText);
       navigate('/exercises');
     },
-    [markDirty, navigate, onSuccessMessage],
+    [markDirty, navigate],
   );
 
   return {
