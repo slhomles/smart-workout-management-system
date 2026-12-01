@@ -1,14 +1,16 @@
 """Endpoint /ai/video-jobs (chức năng 6, luồng video 1B): gửi video của một hiệp để AI đếm rep, đo tempo."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.dependencies import CurrentUser, require_permission
-from app.models.enums import JobStatus
+from app.core.dependencies import CurrentUser, get_current_user, require_permission
 from app.schemas.base import ERROR_RESPONSES, Page
-from app.schemas.video_job import BIGINT_MAX, CreateVideoJobRequest, VideoJobListQuery, VideoJobResponse
-from app.services import video_job_service
+from app.schemas.video_job import CreateVideoJobRequest, VideoJobResponse
+from app.schemas.video_job_admin import AdminVideoJobResponse, VideoJobQueryParams
+from app.services import video_job_admin_service, video_job_service
 
 router = APIRouter(prefix="/ai/video-jobs", tags=["AI"])
 
@@ -43,25 +45,23 @@ async def create_job(
 
 @router.get(
     "",
-    response_model=Page[VideoJobResponse],
+    response_model=Page[VideoJobResponse] | Page[AdminVideoJobResponse],
     status_code=200,
     responses=ERROR_RESPONSES,
-    summary="Danh sách job phân tích video của tôi (mới nhất trước)",
+    summary="Danh sách job phân tích video (mới nhất trước)",
     description=(
-        PERM + " Sắp `created_at` giảm dần. Lọc `status` (queued|processing|completed|failed|cancelled), "
-        "`set_id`; phân trang cursor `limit` (1..100, mặc định 20) + `cursor`. Hiệp của người khác/"
-        "buổi đã xoá → danh sách rỗng. `limit`/`cursor`/`status`/`set_id` sai → 422 `validation_error`. "
-        "Thiếu/sai token → 401 `token_invalid`; thiếu quyền → 403 `permission_denied`."
+        "Quyền: `ai:use` khi bỏ `scope` hoặc `scope=own` (chỉ trả job của chính mình dạng "
+        "`Page[VideoJobResponse]`, hỗ trợ lọc `status`, `set_id`); `ai_job:read` khi `scope=all` "
+        "(trả job của mọi user còn hoạt động dạng `Page[AdminVideoJobResponse]` không kèm media/URL, "
+        "hỗ trợ lọc `status`, `created_from`, `created_to`). Sắp `(created_at DESC, id DESC)`, "
+        "phân trang cursor `limit` (1..100, mặc định 20) + `cursor`. Tham số sai/xung đột `scope` "
+        "→ 422 `validation_error`; thiếu/sai token → 401 `token_invalid`; thiếu quyền → 403 `permission_denied`."
     ),
 )
 async def list_jobs(
-    status: JobStatus | None = Query(None),
-    set_id: int | None = Query(None, gt=0, le=BIGINT_MAX),
-    limit: int = Query(20, ge=1, le=100),
-    cursor: str | None = Query(None),
-    current: CurrentUser = Depends(AI_USE),
+    query: Annotated[VideoJobQueryParams, Query()],
+    current: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> Page[VideoJobResponse]:
-    """Job video của user đang đăng nhập, phân trang cursor."""
-    query = VideoJobListQuery(status=status, set_id=set_id, limit=limit, cursor=cursor)
-    return await video_job_service.list_jobs(db, current.id, query)
+) -> Page[VideoJobResponse] | Page[AdminVideoJobResponse]:
+    """Danh sách job video theo `scope` (`own` của user; `all` quản trị), phân trang cursor."""
+    return await video_job_admin_service.list_jobs_by_scope(db, current.id, query)
