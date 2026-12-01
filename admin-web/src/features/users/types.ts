@@ -29,16 +29,6 @@ export interface UserAdminOut {
   created_at: string;
 }
 
-export interface Pagination {
-  next_cursor: string | null;
-  has_more: boolean;
-}
-
-export interface Page<T> {
-  data: T[];
-  pagination: Pagination;
-}
-
 export interface UserListQuery {
   limit: number;
   status?: UserStatus;
