@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, TypeVar
 
@@ -22,11 +23,25 @@ from app.schemas.catalog import (
     ExerciseMistakeSchema,
     ExerciseMuscleSchema,
 )
-from app.schemas.exercise_admin import ExerciseAdminResponse, ExerciseAlternativeItem, ExerciseCreate
+from app.schemas.exercise_admin import (
+    ExerciseAdminResponse,
+    ExerciseAlternativeItem,
+    ExerciseCreate,
+    ExerciseUpdate,
+)
 from app.services import audit_service
+from app.services import exercise_admin_patch as patch_helper
 
 logger = logging.getLogger("app.exercise_admin")
 _SchemaT = TypeVar("_SchemaT", bound=BaseModel)
+
+
+@dataclass(frozen=True)
+class ActionContext:
+    """Ngữ cảnh người thao tác và request dùng để ghi nhận `updated_by` và `auth.audit_logs`."""
+
+    actor_id: uuid.UUID
+    request: Request
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -136,4 +151,38 @@ async def create_exercise(
     )
     await db.commit()
     logger.info("exercise_create actor_id=%s target_id=%s", actor_id, exercise_id)
+    return await build_admin_response(db, exercise_id)
+
+
+async def update_exercise(
+    db: AsyncSession, exercise_id: int, body: ExerciseUpdate, ctx: ActionContext
+) -> ExerciseAdminResponse:
+    """Cập nhật một phần bài tập, thay các bảng con có mặt, ghi audit diff và trả chi tiết quản trị."""
+    current = await crud.get_exercise_for_admin_by_id(db, exercise_id)
+    if current is None:
+        raise NotFoundError("exercise_not_found", "Không tìm thấy bài tập")
+
+    await patch_helper.validate_update_references(db, exercise_id, body)
+    await patch_helper.validate_update_conflicts(db, current, body)
+
+    scalar_params, before, after = patch_helper.diff_scalars(current, body)
+    await crud.update_exercise_fields(db, exercise_id, scalar_params, actor_id=ctx.actor_id)
+
+    diff = (before, after)
+    await patch_helper.apply_muscles_and_equipment(db, exercise_id, body, diff)
+    await patch_helper.apply_instructions_and_alternatives(db, exercise_id, body, diff)
+    if "mistakes" in body.model_fields_set and body.mistakes is not None:
+        await patch_helper.apply_mistakes(db, exercise_id, body.mistakes, diff)
+
+    await audit_service.record(
+        db,
+        actor=ctx.actor_id,
+        action="exercise.update",
+        resource_type="exercise",
+        resource_id=str(exercise_id),
+        changes={"before": before, "after": after},
+        request=ctx.request,
+    )
+    await db.commit()
+    logger.info("exercise_update actor_id=%s target_id=%s", ctx.actor_id, exercise_id)
     return await build_admin_response(db, exercise_id)
