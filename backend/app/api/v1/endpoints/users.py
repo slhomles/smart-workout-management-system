@@ -1,94 +1,42 @@
 """Endpoint /users: quản trị người dùng (doc 04 §4.10). Chỉ nhận request, gọi service, trả kết quả."""
 
 import uuid
-from typing import Any
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.users_responses import (
+    DELETE_USER_RESPONSES,
+    GET_USER_RESPONSES,
+    LIST_LOGIN_ATTEMPTS_RESPONSES,
+    LIST_USER_DEVICES_RESPONSES,
+    LIST_USERS_RESPONSES,
+    LOCK_USER_RESPONSES,
+    REPLACE_ROLES_RESPONSES,
+    REVOKE_USER_DEVICE_RESPONSES,
+    UPDATE_USER_RESPONSES,
+)
 from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
-from app.models.enums import UserStatus
-from app.schemas.base import ERROR_RESPONSES, ErrorResponse, Page
-from app.schemas.user import UpdateUserRolesRequest, UserAdminOut
-from app.services import user_service
+from app.schemas.base import Page
+from app.schemas.user import (
+    LoginAttemptOut,
+    UpdateUserAdminRequest,
+    UpdateUserRolesRequest,
+    UserAdminOut,
+    UserDeviceAdminOut,
+    UserListQuery,
+)
+from app.services import user_admin_service, user_device_admin_service, user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 READ_USERS = require_permission("user", "read")
+UPDATE_USERS = require_permission("user", "update")
+DELETE_USERS = require_permission("user", "delete")
 ASSIGN_ROLES = require_permission("role", "assign")
 LOCK_USERS = require_permission("user", "lock")
-
-USER_READ_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **ERROR_RESPONSES,
-    401: {
-        "model": ErrorResponse,
-        "description": "token_invalid | token_expired (chưa đăng nhập/token không hợp lệ)",
-    },
-    403: {
-        "model": ErrorResponse,
-        "description": "permission_denied (thiếu quyền `user:read`)",
-    },
-}
-
-GET_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **USER_READ_RESPONSES,
-    404: {
-        "model": ErrorResponse,
-        "description": "user_not_found (không có hoặc đã xoá mềm)",
-    },
-    422: {
-        "model": ErrorResponse,
-        "description": "validation_error (`user_id` không phải UUID)",
-    },
-}
-
-LIST_USERS_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **USER_READ_RESPONSES,
-    422: {
-        "model": ErrorResponse,
-        "description": "validation_error (`limit` ngoài 1–100, `cursor` hỏng, `status` sai)",
-    },
-}
-
-REPLACE_ROLES_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **ERROR_RESPONSES,
-    401: USER_READ_RESPONSES[401],
-    403: {
-        "model": ErrorResponse,
-        "description": "permission_denied (thiếu quyền `role:assign`)",
-    },
-    404: GET_USER_RESPONSES[404],
-    409: {
-        "model": ErrorResponse,
-        "description": "conflict (tự gỡ role `admin` khi là admin hiệu lực cuối cùng)",
-    },
-    422: {
-        "model": ErrorResponse,
-        "description": (
-            "validation_error (`roles` rỗng, thiếu `user`, mã role không hợp lệ, "
-            "field lạ, `user_id` không phải UUID)"
-        ),
-    },
-}
-
-LOCK_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **ERROR_RESPONSES,
-    401: USER_READ_RESPONSES[401],
-    403: {
-        "model": ErrorResponse,
-        "description": "permission_denied (thiếu quyền `user:lock`)",
-    },
-    404: GET_USER_RESPONSES[404],
-    409: {
-        "model": ErrorResponse,
-        "description": (
-            "conflict (admin tự khoá chính mình; user đang `disabled` "
-            "hoặc `pending_verification`)"
-        ),
-    },
-    422: GET_USER_RESPONSES[422],
-}
 
 
 @router.get(
@@ -100,20 +48,18 @@ LOCK_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
     description=(
         "Quyền: permission **`user:read`**. Chỉ gồm user chưa xoá mềm, sắp xếp `created_at` giảm dần; "
         "phân trang cursor (`limit` 1–100, mặc định 20; `cursor` lấy từ `next_cursor`). "
-        "Lọc tuỳ chọn `status` (`pending_verification`, `active`, `locked`, `disabled`). "
-        "`roles` chỉ gồm role còn hiệu lực."
+        "Lọc tuỳ chọn `q` (tìm theo `email`/`display_name`, không phân biệt hoa thường và dấu tiếng Việt), "
+        "`role` (`admin`, `content_editor`, `user` — chỉ tính vai trò còn hiệu lực), "
+        "`status` (`pending_verification`, `active`, `locked`, `disabled`). "
+        "`roles` trong kết quả chỉ gồm role còn hiệu lực."
     ),
 )
 async def list_users(
-    status: UserStatus | None = Query(
-        None, description="Lọc theo trạng thái tài khoản"
-    ),
-    limit: int = Query(20, ge=1, le=100),
-    cursor: str | None = Query(None, description="`next_cursor` của trang trước"),
+    query: Annotated[UserListQuery, Query()],
     _: CurrentUser = Depends(READ_USERS),
     db: AsyncSession = Depends(get_db),
 ) -> Page[UserAdminOut]:
-    return await user_service.list_users(db, status=status, limit=limit, cursor=cursor)
+    return await user_service.list_users(db, query=query)
 
 
 @router.get(
@@ -133,6 +79,55 @@ async def get_user(
     db: AsyncSession = Depends(get_db),
 ) -> UserAdminOut:
     return await user_service.get_user(db, user_id)
+
+
+@router.patch(
+    "/{user_id}",
+    response_model=UserAdminOut,
+    status_code=200,
+    responses=UPDATE_USER_RESPONSES,
+    summary="Cập nhật hồ sơ hoặc trạng thái người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:update`**. Sửa `display_name`, `full_name` (`null` để xoá) "
+        "và/hoặc chuyển `status` giữa `active` và `disabled`. Khi chuyển sang `disabled`: "
+        "chặn tự vô hiệu hoá và chặn vô hiệu hoá quản trị viên hoạt động cuối cùng (409 `conflict`), "
+        "thu hồi mọi refresh token (`admin_revoked`) và xoá cache quyền `perm:{user_id}`. "
+        "Đổi `status` trên user đang `locked`/`pending_verification` → 409 `conflict`. "
+        "Ghi nhật ký audit `user.update` trong cùng transaction."
+    ),
+)
+async def update_user(
+    user_id: uuid.UUID,
+    body: UpdateUserAdminRequest,
+    request: Request,
+    current: CurrentUser = Depends(UPDATE_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> UserAdminOut:
+    ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
+    return await user_admin_service.update_user(db, user_id, body, ctx)
+
+
+@router.delete(
+    "/{user_id}",
+    status_code=204,
+    responses=DELETE_USER_RESPONSES,
+    summary="Xoá mềm tài khoản người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:delete`**. Xoá mềm tài khoản (`deleted_at = now()`), "
+        "thu hồi mọi refresh token chưa thu hồi (`admin_revoked`) và xoá cache quyền `perm:{user_id}`. "
+        "Chặn tự xoá chính mình và chặn xoá quản trị viên hoạt động cuối cùng (409 `conflict`). "
+        "Ghi nhật ký audit `user.delete` trong cùng transaction. Trả `204` không có body."
+    ),
+)
+async def delete_user(
+    user_id: uuid.UUID,
+    request: Request,
+    current: CurrentUser = Depends(DELETE_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
+    await user_admin_service.delete_user(db, user_id, ctx)
+    return Response(status_code=204)
 
 
 @router.put(
@@ -207,4 +202,76 @@ async def unlock_user(
 ) -> UserAdminOut:
     return await user_service.unlock_user(
         db, user_id, actor_id=current.id, request=request
+    )
+
+
+@router.get(
+    "/{user_id}/devices",
+    response_model=Page[UserDeviceAdminOut],
+    status_code=200,
+    responses=LIST_USER_DEVICES_RESPONSES,
+    summary="Danh sách thiết bị của người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:read`**. Trả mọi thiết bị của user (kể cả đã thu hồi), "
+        "sắp xếp `(last_seen_at DESC, id DESC)`, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "Không trả `push_token`. User không tồn tại hoặc đã xoá mềm → 404 `user_not_found`."
+    ),
+)
+async def list_user_devices(
+    user_id: uuid.UUID,
+    limit: int = Query(20, ge=1, le=100, description="Số phần tử mỗi trang (1–100)"),
+    cursor: str | None = Query(None, description="`next_cursor` của trang trước"),
+    _: CurrentUser = Depends(READ_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Page[UserDeviceAdminOut]:
+    return await user_device_admin_service.list_user_devices(
+        db, user_id, limit=limit, cursor=cursor
+    )
+
+
+@router.delete(
+    "/{user_id}/devices/{device_id}",
+    status_code=204,
+    responses=REVOKE_USER_DEVICE_RESPONSES,
+    summary="Thu hồi thiết bị của người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:update`**. Đánh dấu thiết bị đã thu hồi (`revoked_at = now()`), "
+        "xoá `push_token` và `push_token_updated_at`, thu hồi mọi refresh token chưa thu hồi "
+        "của thiết bị đó (`device_revoked`) và ghi audit `user.device_revoke` trong cùng transaction. "
+        "Thiết bị không thuộc user → 404 `not_found`; đã thu hồi → 409 `conflict`. Trả `204` không body."
+    ),
+)
+async def revoke_user_device(
+    user_id: uuid.UUID,
+    device_id: uuid.UUID,
+    request: Request,
+    current: CurrentUser = Depends(UPDATE_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
+    await user_device_admin_service.revoke_user_device(db, user_id, device_id, ctx)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/{user_id}/login-attempts",
+    response_model=Page[LoginAttemptOut],
+    status_code=200,
+    responses=LIST_LOGIN_ATTEMPTS_RESPONSES,
+    summary="Lịch sử đăng nhập của người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:read`**. Trả lịch sử thử đăng nhập từ `auth.login_attempts`, "
+        "sắp xếp `(attempted_at DESC, id DESC)`, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "User không tồn tại hoặc đã xoá mềm → 404 `user_not_found`."
+    ),
+)
+async def list_login_attempts(
+    user_id: uuid.UUID,
+    limit: int = Query(20, ge=1, le=100, description="Số phần tử mỗi trang (1–100)"),
+    cursor: str | None = Query(None, description="`next_cursor` của trang trước"),
+    _: CurrentUser = Depends(READ_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Page[LoginAttemptOut]:
+    return await user_device_admin_service.list_login_attempts(
+        db, user_id, limit=limit, cursor=cursor
     )
