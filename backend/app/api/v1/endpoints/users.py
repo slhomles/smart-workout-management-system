@@ -1,96 +1,35 @@
 """Endpoint /users: quản trị người dùng (doc 04 §4.10). Chỉ nhận request, gọi service, trả kết quả."""
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.users_responses import (
+    GET_USER_RESPONSES,
+    LIST_USERS_RESPONSES,
+    LOCK_USER_RESPONSES,
+    REPLACE_ROLES_RESPONSES,
+    UPDATE_USER_RESPONSES,
+)
 from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
-from app.schemas.base import ERROR_RESPONSES, ErrorResponse, Page
-from app.schemas.user import UpdateUserRolesRequest, UserAdminOut, UserListQuery
-from app.services import user_service
+from app.schemas.base import Page
+from app.schemas.user import (
+    UpdateUserAdminRequest,
+    UpdateUserRolesRequest,
+    UserAdminOut,
+    UserListQuery,
+)
+from app.services import user_admin_service, user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 READ_USERS = require_permission("user", "read")
+UPDATE_USERS = require_permission("user", "update")
 ASSIGN_ROLES = require_permission("role", "assign")
 LOCK_USERS = require_permission("user", "lock")
-
-USER_READ_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **ERROR_RESPONSES,
-    401: {
-        "model": ErrorResponse,
-        "description": "token_invalid | token_expired (chưa đăng nhập/token không hợp lệ)",
-    },
-    403: {
-        "model": ErrorResponse,
-        "description": "permission_denied (thiếu quyền `user:read`)",
-    },
-}
-
-GET_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **USER_READ_RESPONSES,
-    404: {
-        "model": ErrorResponse,
-        "description": "user_not_found (không có hoặc đã xoá mềm)",
-    },
-    422: {
-        "model": ErrorResponse,
-        "description": "validation_error (`user_id` không phải UUID)",
-    },
-}
-
-LIST_USERS_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **USER_READ_RESPONSES,
-    422: {
-        "model": ErrorResponse,
-        "description": (
-            "validation_error (`limit` ngoài 1–100, `cursor` hỏng, "
-            "`status` hoặc `role` sai, `q` dài quá 100 ký tự)"
-        ),
-    },
-}
-
-REPLACE_ROLES_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **ERROR_RESPONSES,
-    401: USER_READ_RESPONSES[401],
-    403: {
-        "model": ErrorResponse,
-        "description": "permission_denied (thiếu quyền `role:assign`)",
-    },
-    404: GET_USER_RESPONSES[404],
-    409: {
-        "model": ErrorResponse,
-        "description": "conflict (tự gỡ role `admin` khi là admin hiệu lực cuối cùng)",
-    },
-    422: {
-        "model": ErrorResponse,
-        "description": (
-            "validation_error (`roles` rỗng, thiếu `user`, mã role không hợp lệ, "
-            "field lạ, `user_id` không phải UUID)"
-        ),
-    },
-}
-
-LOCK_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
-    **ERROR_RESPONSES,
-    401: USER_READ_RESPONSES[401],
-    403: {
-        "model": ErrorResponse,
-        "description": "permission_denied (thiếu quyền `user:lock`)",
-    },
-    404: GET_USER_RESPONSES[404],
-    409: {
-        "model": ErrorResponse,
-        "description": (
-            "conflict (admin tự khoá chính mình; user đang `disabled` "
-            "hoặc `pending_verification`)"
-        ),
-    },
-    422: GET_USER_RESPONSES[422],
-}
 
 
 @router.get(
@@ -133,6 +72,32 @@ async def get_user(
     db: AsyncSession = Depends(get_db),
 ) -> UserAdminOut:
     return await user_service.get_user(db, user_id)
+
+
+@router.patch(
+    "/{user_id}",
+    response_model=UserAdminOut,
+    status_code=200,
+    responses=UPDATE_USER_RESPONSES,
+    summary="Cập nhật hồ sơ hoặc trạng thái người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:update`**. Sửa `display_name`, `full_name` (`null` để xoá) "
+        "và/hoặc chuyển `status` giữa `active` và `disabled`. Khi chuyển sang `disabled`: "
+        "chặn tự vô hiệu hoá và chặn vô hiệu hoá quản trị viên hoạt động cuối cùng (409 `conflict`), "
+        "thu hồi mọi refresh token (`admin_revoked`) và xoá cache quyền `perm:{user_id}`. "
+        "Đổi `status` trên user đang `locked`/`pending_verification` → 409 `conflict`. "
+        "Ghi nhật ký audit `user.update` trong cùng transaction."
+    ),
+)
+async def update_user(
+    user_id: uuid.UUID,
+    body: UpdateUserAdminRequest,
+    request: Request,
+    current: CurrentUser = Depends(UPDATE_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> UserAdminOut:
+    ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
+    return await user_admin_service.update_user(db, user_id, body, ctx)
 
 
 @router.put(

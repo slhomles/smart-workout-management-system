@@ -2,10 +2,12 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.enums import RoleCode, UnitSystem, UserStatus
+from app.schemas.auth import DisplayName
 
 
 class UserListQuery(BaseModel):
@@ -62,6 +64,52 @@ class UpdateUserRolesRequest(BaseModel):
         if RoleCode.USER not in roles:
             raise ValueError("Tập role phải luôn có `user`")
         return list(dict.fromkeys(roles))
+
+
+class UpdateUserAdminRequest(BaseModel):
+    """
+    Body `PATCH /users/{user_id}` (spec be-admin-users §2.1b): sửa hồ sơ hiển thị và/hoặc
+    chuyển trạng thái `active` ↔ `disabled`. Bắt buộc gửi ít nhất 1 field; không nhận field lạ.
+    """
+
+    display_name: DisplayName | None = Field(
+        None,
+        description="1–50 ký tự, không rỗng sau khi bỏ khoảng trắng hai đầu; không nhận null",
+    )
+    full_name: str | None = Field(
+        None,
+        max_length=100,
+        description="Tối đa 100 ký tự; gửi null để xoá họ tên",
+    )
+    status: Literal[UserStatus.ACTIVE, UserStatus.DISABLED] | None = Field(
+        None,
+        description="Trạng thái đích (`active` hoặc `disabled`); không nhận null",
+    )
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "display_name": "Mai Mới",
+                "full_name": "Đỗ Mai Mới",
+                "status": "active",
+            }
+        },
+    )
+
+    @field_validator("display_name", "status", mode="before")
+    @classmethod
+    def _reject_null(cls, value: object) -> object:
+        # Chỉ chạy khi field xuất hiện trong body (Pydantic không validate giá trị mặc định).
+        if value is None:
+            raise ValueError("Giá trị không được là null")
+        return value
+
+    @model_validator(mode="after")
+    def _require_non_empty(self) -> "UpdateUserAdminRequest":
+        if not self.model_fields_set:
+            raise ValueError("Phải gửi ít nhất một trường cần cập nhật")
+        return self
 
 
 class UserAdminOut(BaseModel):

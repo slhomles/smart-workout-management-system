@@ -1,11 +1,39 @@
 """Integration test /users mở rộng (spec docs/features/be-admin-users.md) trên PostgreSQL thật."""
 
-import pytest
-from httpx import AsyncClient
+import hashlib
+import uuid
+from collections.abc import AsyncGenerator, Collection
+from datetime import datetime
+from typing import Any, NamedTuple
 
-from tests.conftest import persona_id
+import pytest
+import pytest_asyncio
+from httpx import AsyncClient
+from redis.asyncio import Redis
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.redis_client import get_redis
+from app.models.auth import (
+    AuditLog,
+    Permission,
+    RefreshToken,
+    Role,
+    RolePermission,
+    User,
+    UserDevice,
+    UserRole,
+)
+from app.models.enums import TokenRevokeReason, UserStatus
+from app.services.permission_service import cache_key
+from tests.conftest import SEED_PASSWORD, persona_id
 
 USERS = "/api/v1/users"
+LOGIN = "/api/v1/auth/login"
+REFRESH = "/api/v1/auth/refresh"
+ME = "/api/v1/auth/me"
+DEMO_REFRESH = "seed-refresh-demo-2"
+CACHE_TOUCHED_PERSONAS = (1, 2, 3, 8, 11, 12, 13, 14, 16)
 ADMIN_OUT_KEYS = {
     "id",
     "email",
@@ -190,3 +218,479 @@ async def test_list_users_invalid_q_or_role_returns_validation_error(
     res = await client.get(USERS, params=params, headers=await auth_headers("admin"))
     error = _assert_error(res, 422, "validation_error")
     assert field in {detail["field"] for detail in error["details"]}
+
+
+# --- Helpers cho thao tác ghi & audit (PATCH /users/{user_id}, ...) ---
+class _ExpectedAudit(NamedTuple):
+    actor_id: str
+    action: str
+    resource_id: str
+    changes: dict[str, Any]
+    request_id: str | None = None
+
+
+@pytest_asyncio.fixture
+async def perm_cache() -> AsyncGenerator[Redis, None]:
+    """Xoá cache `perm:<uuid>` của các persona liên quan trước và sau test. Không FLUSHDB."""
+    redis = get_redis()
+    keys = [cache_key(uuid.UUID(persona_id(nn))) for nn in CACHE_TOUCHED_PERSONAS]
+    await redis.delete(*keys)
+    try:
+        yield redis
+    finally:
+        await redis.delete(*keys)
+
+
+async def _max_audit_id(db: AsyncSession) -> int:
+    val = await db.scalar(select(func.coalesce(func.max(AuditLog.id), 0)))
+    return int(val or 0)
+
+
+async def _new_audit_logs(
+    db: AsyncSession,
+    after_id: int,
+    *,
+    resource_id: str | None = None,
+    action: str | None = None,
+) -> list[AuditLog]:
+    stmt = (
+        select(AuditLog)
+        .where(AuditLog.id > after_id, AuditLog.resource_type == "user")
+        .order_by(AuditLog.id.asc())
+        .execution_options(populate_existing=True)
+    )
+    if resource_id is not None:
+        stmt = stmt.where(AuditLog.resource_id == resource_id)
+    if action is not None:
+        stmt = stmt.where(AuditLog.action == action)
+    return list(await db.scalars(stmt))
+
+
+def _assert_audit_row(log: AuditLog, expected: _ExpectedAudit) -> None:
+    actual = (log.actor_user_id, log.action, log.resource_type, log.resource_id, log.changes)
+    target = (
+        uuid.UUID(expected.actor_id),
+        expected.action,
+        "user",
+        expected.resource_id,
+        expected.changes,
+    )
+    assert actual == target
+    if expected.request_id is not None:
+        assert log.request_id == expected.request_id
+
+
+async def _assert_single_audit(
+    db: AsyncSession, after_id: int, expected: _ExpectedAudit
+) -> AuditLog:
+    logs = await _new_audit_logs(
+        db, after_id, resource_id=expected.resource_id, action=expected.action
+    )
+    assert len(logs) == 1
+    _assert_audit_row(logs[0], expected)
+    return logs[0]
+
+
+async def _assert_all_tokens_admin_revoked(
+    db: AsyncSession, user_id: str, token_ids: Collection[uuid.UUID]
+) -> None:
+    revoked = await _revocations(db, token_ids)
+    assert all(
+        revoked_at is not None and reason == TokenRevokeReason.ADMIN_REVOKED
+        for revoked_at, reason in revoked.values()
+    )
+    assert await _unrevoked_token_ids(db, user_id) == set()
+
+
+def _assert_admin_out(res, expected_id: str, **expected_fields: Any) -> dict[str, Any]:
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body) == ADMIN_OUT_KEYS
+    assert body["id"] == expected_id
+    for key, value in expected_fields.items():
+        assert body[key] == value
+    return body
+
+
+async def _user_state(db: AsyncSession, user_id: str) -> tuple[UserStatus, datetime | None]:
+    row = (
+        await db.execute(
+            select(User.status, User.locked_until).where(User.id == uuid.UUID(user_id))
+        )
+    ).one()
+    return row.status, row.locked_until
+
+
+async def _unrevoked_token_ids(db: AsyncSession, user_id: str) -> set[uuid.UUID]:
+    ids = await db.scalars(
+        select(RefreshToken.id)
+        .join(UserDevice, UserDevice.id == RefreshToken.device_id)
+        .where(
+            UserDevice.user_id == uuid.UUID(user_id), RefreshToken.revoked_at.is_(None)
+        )
+    )
+    return set(ids)
+
+
+async def _revocations(
+    db: AsyncSession, token_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, tuple[datetime | None, TokenRevokeReason | None]]:
+    rows = await db.execute(
+        select(RefreshToken.id, RefreshToken.revoked_at, RefreshToken.revoke_reason).where(
+            RefreshToken.id.in_(list(token_ids))
+        )
+    )
+    return {row.id: (row.revoked_at, row.revoke_reason) for row in rows}
+
+
+async def _token_id_by_raw(db: AsyncSession, raw: str) -> uuid.UUID | None:
+    token_hash = hashlib.sha256(raw.encode()).hexdigest()
+    return await db.scalar(
+        select(RefreshToken.id).where(RefreshToken.token_hash == token_hash)
+    )
+
+
+async def _login(client: AsyncClient, email: str):
+    return await client.post(
+        LOGIN,
+        json={"email": email, "password": SEED_PASSWORD, "device": {"platform": "web"}},
+    )
+
+
+async def _grant_role_permission(
+    db: AsyncSession, role_code: str, resource: str, action: str
+) -> None:
+    role_id = await db.scalar(select(Role.id).where(Role.code == role_code))
+    perm_id = await db.scalar(
+        select(Permission.id).where(
+            Permission.resource == resource, Permission.action == action
+        )
+    )
+    assert role_id is not None and perm_id is not None
+    db.add(RolePermission(role_id=role_id, permission_id=perm_id))
+    await db.flush()
+
+
+async def _assign_role(db: AsyncSession, user_id: str, role_code: str) -> None:
+    role_id = await db.scalar(select(Role.id).where(Role.code == role_code))
+    assert role_id is not None
+    db.add(
+        UserRole(
+            user_id=uuid.UUID(user_id),
+            role_id=role_id,
+            granted_by=uuid.UUID(persona_id(1)),
+        )
+    )
+    await db.flush()
+
+
+# --- PATCH /users/{user_id} (AUSR-04..AUSR-08) ---
+@pytest.mark.tc("AUSR-04")
+async def test_patch_user_profile_updates_names_clears_full_name_and_records_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    newbie = persona_id(8)
+    headers = {**(await auth_headers("admin")), "X-Request-ID": "req_ausr04"}
+    max_id = await _max_audit_id(db)
+
+    res_a = await client.patch(
+        f"{USERS}/{newbie}",
+        json={"display_name": "  Mai Mới  ", "full_name": "Đỗ Mai Mới"},
+        headers=headers,
+    )
+    _assert_admin_out(res_a, newbie, display_name="Mai Mới", full_name="Đỗ Mai Mới", status="active")
+    changes_a = {
+        "before": {"display_name": "Mai", "full_name": "Đỗ Ngọc Mai"},
+        "after": {"display_name": "Mai Mới", "full_name": "Đỗ Mai Mới"},
+    }
+    log_a = await _assert_single_audit(
+        db, max_id, _ExpectedAudit(persona_id(1), "user.update", newbie, changes_a, "req_ausr04")
+    )
+
+    res_b = await client.patch(f"{USERS}/{newbie}", json={"full_name": None}, headers=headers)
+    _assert_admin_out(res_b, newbie, display_name="Mai Mới", full_name=None)
+    changes_b = {"before": {"full_name": "Đỗ Mai Mới"}, "after": {"full_name": None}}
+    await _assert_single_audit(
+        db, log_a.id, _ExpectedAudit(persona_id(1), "user.update", newbie, changes_b, "req_ausr04")
+    )
+
+
+@pytest.mark.tc("AUSR-04")
+async def test_patch_user_profile_only_on_locked_user_succeeds_and_keeps_locked(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    locked = persona_id(12)
+    headers = {**(await auth_headers("admin")), "X-Request-ID": "req_ausr04"}
+    max_id = await _max_audit_id(db)
+
+    res = await client.patch(
+        f"{USERS}/{locked}", json={"display_name": "Sơn Sửa"}, headers=headers
+    )
+    _assert_admin_out(res, locked, display_name="Sơn Sửa", status="locked")
+    await _assert_single_audit(
+        db,
+        max_id,
+        _ExpectedAudit(
+            actor_id=persona_id(1),
+            action="user.update",
+            resource_id=locked,
+            request_id="req_ausr04",
+            changes={"before": {"display_name": "Sơn"}, "after": {"display_name": "Sơn Sửa"}},
+        ),
+    )
+
+
+@pytest.mark.tc("AUSR-05")
+async def test_patch_user_active_to_disabled_revokes_tokens_clears_cache_and_audits(
+    client: AsyncClient, db: AsyncSession, auth_headers, perm_cache: Redis
+):
+    demo = persona_id(3)
+    demo_headers = await auth_headers("demo")
+    perm_key = cache_key(uuid.UUID(demo))
+    await perm_cache.set(perm_key, "[]")
+    tokens_before = await _unrevoked_token_ids(db, demo)
+    assert await _token_id_by_raw(db, DEMO_REFRESH) in tokens_before
+    max_id = await _max_audit_id(db)
+
+    res = await client.patch(
+        f"{USERS}/{demo}",
+        json={"status": "disabled"},
+        headers=await auth_headers("admin"),
+    )
+    _assert_admin_out(res, demo, status="disabled")
+    assert await perm_cache.exists(perm_key) == 0
+    await _assert_all_tokens_admin_revoked(db, demo, tokens_before)
+
+    _assert_error(
+        await client.post(REFRESH, json={"refresh_token": DEMO_REFRESH}), 401, "token_invalid"
+    )
+    _assert_error(await client.get(ME, headers=demo_headers), 401, "token_invalid")
+    _assert_error(await _login(client, "demo@smartworkout.local"), 403, "account_disabled")
+    await _assert_single_audit(
+        db,
+        max_id,
+        _ExpectedAudit(
+            actor_id=persona_id(1),
+            action="user.update",
+            resource_id=demo,
+            changes={"before": {"status": "active"}, "after": {"status": "disabled"}},
+        ),
+    )
+
+
+@pytest.mark.tc("AUSR-06")
+@pytest.mark.usefixtures("perm_cache")
+async def test_patch_user_disabled_to_active_updates_profile_allows_login_and_audits(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    disabled = persona_id(13)
+    max_id = await _max_audit_id(db)
+
+    res = await client.patch(
+        f"{USERS}/{disabled}",
+        json={"status": "active", "display_name": "Tâm Mới"},
+        headers=await auth_headers("admin"),
+    )
+    _assert_admin_out(
+        res, disabled, status="active", display_name="Tâm Mới", locked_until=None
+    )
+    assert await _user_state(db, disabled) == (UserStatus.ACTIVE, None)
+
+    login = await _login(client, "disabled@smartworkout.local")
+    assert login.status_code == 200, login.text
+    await _assert_single_audit(
+        db,
+        max_id,
+        _ExpectedAudit(
+            actor_id=persona_id(1),
+            action="user.update",
+            resource_id=disabled,
+            changes={
+                "before": {"status": "disabled", "display_name": "Tâm"},
+                "after": {"status": "active", "display_name": "Tâm Mới"},
+            },
+        ),
+    )
+
+
+@pytest.mark.tc("AUSR-07")
+@pytest.mark.usefixtures("perm_cache")
+async def test_patch_user_disable_self_returns_conflict_and_records_no_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    admin = persona_id(1)
+    assert (await _login(client, "admin@smartworkout.local")).status_code == 200
+    tokens_before = await _unrevoked_token_ids(db, admin)
+    assert tokens_before
+    max_id = await _max_audit_id(db)
+
+    res = await client.patch(
+        f"{USERS}/{admin}",
+        json={"status": "disabled"},
+        headers=await auth_headers("admin"),
+    )
+    _assert_error(res, 409, "conflict")
+    assert (await _user_state(db, admin))[0] == UserStatus.ACTIVE
+    assert await _unrevoked_token_ids(db, admin) == tokens_before
+    assert await _new_audit_logs(db, max_id, resource_id=admin) == []
+
+
+@pytest.mark.tc("AUSR-07")
+async def test_patch_user_disable_last_active_admin_by_other_returns_conflict(
+    client: AsyncClient, db: AsyncSession, auth_headers, perm_cache: Redis
+):
+    admin = persona_id(1)
+    await _grant_role_permission(db, "content_editor", "user", "update")
+    await perm_cache.delete(cache_key(uuid.UUID(persona_id(2))))
+    assert (await _login(client, "admin@smartworkout.local")).status_code == 200
+    tokens_before = await _unrevoked_token_ids(db, admin)
+    max_id = await _max_audit_id(db)
+
+    res = await client.patch(
+        f"{USERS}/{admin}",
+        json={"status": "disabled"},
+        headers=await auth_headers("editor"),
+    )
+    _assert_error(res, 409, "conflict")
+    assert (await _user_state(db, admin))[0] == UserStatus.ACTIVE
+    assert await _unrevoked_token_ids(db, admin) == tokens_before
+    assert await _new_audit_logs(db, max_id, resource_id=admin) == []
+
+
+@pytest.mark.tc("AUSR-07")
+async def test_patch_user_disable_other_admin_succeeds_then_last_active_admin_blocked(
+    client: AsyncClient, db: AsyncSession, auth_headers, perm_cache: Redis
+):
+    admin, newbie = persona_id(1), persona_id(8)
+    await _grant_role_permission(db, "content_editor", "user", "update")
+    await perm_cache.delete(cache_key(uuid.UUID(persona_id(2))))
+    await _assign_role(db, newbie, "admin")
+    assert (await _login(client, "admin@smartworkout.local")).status_code == 200
+    tokens_before = await _unrevoked_token_ids(db, admin)
+    max_id = await _max_audit_id(db)
+
+    res_newbie = await client.patch(
+        f"{USERS}/{newbie}",
+        json={"status": "disabled"},
+        headers=await auth_headers("admin"),
+    )
+    _assert_admin_out(res_newbie, newbie, status="disabled")
+    assert len(await _new_audit_logs(db, max_id, resource_id=newbie, action="user.update")) == 1
+
+    # newbie@ đã disabled nên không còn tính là admin hoạt động thay thế cho admin@.
+    res_admin = await client.patch(
+        f"{USERS}/{admin}",
+        json={"status": "disabled"},
+        headers=await auth_headers("editor"),
+    )
+    _assert_error(res_admin, 409, "conflict")
+    assert (await _user_state(db, admin))[0] == UserStatus.ACTIVE
+    assert await _unrevoked_token_ids(db, admin) == tokens_before
+    assert await _new_audit_logs(db, max_id, resource_id=admin) == []
+
+
+@pytest.mark.tc("AUSR-08")
+@pytest.mark.parametrize(
+    "case",
+    [(12, "active"), (12, "disabled"), (11, "active"), (11, "disabled")],
+    ids=["locked_to_active", "locked_to_disabled", "pending_to_active", "pending_to_disabled"],
+)
+@pytest.mark.usefixtures("perm_cache")
+async def test_patch_user_status_on_locked_or_pending_returns_conflict_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers, case: tuple[int, str]
+):
+    nn, target_status = case
+    user_id = persona_id(nn)
+    state_before = await _user_state(db, user_id)
+    max_id = await _max_audit_id(db)
+
+    res = await client.patch(
+        f"{USERS}/{user_id}",
+        json={"status": target_status},
+        headers=await auth_headers("admin"),
+    )
+    _assert_error(res, 409, "conflict")
+    assert await _user_state(db, user_id) == state_before
+    assert await _new_audit_logs(db, max_id, resource_id=user_id) == []
+
+
+@pytest.mark.tc("AUSR-08")
+@pytest.mark.parametrize(
+    "user_id", [persona_id(14), str(uuid.uuid4())], ids=["soft_deleted", "random_uuid"]
+)
+async def test_patch_user_deleted_or_unknown_returns_not_found_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers, user_id: str
+):
+    max_id = await _max_audit_id(db)
+    res = await client.patch(
+        f"{USERS}/{user_id}",
+        json={"display_name": "X"},
+        headers=await auth_headers("admin"),
+    )
+    _assert_error(res, 404, "user_not_found")
+    assert await _new_audit_logs(db, max_id, resource_id=user_id) == []
+
+
+@pytest.mark.tc("AUSR-08")
+@pytest.mark.parametrize(
+    "case",
+    [
+        ({}, None),
+        ({"display_name": "   "}, "display_name"),
+        ({"display_name": None}, "display_name"),
+        ({"display_name": "a" * 51}, "display_name"),
+        ({"status": "locked"}, "status"),
+        ({"status": None}, "status"),
+        ({"email": "x@y.z"}, "email"),
+    ],
+    ids=[
+        "empty_body",
+        "blank_display_name",
+        "null_display_name",
+        "display_name_too_long",
+        "status_locked",
+        "status_null",
+        "extra_email",
+    ],
+)
+async def test_patch_user_invalid_body_returns_validation_error_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers, case: tuple[dict, str | None]
+):
+    body, expected_field = case
+    demo = persona_id(3)
+    max_id = await _max_audit_id(db)
+
+    res = await client.patch(
+        f"{USERS}/{demo}", json=body, headers=await auth_headers("admin")
+    )
+    error = _assert_error(res, 422, "validation_error")
+    if expected_field is not None:
+        assert expected_field in {detail["field"] for detail in error["details"]}
+    assert await _new_audit_logs(db, max_id, resource_id=demo) == []
+
+
+async def test_patch_user_without_token_returns_token_invalid(
+    client: AsyncClient, db: AsyncSession
+):
+    demo = persona_id(3)
+    max_id = await _max_audit_id(db)
+    res = await client.patch(f"{USERS}/{demo}", json={"display_name": "X"})
+    _assert_error(res, 401, "token_invalid")
+    assert res.headers["WWW-Authenticate"] == "Bearer"
+    assert await _new_audit_logs(db, max_id, resource_id=demo) == []
+
+
+@pytest.mark.parametrize("persona", ["demo", "editor", "trainer"])
+@pytest.mark.usefixtures("perm_cache")
+async def test_patch_user_without_permission_returns_permission_denied(
+    client: AsyncClient, db: AsyncSession, auth_headers, persona: str
+):
+    demo = persona_id(3)
+    max_id = await _max_audit_id(db)
+    res = await client.patch(
+        f"{USERS}/{demo}",
+        json={"display_name": "X"},
+        headers=await auth_headers(persona),
+    )
+    _assert_error(res, 403, "permission_denied")
+    assert await _new_audit_logs(db, max_id, resource_id=demo) == []
