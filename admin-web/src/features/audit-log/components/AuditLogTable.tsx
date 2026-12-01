@@ -1,6 +1,7 @@
 /** Bảng nhật ký thao tác quản trị dùng DataTable chung với phân trang cursor. */
-import { Flex, Typography } from 'antd';
+import { Button, Flex, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { useMemo } from 'react';
 import { DataTable } from '@/components/common';
 import type { Pagination } from '@/types/api';
 import { getActionLabel, getResourceTypeLabel } from '../labels';
@@ -16,11 +17,12 @@ export type AuditLogTableProps = {
   pagination?: Pagination;
   onPrev: () => void;
   onNext: () => void;
+  onViewDetail: (log: AuditLog) => void;
 };
 
 const EMPTY_AUDIT_TEXT = 'Chưa có nhật ký nào';
 
-function ActorCell({ actor }: { actor: AuditActor | null }) {
+export function ActorCell({ actor }: { actor: AuditActor | null }) {
   if (actor === null) {
     return <Typography.Text type="secondary">Hệ thống</Typography.Text>;
   }
@@ -54,7 +56,7 @@ function ResourceCell({ record }: { record: AuditLog }) {
   );
 }
 
-function buildAuditLogColumns(): ColumnsType<AuditLog> {
+function buildAuditLogColumns(onViewDetail: (log: AuditLog) => void): ColumnsType<AuditLog> {
   return [
     {
       title: 'Thời gian',
@@ -84,10 +86,17 @@ function buildAuditLogColumns(): ColumnsType<AuditLog> {
       key: 'resource',
       render: (_value: unknown, record: AuditLog) => <ResourceCell record={record} />,
     },
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      render: (_value: unknown, record: AuditLog) => (
+        <Button type="link" onClick={() => onViewDetail(record)}>
+          Xem chi tiết
+        </Button>
+      ),
+    },
   ];
 }
-
-const AUDIT_LOG_COLUMNS = buildAuditLogColumns();
 
 export function AuditLogTable({
   data,
@@ -98,11 +107,14 @@ export function AuditLogTable({
   pagination,
   onPrev,
   onNext,
+  onViewDetail,
 }: AuditLogTableProps) {
+  const columns = useMemo(() => buildAuditLogColumns(onViewDetail), [onViewDetail]);
+
   return (
     <DataTable
       rowKey="id"
-      columns={AUDIT_LOG_COLUMNS}
+      columns={columns}
       data={data}
       loading={loading}
       error={error}
@@ -112,6 +124,7 @@ export function AuditLogTable({
       pagination={pagination}
       onPrev={onPrev}
       onNext={onNext}
+      scrollX="max-content"
     />
   );
 }

@@ -1,6 +1,6 @@
 /** Trang Nhật ký thao tác quản trị: đọc bộ lọc từ URL, phân trang cursor và xử lý lỗi API. */
 import { Alert } from 'antd';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader, useCursorPagination } from '@/components/common';
 import { useMe } from '@/features/auth/hooks';
@@ -8,6 +8,7 @@ import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
 import { hasPermission } from '@/features/auth/permissions';
 import { getErrorCode } from '@/services/api/errors';
 import type { Page } from '@/types/api';
+import { AuditLogDrawer } from '../components/AuditLogDrawer';
 import { AuditLogFilters } from '../components/AuditLogFilters';
 import { AuditLogTable } from '../components/AuditLogTable';
 import { useAuditLogs } from '../hooks';
@@ -61,6 +62,34 @@ function InvalidDateRangeAlert() {
   );
 }
 
+function useAuditLogDetail() {
+  const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  const openDetail = useCallback((log: AuditLog) => {
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedLog(log);
+    setIsOpen(true);
+  }, []);
+
+  const closeDetail = useCallback(() => {
+    setIsOpen(false);
+  }, []);
+
+  const handleAfterOpenChange = useCallback((nextOpen: boolean) => {
+    if (!nextOpen) {
+      setSelectedLog(null);
+      const trigger = openerRef.current;
+      openerRef.current = null;
+      trigger?.focus();
+    }
+  }, []);
+
+  return { selectedLog, isOpen, openDetail, closeDetail, handleAfterOpenChange };
+}
+
 type AuditLogBodyProps = {
   isDateRangeValid: boolean;
   page?: Page<AuditLog>;
@@ -70,6 +99,7 @@ type AuditLogBodyProps = {
   onRetry: () => void;
   onPrev: () => void;
   onNext: () => void;
+  onViewDetail: (log: AuditLog) => void;
 };
 
 function AuditLogBody({
@@ -81,6 +111,7 @@ function AuditLogBody({
   onRetry,
   onPrev,
   onNext,
+  onViewDetail,
 }: AuditLogBodyProps) {
   if (!isDateRangeValid) {
     return <InvalidDateRangeAlert />;
@@ -95,6 +126,7 @@ function AuditLogBody({
       pagination={page?.pagination}
       onPrev={onPrev}
       onNext={onNext}
+      onViewDetail={onViewDetail}
     />
   );
 }
@@ -109,6 +141,7 @@ export function AuditLogPage() {
   const canSearchUsers = hasPermission(me?.permissions ?? [], 'user:read');
   const { filters, isDateRangeValid } = parseAuditFilters(searchParams);
   const { cursor, hasPrev, goNext, goPrev } = useFilterSyncedPagination(buildFilterKey(filters));
+  const detail = useAuditLogDetail();
 
   const { data, error, isError, isPending, isFetching, refetch } = useAuditLogs(filters, cursor, {
     enabled: isDateRangeValid,
@@ -140,6 +173,13 @@ export function AuditLogPage() {
         }}
         onPrev={goPrev}
         onNext={() => goNext(data?.pagination.next_cursor ?? null)}
+        onViewDetail={detail.openDetail}
+      />
+      <AuditLogDrawer
+        log={detail.selectedLog}
+        open={detail.isOpen}
+        onClose={detail.closeDetail}
+        afterOpenChange={detail.handleAfterOpenChange}
       />
     </div>
   );
