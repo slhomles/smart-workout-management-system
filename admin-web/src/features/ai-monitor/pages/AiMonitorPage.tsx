@@ -8,6 +8,7 @@ import { getErrorCode } from '@/services/api/errors';
 import type { Page } from '@/types/api';
 import { AiJobFilters as AiJobFiltersBar } from '../components/AiJobFilters';
 import { AiJobTable } from '../components/AiJobTable';
+import { AutoRefreshToggle } from '../components/AutoRefreshToggle';
 import { useAdminVideoJobs } from '../hooks';
 import type { AdminVideoJob, AiJobFilters } from '../types';
 import {
@@ -96,13 +97,14 @@ function isPermissionDeniedError(isDateRangeValid: boolean, isError: boolean, er
 
 export function AiMonitorPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [isAutoRefresh, setIsAutoRefresh] = useState(true);
   const { filters, isDateRangeValid } = parseAiJobFilters(searchParams);
   const { cursor, hasPrev, goNext, goPrev } = useFilterSyncedPagination(buildFilterKey(filters));
 
   const { data, error, isError, isPending, isFetching, refetch } = useAdminVideoJobs(
     filters,
     cursor,
-    true,
+    isAutoRefresh,
     { enabled: isDateRangeValid },
   );
 
@@ -112,7 +114,15 @@ export function AiMonitorPage() {
 
   return (
     <div>
-      <PageHeader title="Giám sát AI" />
+      <PageHeader
+        title="Giám sát AI"
+        extra={
+          <AutoRefreshToggle
+            isAutoRefresh={isAutoRefresh}
+            onToggle={() => setIsAutoRefresh((prev) => !prev)}
+          />
+        }
+      />
       <AiJobFiltersBar
         filters={filters}
         onFilterChange={(patch) => setSearchParams(buildFilterSearchParams(searchParams, patch))}
