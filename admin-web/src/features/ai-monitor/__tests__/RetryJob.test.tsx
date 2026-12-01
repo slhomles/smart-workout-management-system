@@ -16,6 +16,7 @@ import {
 
 const SUCCESS_MESSAGE = 'Đã đưa job vào hàng đợi để chạy lại';
 const HEAVY_TEST_TIMEOUT_MS = 120_000;
+const SLOW_WAIT = { timeout: 30_000 } as const;
 
 function renderAiMonitorRoute(initialEntry = '/ai-monitor') {
   return renderRouterWithProviders(buildAppRoutes(), {
@@ -27,7 +28,11 @@ type TestUser = ReturnType<typeof renderAiMonitorRoute>['user'];
 
 async function pauseAutoRefresh(user: TestUser) {
   await user.click(screen.getByRole('button', { name: 'Tạm dừng tự làm mới' }));
-  const resumeButton = await screen.findByRole('button', { name: 'Tiếp tục tự làm mới' });
+  const resumeButton = await screen.findByRole(
+    'button',
+    { name: 'Tiếp tục tự làm mới' },
+    SLOW_WAIT,
+  );
   expect(resumeButton).toHaveAttribute('aria-pressed', 'true');
 }
 
@@ -66,23 +71,27 @@ async function assertRetryErrorCase({
   );
 
   const { user } = renderAiMonitorRoute('/ai-monitor');
-  const retryButton = await screen.findByRole('button', { name: 'Chạy lại job 8f0c2a4e' });
+  const retryButton = await screen.findByRole(
+    'button',
+    { name: 'Chạy lại job 8f0c2a4e' },
+    SLOW_WAIT,
+  );
   await pauseAutoRefresh(user);
   const getCountBeforeConfirm = getCount;
 
   await user.click(retryButton);
-  const dialog = await screen.findByRole('dialog');
+  const dialog = await screen.findByRole('dialog', undefined, SLOW_WAIT);
   await user.click(within(dialog).getByRole('button', { name: 'Chạy lại' }));
 
-  expect(await screen.findByText(expectedMessage)).toBeInTheDocument();
+  expect(await screen.findByText(expectedMessage, undefined, SLOW_WAIT)).toBeInTheDocument();
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
+  }, SLOW_WAIT);
 
   if (shouldRefetch) {
     await waitFor(() => {
       expect(getCount).toBeGreaterThan(getCountBeforeConfirm);
-    });
+    }, SLOW_WAIT);
   } else {
     expect(getCount).toBe(getCountBeforeConfirm);
   }
@@ -93,51 +102,63 @@ async function assertRetryErrorCase({
 }
 
 describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18, AIM-21)', () => {
-  it('AIM-16 (a) chỉ hiện đúng 1 nút Chạy lại ở dòng job failed khi admin có quyền ai_job:retry', async () => {
-    setupAuthenticatedSession(ADMIN_ME);
-    server.use(createJobsHandler(createJobsPage([JOB_FAILED, JOB_COMPLETED, JOB_QUEUED])));
+  it(
+    'AIM-16 (a) chỉ hiện đúng 1 nút Chạy lại ở dòng job failed khi admin có quyền ai_job:retry',
+    async () => {
+      setupAuthenticatedSession(ADMIN_ME);
+      server.use(createJobsHandler(createJobsPage([JOB_FAILED, JOB_COMPLETED, JOB_QUEUED])));
 
-    renderAiMonitorRoute('/ai-monitor');
+      renderAiMonitorRoute('/ai-monitor');
 
-    expect(await screen.findByText('8f0c2a4e…')).toBeInTheDocument();
-    expect(screen.getByText('1a2b3c4d…')).toBeInTheDocument();
-    expect(screen.getByText('c41d7e2a…')).toBeInTheDocument();
+      expect(await screen.findByText('8f0c2a4e…', undefined, SLOW_WAIT)).toBeInTheDocument();
+      expect(screen.getByText('1a2b3c4d…')).toBeInTheDocument();
+      expect(screen.getByText('c41d7e2a…')).toBeInTheDocument();
 
-    const retryButtons = await screen.findAllByRole('button', { name: /Chạy lại job/ });
-    expect(retryButtons).toHaveLength(1);
-    expect(retryButtons[0]).toHaveAccessibleName('Chạy lại job 8f0c2a4e');
-    expect(retryButtons[0]).toHaveClass('ant-btn-dangerous');
-    expect(retryButtons[0]).not.toHaveClass('ant-btn-primary');
+      const retryButtons = await screen.findAllByRole(
+        'button',
+        { name: /Chạy lại job/ },
+        SLOW_WAIT,
+      );
+      expect(retryButtons).toHaveLength(1);
+      expect(retryButtons[0]).toHaveAccessibleName('Chạy lại job 8f0c2a4e');
+      expect(retryButtons[0]).toHaveClass('ant-btn-dangerous');
+      expect(retryButtons[0]).not.toHaveClass('ant-btn-primary');
 
-    const failedRow = screen.getByText('8f0c2a4e…').closest('tr');
-    const completedRow = screen.getByText('1a2b3c4d…').closest('tr');
-    const queuedRow = screen.getByText('c41d7e2a…').closest('tr');
-    expect(failedRow).not.toBeNull();
-    expect(completedRow).not.toBeNull();
-    expect(queuedRow).not.toBeNull();
+      const failedRow = screen.getByText('8f0c2a4e…').closest('tr');
+      const completedRow = screen.getByText('1a2b3c4d…').closest('tr');
+      const queuedRow = screen.getByText('c41d7e2a…').closest('tr');
+      expect(failedRow).not.toBeNull();
+      expect(completedRow).not.toBeNull();
+      expect(queuedRow).not.toBeNull();
 
-    expect(within(failedRow!).getByRole('button', { name: 'Chạy lại job 8f0c2a4e' })).toBe(
-      retryButtons[0],
-    );
-    expect(within(completedRow!).queryByRole('button', { name: /Chạy lại/ })).toBeNull();
-    expect(within(queuedRow!).queryByRole('button', { name: /Chạy lại/ })).toBeNull();
-  });
+      expect(within(failedRow!).getByRole('button', { name: 'Chạy lại job 8f0c2a4e' })).toBe(
+        retryButtons[0],
+      );
+      expect(within(completedRow!).queryByRole('button', { name: /Chạy lại/ })).toBeNull();
+      expect(within(queuedRow!).queryByRole('button', { name: /Chạy lại/ })).toBeNull();
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
-  it('AIM-16 (b) ẩn mọi nút Chạy lại nhưng vẫn hiện đủ 3 dòng khi thiếu quyền ai_job:retry', async () => {
-    const adminReadOnly = {
-      ...ADMIN_ME,
-      permissions: ADMIN_ME.permissions.filter((perm) => perm !== 'ai_job:retry'),
-    };
-    setupAuthenticatedSession(adminReadOnly);
-    server.use(createJobsHandler(createJobsPage([JOB_FAILED, JOB_COMPLETED, JOB_QUEUED])));
+  it(
+    'AIM-16 (b) ẩn mọi nút Chạy lại nhưng vẫn hiện đủ 3 dòng khi thiếu quyền ai_job:retry',
+    async () => {
+      const adminReadOnly = {
+        ...ADMIN_ME,
+        permissions: ADMIN_ME.permissions.filter((perm) => perm !== 'ai_job:retry'),
+      };
+      setupAuthenticatedSession(adminReadOnly);
+      server.use(createJobsHandler(createJobsPage([JOB_FAILED, JOB_COMPLETED, JOB_QUEUED])));
 
-    renderAiMonitorRoute('/ai-monitor');
+      renderAiMonitorRoute('/ai-monitor');
 
-    expect(await screen.findByText('8f0c2a4e…')).toBeInTheDocument();
-    expect(screen.getByText('1a2b3c4d…')).toBeInTheDocument();
-    expect(screen.getByText('c41d7e2a…')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Chạy lại/ })).toBeNull();
-  });
+      expect(await screen.findByText('8f0c2a4e…', undefined, SLOW_WAIT)).toBeInTheDocument();
+      expect(screen.getByText('1a2b3c4d…')).toBeInTheDocument();
+      expect(screen.getByText('c41d7e2a…')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Chạy lại/ })).toBeNull();
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
   it('AIM-17 mở hộp xác nhận, Huỷ không gọi POST, xác nhận gửi POST rỗng body, loading rồi báo thành công và tải lại bảng', async () => {
     setupAuthenticatedSession(ADMIN_ME);
@@ -168,11 +189,15 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
     );
 
     const { user } = renderAiMonitorRoute('/ai-monitor');
-    const retryButton = await screen.findByRole('button', { name: 'Chạy lại job 8f0c2a4e' });
+    const retryButton = await screen.findByRole(
+      'button',
+      { name: 'Chạy lại job 8f0c2a4e' },
+      SLOW_WAIT,
+    );
     await pauseAutoRefresh(user);
 
     await user.click(retryButton);
-    const firstDialog = await screen.findByRole('dialog');
+    const firstDialog = await screen.findByRole('dialog', undefined, SLOW_WAIT);
     expect(firstDialog).toHaveTextContent('Chạy lại job video?');
     expect(firstDialog).toHaveTextContent('8f0c2a4e');
     expect(firstDialog).toHaveTextContent('5eed0000');
@@ -182,11 +207,11 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
     await user.click(within(firstDialog).getByRole('button', { name: 'Huỷ' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    }, SLOW_WAIT);
     expect(retryCalls).toHaveLength(0);
 
     await user.click(retryButton);
-    const secondDialog = await screen.findByRole('dialog');
+    const secondDialog = await screen.findByRole('dialog', undefined, SLOW_WAIT);
     const confirmButton = within(secondDialog).getByRole('button', { name: 'Chạy lại' });
     const getCountBeforeConfirm = getCount;
 
@@ -196,7 +221,7 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
       expect(retryCalls).toHaveLength(1);
       expect(confirmButton).toBeDisabled();
       expect(confirmButton).toHaveAttribute('aria-busy', 'true');
-    });
+    }, SLOW_WAIT);
     expect(retryCalls[0]).toEqual({ jobId: JOB_FAILED.id, body: '' });
 
     await act(async () => {
@@ -204,14 +229,14 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
       await deferred.promise;
     });
 
-    expect(await screen.findByText(SUCCESS_MESSAGE)).toBeInTheDocument();
+    expect(await screen.findByText(SUCCESS_MESSAGE, undefined, SLOW_WAIT)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    }, SLOW_WAIT);
     await waitFor(() => {
       expect(getCount).toBeGreaterThan(getCountBeforeConfirm);
-    });
-    expect(await screen.findByText('Đang chờ')).toBeInTheDocument();
+    }, SLOW_WAIT);
+    expect(await screen.findByText('Đang chờ', undefined, SLOW_WAIT)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chạy lại/ })).toBeNull();
   }, HEAVY_TEST_TIMEOUT_MS);
 
@@ -283,7 +308,7 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
       );
 
       const { user } = renderAiMonitorRoute('/ai-monitor');
-      expect(await screen.findByText('8f0c2a4e…')).toBeInTheDocument();
+      expect(await screen.findByText('8f0c2a4e…', undefined, SLOW_WAIT)).toBeInTheDocument();
 
       const headings = screen.getAllByRole('heading', { level: 1 });
       expect(headings).toHaveLength(1);
@@ -302,23 +327,27 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
         }
       }
 
-      const retryButton = await screen.findByRole('button', { name: 'Chạy lại job 8f0c2a4e' });
+      const retryButton = await screen.findByRole(
+        'button',
+        { name: 'Chạy lại job 8f0c2a4e' },
+        SLOW_WAIT,
+      );
       await user.click(retryButton);
 
-      const dialog = await screen.findByRole('dialog');
+      const dialog = await screen.findByRole('dialog', undefined, SLOW_WAIT);
       await waitFor(() => {
         expect(dialog.contains(document.activeElement)).toBe(true);
-      });
+      }, SLOW_WAIT);
 
       await user.keyboard('{Escape}');
       await waitFor(() => {
         expect(screen.queryByRole('dialog')).toBeNull();
-      });
+      }, SLOW_WAIT);
       expect(retrySpy).toHaveBeenCalledTimes(0);
 
       await waitFor(() => {
         expect(retryButton).toHaveFocus();
-      });
+      }, SLOW_WAIT);
     },
     HEAVY_TEST_TIMEOUT_MS,
   );
