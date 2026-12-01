@@ -6,6 +6,12 @@ export type AuditActor = {
   display_name: string | null;
 };
 
+export type AuditUserOption = {
+  id: string;
+  email: string;
+  display_name: string | null;
+};
+
 export type AuditLog = {
   id: number;
   actor: AuditActor | null;

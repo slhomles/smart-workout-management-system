@@ -1,6 +1,7 @@
 /** Registry các phân hệ quản trị (admin-web-standards.md §2). Module sau chỉ thêm 1 dòng import + 1 phần tử. */
 import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
+import { auditLogFeature } from '@/features/audit-log';
 import { dashboardFeature } from '@/features/dashboard';
 
 export type FeatureMenuItem = {
@@ -24,4 +25,4 @@ export type FeatureDef = {
   permission?: string;
 };
 
-export const features: FeatureDef[] = [dashboardFeature];
+export const features: FeatureDef[] = [dashboardFeature, auditLogFeature];
