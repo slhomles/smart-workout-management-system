@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.enums import RoleCode, UnitSystem, UserStatus
+from app.models.enums import DevicePlatform, RoleCode, UnitSystem, UserStatus
 from app.schemas.auth import DisplayName
 
 
@@ -150,4 +150,36 @@ class UserAdminOut(BaseModel):
                 "created_at": "2026-09-28T08:30:00Z",
             }
         }
+    )
+
+
+class UserDeviceAdminOut(BaseModel):
+    """
+    Thiết bị của người dùng nhìn từ phía quản trị (`GET /users/{user_id}/devices`, spec be-admin-users §2.1d).
+    Không trả `push_token` hay `push_token_updated_at`.
+    """
+
+    id: uuid.UUID
+    platform: DevicePlatform
+    device_name: str | None
+    os_version: str | None
+    app_version: str | None
+    last_seen_at: datetime
+    revoked_at: datetime | None
+    created_at: datetime
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": "5eed3000-0000-4000-8000-000000000004",
+                "platform": "ios",
+                "device_name": "iPhone 15 Pro",
+                "os_version": "18.0",
+                "app_version": "1.0.0",
+                "last_seen_at": "2026-11-30T08:00:00Z",
+                "revoked_at": None,
+                "created_at": "2026-08-01T08:00:00Z",
+            }
+        },
     )

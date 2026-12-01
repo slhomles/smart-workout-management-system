@@ -30,15 +30,18 @@ class AdminContext(NamedTuple):
     request: Request | None = None
 
 
-class _AuditEntry(NamedTuple):
+class AuditEntry(NamedTuple):
+    """Thông tin một dòng audit thao tác quản trị lên `resource_type='user'`."""
+
     action: str
     user_id: uuid.UUID
-    changes: dict[str, dict[str, Any]]
+    changes: dict[str, Any]
 
 
-async def _get_user_row(
+async def get_user_row(
     db: AsyncSession, user_id: uuid.UUID
 ) -> tuple[User, UserProfile | None]:
+    """Lấy user chưa xoá mềm kèm hồ sơ; không có hoặc đã xoá mềm → 404 `user_not_found`."""
     row = await auth_crud.get_user_with_profile(db, user_id)
     if row is None:
         raise NotFoundError("user_not_found", "Người dùng không tồn tại")
@@ -130,9 +133,10 @@ async def _apply_user_updates(
         await _apply_profile(db, profile, body)
 
 
-async def _record_and_commit(
-    db: AsyncSession, entry: _AuditEntry, ctx: AdminContext
+async def record_and_commit(
+    db: AsyncSession, entry: AuditEntry, ctx: AdminContext
 ) -> None:
+    """Ghi một dòng audit vào `auth.audit_logs` rồi commit trong cùng transaction."""
     await audit_service.record(
         db,
         actor=ctx.actor_id,
@@ -156,7 +160,7 @@ async def update_user(
     Kiểm tra mọi điều kiện lỗi trước khi ghi; ghi audit `user.update` cùng transaction;
     xoá cache quyền `perm:{user_id}` sau commit khi request có `status`.
     """
-    user, profile = await _get_user_row(db, user_id)
+    user, profile = await get_user_row(db, user_id)
     if (body.model_fields_set & _PROFILE_FIELDS) and profile is None:
         raise NotFoundError("user_not_found", "Người dùng không tồn tại")
 
@@ -172,7 +176,7 @@ async def update_user(
         roles if roles is not None else await permission_service.get_role_codes(db, user_id)
     )
     result = to_admin_out(user, profile, active_roles)
-    await _record_and_commit(db, _AuditEntry("user.update", user_id, changes), ctx)
+    await record_and_commit(db, AuditEntry("user.update", user_id, changes), ctx)
     if body.status is not None:
         await permission_service.invalidate_permissions(user_id)
     logger.info(
@@ -192,16 +196,16 @@ async def delete_user(
     thu hồi mọi refresh token (`admin_revoked`), ghi audit `user.delete` cùng transaction,
     rồi xoá cache quyền `perm:{user_id}` sau commit.
     """
-    user, _ = await _get_user_row(db, user_id)
+    user, _ = await get_user_row(db, user_id)
     await _ensure_not_self_or_last_admin(db, user.id, ctx.actor_id, verb="xoá")
     status_val = user.status.value
-    changes: dict[str, dict[str, Any]] = {
+    changes: dict[str, Any] = {
         "before": {"status": status_val, "is_deleted": False},
         "after": {"status": status_val, "is_deleted": True},
     }
     await admin_crud.soft_delete_user(db, user)
     await auth_crud.revoke_user_tokens(db, user.id, TokenRevokeReason.ADMIN_REVOKED)
-    await _record_and_commit(db, _AuditEntry("user.delete", user_id, changes), ctx)
+    await record_and_commit(db, AuditEntry("user.delete", user_id, changes), ctx)
     await permission_service.invalidate_permissions(user_id)
     logger.info(
         "admin_action action=delete actor_id=%s target_id=%s",

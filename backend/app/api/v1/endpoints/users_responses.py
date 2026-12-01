@@ -116,3 +116,35 @@ DELETE_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
     },
     422: GET_USER_RESPONSES[422],
 }
+
+LIST_USER_DEVICES_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **USER_READ_RESPONSES,
+    404: GET_USER_RESPONSES[404],
+    422: {
+        "model": ErrorResponse,
+        "description": (
+            "validation_error (`user_id` không phải UUID, `limit` ngoài 1–100, `cursor` hỏng)"
+        ),
+    },
+}
+
+REVOKE_USER_DEVICE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    401: USER_READ_RESPONSES[401],
+    403: UPDATE_USER_RESPONSES[403],
+    404: {
+        "model": ErrorResponse,
+        "description": (
+            "user_not_found (user không tồn tại/đã xoá mềm) | "
+            "not_found (thiết bị không tồn tại hoặc không thuộc user)"
+        ),
+    },
+    409: {
+        "model": ErrorResponse,
+        "description": "conflict (thiết bị đã bị thu hồi trước đó)",
+    },
+    422: {
+        "model": ErrorResponse,
+        "description": "validation_error (`user_id` hoặc `device_id` không phải UUID)",
+    },
+}

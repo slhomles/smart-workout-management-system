@@ -33,7 +33,19 @@ LOGIN = "/api/v1/auth/login"
 REFRESH = "/api/v1/auth/refresh"
 ME = "/api/v1/auth/me"
 DEMO_REFRESH = "seed-refresh-demo-2"
-CACHE_TOUCHED_PERSONAS = (1, 2, 3, 8, 11, 12, 13, 14, 16)
+POWER_IOS_REFRESH = "seed-refresh-power-ios"
+POWER_WEB_REFRESH = "seed-refresh-power-web"
+CACHE_TOUCHED_PERSONAS = (1, 2, 3, 4, 8, 11, 12, 13, 14, 16)
+DEVICE_OUT_KEYS = {
+    "id",
+    "platform",
+    "device_name",
+    "os_version",
+    "app_version",
+    "last_seen_at",
+    "revoked_at",
+    "created_at",
+}
 ADMIN_OUT_KEYS = {
     "id",
     "email",
@@ -844,3 +856,302 @@ async def test_delete_user_without_permission_returns_permission_denied(
     _assert_error(res, 403, "permission_denied")
     assert await _user_deleted_at(db, demo) is None
     assert await _new_audit_logs(db, max_id, resource_id=demo) == []
+
+
+# --- GET/DELETE /users/{user_id}/devices (AUSR-11..AUSR-14) ---
+class _DeviceSnapshot(NamedTuple):
+    id: uuid.UUID
+    revoked_at: datetime | None
+    push_token: str | None
+    push_token_updated_at: datetime | None
+
+
+async def _device_by_name(
+    db: AsyncSession, user_id: str, device_name: str
+) -> _DeviceSnapshot:
+    row = (
+        await db.execute(
+            select(
+                UserDevice.id,
+                UserDevice.revoked_at,
+                UserDevice.push_token,
+                UserDevice.push_token_updated_at,
+            )
+            .where(
+                UserDevice.user_id == uuid.UUID(user_id),
+                UserDevice.device_name == device_name,
+            )
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    return _DeviceSnapshot(
+        id=row.id,
+        revoked_at=row.revoked_at,
+        push_token=row.push_token,
+        push_token_updated_at=row.push_token_updated_at,
+    )
+
+
+def _assert_page_devices(body: dict[str, Any]) -> list[dict[str, Any]]:
+    assert set(body) == {"data", "pagination"}
+    assert set(body["pagination"]) == {"next_cursor", "has_more"}
+    data = body["data"]
+    assert all(set(item) == DEVICE_OUT_KEYS for item in data)
+    return data
+
+
+async def _get_devices_page(
+    client: AsyncClient,
+    user_id: str,
+    headers: dict[str, str],
+    params: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    res = await client.get(f"{USERS}/{user_id}/devices", params=params, headers=headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    return _assert_page_devices(body), body["pagination"]
+
+
+def _assert_devices_sorted_desc(items: list[dict[str, Any]]) -> None:
+    sort_keys = [
+        (datetime.fromisoformat(item["last_seen_at"]), uuid.UUID(item["id"]))
+        for item in items
+    ]
+    assert sort_keys == sorted(sort_keys, reverse=True)
+
+
+@pytest.mark.tc("AUSR-11")
+async def test_list_user_devices_paginates_descending_with_revoked_and_hides_push_token(
+    client: AsyncClient, auth_headers
+):
+    power = persona_id(4)
+    headers = await auth_headers("admin")
+
+    page1, pag1 = await _get_devices_page(client, power, headers, {"limit": 2})
+    assert [item["device_name"] for item in page1] == ["iPhone 15 Pro", "Safari trên macOS"]
+    assert pag1["has_more"] is True
+    cursor = pag1["next_cursor"]
+    assert isinstance(cursor, str)
+    assert cursor
+
+    page2, pag2 = await _get_devices_page(
+        client, power, headers, {"limit": 2, "cursor": cursor}
+    )
+    assert [item["device_name"] for item in page2] == ["Galaxy S21 (máy cũ)"]
+    assert page2[0]["revoked_at"] is not None
+    assert pag2 == {"next_cursor": None, "has_more": False}
+    _assert_devices_sorted_desc(page1 + page2)
+
+
+@pytest.mark.tc("AUSR-11")
+async def test_list_user_devices_empty_returns_empty_page(
+    client: AsyncClient, auth_headers
+):
+    newbie = persona_id(8)
+    res = await client.get(f"{USERS}/{newbie}/devices", headers=await auth_headers("admin"))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert _assert_page_devices(body) == []
+    assert body["pagination"] == {"next_cursor": None, "has_more": False}
+
+
+@pytest.mark.tc("AUSR-12")
+@pytest.mark.parametrize(
+    "user_id", [persona_id(14), str(uuid.uuid4())], ids=["soft_deleted", "random_uuid"]
+)
+async def test_list_user_devices_deleted_or_unknown_returns_not_found(
+    client: AsyncClient, auth_headers, user_id: str
+):
+    res = await client.get(f"{USERS}/{user_id}/devices", headers=await auth_headers("admin"))
+    _assert_error(res, 404, "user_not_found")
+
+
+@pytest.mark.tc("AUSR-12")
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("abc", {}, "user_id"),
+        (persona_id(4), {"limit": 0}, "limit"),
+        (persona_id(4), {"limit": 101}, "limit"),
+        (persona_id(4), {"cursor": "!!!bad"}, "cursor"),
+    ],
+    ids=["invalid_user_id", "limit_zero", "limit_over_max", "invalid_cursor"],
+)
+async def test_list_user_devices_invalid_params_returns_validation_error(
+    client: AsyncClient, auth_headers, case: tuple[str, dict[str, Any], str]
+):
+    user_id, params, expected_field = case
+    res = await client.get(
+        f"{USERS}/{user_id}/devices", params=params, headers=await auth_headers("admin")
+    )
+    error = _assert_error(res, 422, "validation_error")
+    assert expected_field in {detail["field"] for detail in error["details"]}
+
+
+async def test_list_user_devices_without_token_returns_token_invalid(client: AsyncClient):
+    res = await client.get(f"{USERS}/{persona_id(4)}/devices")
+    _assert_error(res, 401, "token_invalid")
+    assert res.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("persona", ["demo", "editor", "trainer"])
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_user_devices_without_permission_returns_permission_denied(
+    client: AsyncClient, auth_headers, persona: str
+):
+    res = await client.get(
+        f"{USERS}/{persona_id(4)}/devices", headers=await auth_headers(persona)
+    )
+    _assert_error(res, 403, "permission_denied")
+
+
+async def _assert_iphone_revoked_and_safari_active(
+    client: AsyncClient, db: AsyncSession, power: str, ios_token_id: uuid.UUID
+) -> None:
+    refreshed_iphone = await _device_by_name(db, power, "iPhone 15 Pro")
+    assert refreshed_iphone.revoked_at is not None
+    assert refreshed_iphone.push_token is None
+    assert refreshed_iphone.push_token_updated_at is None
+
+    revoked_at, reason = (await _revocations(db, [ios_token_id]))[ios_token_id]
+    assert revoked_at is not None
+    assert reason == TokenRevokeReason.DEVICE_REVOKED
+    _assert_error(
+        await client.post(REFRESH, json={"refresh_token": POWER_IOS_REFRESH}),
+        401,
+        "token_invalid",
+    )
+
+    safari = await _device_by_name(db, power, "Safari trên macOS")
+    assert safari.revoked_at is None
+    web_refresh = await client.post(REFRESH, json={"refresh_token": POWER_WEB_REFRESH})
+    assert web_refresh.status_code == 200, web_refresh.text
+
+
+@pytest.mark.tc("AUSR-13")
+async def test_revoke_user_device_revokes_device_and_tokens_keeps_others_and_audits(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    power = persona_id(4)
+    iphone = await _device_by_name(db, power, "iPhone 15 Pro")
+    ios_token_id = await _token_id_by_raw(db, POWER_IOS_REFRESH)
+    assert ios_token_id is not None
+    max_id = await _max_audit_id(db)
+    headers = {**(await auth_headers("admin")), "X-Request-ID": "req_ausr13"}
+
+    res = await client.delete(f"{USERS}/{power}/devices/{iphone.id}", headers=headers)
+    assert res.status_code == 204, res.text
+    assert res.content == b""
+
+    await _assert_iphone_revoked_and_safari_active(client, db, power, ios_token_id)
+
+    expected_changes = {
+        "device_id": str(iphone.id),
+        "platform": "ios",
+        "device_name": "iPhone 15 Pro",
+        "before": {"is_revoked": False},
+        "after": {"is_revoked": True},
+    }
+    log = await _assert_single_audit(
+        db,
+        max_id,
+        _ExpectedAudit(persona_id(1), "user.device_revoke", power, expected_changes, "req_ausr13"),
+    )
+    assert "push_token" not in log.changes
+    assert "refresh_token" not in log.changes
+
+
+@pytest.mark.tc("AUSR-14")
+@pytest.mark.parametrize(
+    "user_id", [persona_id(14), str(uuid.uuid4())], ids=["soft_deleted", "random_uuid"]
+)
+async def test_revoke_user_device_deleted_or_unknown_user_returns_not_found(
+    client: AsyncClient, db: AsyncSession, auth_headers, user_id: str
+):
+    max_id = await _max_audit_id(db)
+    res = await client.delete(
+        f"{USERS}/{user_id}/devices/{uuid.uuid4()}", headers=await auth_headers("admin")
+    )
+    _assert_error(res, 404, "user_not_found")
+    assert await _new_audit_logs(db, max_id, action="user.device_revoke") == []
+
+
+@pytest.mark.tc("AUSR-14")
+async def test_revoke_user_device_unknown_or_other_users_device_returns_not_found(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    demo, power = persona_id(3), persona_id(4)
+    iphone = await _device_by_name(db, power, "iPhone 15 Pro")
+    headers = await auth_headers("admin")
+    max_id = await _max_audit_id(db)
+
+    res_random = await client.delete(f"{USERS}/{demo}/devices/{uuid.uuid4()}", headers=headers)
+    _assert_error(res_random, 404, "not_found")
+
+    res_other = await client.delete(f"{USERS}/{demo}/devices/{iphone.id}", headers=headers)
+    _assert_error(res_other, 404, "not_found")
+    assert (await _device_by_name(db, power, "iPhone 15 Pro")).revoked_at is None
+    assert await _new_audit_logs(db, max_id, action="user.device_revoke") == []
+
+
+@pytest.mark.tc("AUSR-14")
+async def test_revoke_user_device_already_revoked_returns_conflict_without_changes(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    power = persona_id(4)
+    galaxy = await _device_by_name(db, power, "Galaxy S21 (máy cũ)")
+    revoked_before = galaxy.revoked_at
+    assert revoked_before is not None
+    max_id = await _max_audit_id(db)
+
+    res = await client.delete(
+        f"{USERS}/{power}/devices/{galaxy.id}", headers=await auth_headers("admin")
+    )
+    _assert_error(res, 409, "conflict")
+    assert (await _device_by_name(db, power, "Galaxy S21 (máy cũ)")).revoked_at == revoked_before
+    assert await _new_audit_logs(db, max_id, action="user.device_revoke") == []
+
+
+@pytest.mark.tc("AUSR-14")
+async def test_revoke_user_device_invalid_device_id_returns_validation_error(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    power = persona_id(4)
+    max_id = await _max_audit_id(db)
+    res = await client.delete(
+        f"{USERS}/{power}/devices/not-a-uuid", headers=await auth_headers("admin")
+    )
+    error = _assert_error(res, 422, "validation_error")
+    assert "device_id" in {detail["field"] for detail in error["details"]}
+    assert await _new_audit_logs(db, max_id, action="user.device_revoke") == []
+
+
+async def test_revoke_user_device_without_token_returns_token_invalid(
+    client: AsyncClient, db: AsyncSession
+):
+    power = persona_id(4)
+    iphone = await _device_by_name(db, power, "iPhone 15 Pro")
+    max_id = await _max_audit_id(db)
+
+    res = await client.delete(f"{USERS}/{power}/devices/{iphone.id}")
+    _assert_error(res, 401, "token_invalid")
+    assert res.headers["WWW-Authenticate"] == "Bearer"
+    assert (await _device_by_name(db, power, "iPhone 15 Pro")).revoked_at is None
+    assert await _new_audit_logs(db, max_id, action="user.device_revoke") == []
+
+
+@pytest.mark.parametrize("persona", ["demo", "editor", "trainer"])
+@pytest.mark.usefixtures("perm_cache")
+async def test_revoke_user_device_without_permission_returns_permission_denied(
+    client: AsyncClient, db: AsyncSession, auth_headers, persona: str
+):
+    power = persona_id(4)
+    iphone = await _device_by_name(db, power, "iPhone 15 Pro")
+    max_id = await _max_audit_id(db)
+
+    res = await client.delete(
+        f"{USERS}/{power}/devices/{iphone.id}", headers=await auth_headers(persona)
+    )
+    _assert_error(res, 403, "permission_denied")
+    assert (await _device_by_name(db, power, "iPhone 15 Pro")).revoked_at is None
+    assert await _new_audit_logs(db, max_id, action="user.device_revoke") == []

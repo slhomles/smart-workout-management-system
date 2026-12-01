@@ -9,9 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.endpoints.users_responses import (
     DELETE_USER_RESPONSES,
     GET_USER_RESPONSES,
+    LIST_USER_DEVICES_RESPONSES,
     LIST_USERS_RESPONSES,
     LOCK_USER_RESPONSES,
     REPLACE_ROLES_RESPONSES,
+    REVOKE_USER_DEVICE_RESPONSES,
     UPDATE_USER_RESPONSES,
 )
 from app.core.database import get_db
@@ -21,9 +23,10 @@ from app.schemas.user import (
     UpdateUserAdminRequest,
     UpdateUserRolesRequest,
     UserAdminOut,
+    UserDeviceAdminOut,
     UserListQuery,
 )
-from app.services import user_admin_service, user_service
+from app.services import user_admin_service, user_device_admin_service, user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -198,3 +201,51 @@ async def unlock_user(
     return await user_service.unlock_user(
         db, user_id, actor_id=current.id, request=request
     )
+
+
+@router.get(
+    "/{user_id}/devices",
+    response_model=Page[UserDeviceAdminOut],
+    status_code=200,
+    responses=LIST_USER_DEVICES_RESPONSES,
+    summary="Danh sách thiết bị của người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:read`**. Trả mọi thiết bị của user (kể cả đã thu hồi), "
+        "sắp xếp `(last_seen_at DESC, id DESC)`, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "Không trả `push_token`. User không tồn tại hoặc đã xoá mềm → 404 `user_not_found`."
+    ),
+)
+async def list_user_devices(
+    user_id: uuid.UUID,
+    limit: int = Query(20, ge=1, le=100, description="Số phần tử mỗi trang (1–100)"),
+    cursor: str | None = Query(None, description="`next_cursor` của trang trước"),
+    _: CurrentUser = Depends(READ_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Page[UserDeviceAdminOut]:
+    return await user_device_admin_service.list_user_devices(
+        db, user_id, limit=limit, cursor=cursor
+    )
+
+
+@router.delete(
+    "/{user_id}/devices/{device_id}",
+    status_code=204,
+    responses=REVOKE_USER_DEVICE_RESPONSES,
+    summary="Thu hồi thiết bị của người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:update`**. Đánh dấu thiết bị đã thu hồi (`revoked_at = now()`), "
+        "xoá `push_token` và `push_token_updated_at`, thu hồi mọi refresh token chưa thu hồi "
+        "của thiết bị đó (`device_revoked`) và ghi audit `user.device_revoke` trong cùng transaction. "
+        "Thiết bị không thuộc user → 404 `not_found`; đã thu hồi → 409 `conflict`. Trả `204` không body."
+    ),
+)
+async def revoke_user_device(
+    user_id: uuid.UUID,
+    device_id: uuid.UUID,
+    request: Request,
+    current: CurrentUser = Depends(UPDATE_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
+    await user_device_admin_service.revoke_user_device(db, user_id, device_id, ctx)
+    return Response(status_code=204)
