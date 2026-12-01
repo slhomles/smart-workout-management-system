@@ -33,6 +33,13 @@ function countMuscleGroupListRequests(recorder: ReturnType<typeof createRequestR
   ).length;
 }
 
+type TestUser = ReturnType<typeof renderRouterWithProviders>['user'];
+
+async function pasteInto(user: TestUser, input: HTMLElement, value: string): Promise<void> {
+  await user.click(input);
+  await user.paste(value);
+}
+
 describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
   it('ADMCR-10 hiển thị cây nhóm cơ, đủ 4 trạng thái (loading, 500 + Thử lại, rỗng, cây) và không phân trang', async () => {
     setupCatalogRefsSession(EDITOR_ME);
@@ -163,7 +170,7 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
     emptyView.unmount();
   });
 
-  it('ADMCR-11 tạo nhóm cơ gốc, tạo nhóm cơ con (ẩn Vùng cơ thể) và kiểm tra giờ phục hồi 12–168', async () => {
+  it('ADMCR-11 (a) tạo nhóm cơ gốc với giá trị mặc định Giờ phục hồi 48, Thứ tự 0', async () => {
     setupCatalogRefsSession(EDITOR_ME);
     const recorder = createRequestRecorder();
     const { handlers } = muscleGroupHandlers(
@@ -191,28 +198,27 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
 
     // Mở Drawer tạo mới: kiểm mặc định Giờ phục hồi 48, Thứ tự 0
     await user.click(await screen.findByRole('button', { name: /Thêm nhóm cơ/ }));
-    const dialogA = await screen.findByRole('dialog');
-    expect(within(dialogA).getByText('Thêm nhóm cơ')).toBeInTheDocument();
-    expect(within(dialogA).getByLabelText('Giờ phục hồi')).toHaveValue('48');
-    expect(within(dialogA).getByLabelText('Thứ tự hiển thị')).toHaveValue('0');
-    expect(within(dialogA).getByRole('button', { name: 'Lưu' })).toBeEnabled();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Thêm nhóm cơ')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Giờ phục hồi')).toHaveValue('48');
+    expect(within(dialog).getByLabelText('Thứ tự hiển thị')).toHaveValue('0');
+    expect(within(dialog).getByRole('button', { name: 'Lưu' })).toBeEnabled();
 
-    // (a) Tạo nhóm gốc
-    await user.click(within(dialogA).getByLabelText('Nhóm gốc'));
-    await user.type(within(dialogA).getByLabelText('Mã'), 'test_neck_root');
-    await user.type(within(dialogA).getByLabelText('Tên'), 'Cổ');
-    await user.click(within(dialogA).getByLabelText('Vùng cơ thể'));
+    await user.click(within(dialog).getByLabelText('Nhóm gốc'));
+    await pasteInto(user, within(dialog).getByLabelText('Mã'), 'test_neck_root');
+    await pasteInto(user, within(dialog).getByLabelText('Tên'), 'Cổ');
+    await user.click(within(dialog).getByLabelText('Vùng cơ thể'));
     await user.click(await screen.findByTitle('Thân trên'));
 
-    const recoveryInputA = within(dialogA).getByLabelText('Giờ phục hồi');
-    await user.clear(recoveryInputA);
-    await user.type(recoveryInputA, '36');
+    const recoveryInput = within(dialog).getByLabelText('Giờ phục hồi');
+    await user.clear(recoveryInput);
+    await user.type(recoveryInput, '36');
 
-    const orderInputA = within(dialogA).getByLabelText('Thứ tự hiển thị');
-    await user.clear(orderInputA);
-    await user.type(orderInputA, '10');
+    const orderInput = within(dialog).getByLabelText('Thứ tự hiển thị');
+    await user.clear(orderInput);
+    await user.type(orderInput, '10');
 
-    await user.click(within(dialogA).getByRole('button', { name: 'Lưu' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
 
     expect(await screen.findByText(/Đã thêm nhóm cơ/)).toBeInTheDocument();
     await waitFor(() => {
@@ -232,33 +238,58 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
       display_order: 10,
     });
     expect(postRootReq!.body).not.toHaveProperty('parent_id');
+  });
 
-    // (b) Mở lại, chọn "Nhóm con" -> ẩn ô Vùng cơ thể, gửi parent_id + heatmap_region_key, không có body_region_id
-    const listCountBeforeChild = countMuscleGroupListRequests(recorder);
+  it('ADMCR-11 (b) tạo nhóm cơ con ẩn Vùng cơ thể, gửi parent_id và khoá heatmap', async () => {
+    setupCatalogRefsSession(EDITOR_ME);
+    const recorder = createRequestRecorder();
+    const { handlers } = muscleGroupHandlers(
+      {
+        create: async ({ request }) => {
+          const payload = (await request.clone().json()) as Record<string, unknown>;
+          return HttpResponse.json(
+            {
+              ...BACK_MUSCLE_ADMIN,
+              id: 99,
+              code: String(payload.code),
+              name: String(payload.name),
+            },
+            { status: 201, headers: { Location: '/api/v1/muscle-groups/99' } },
+          );
+        },
+      },
+      recorder,
+    );
+    server.use(...handlers);
+
+    const { user } = renderMuscleGroupsRoute();
+    expect(await screen.findByText('Lưng')).toBeInTheDocument();
+    const initialListCount = countMuscleGroupListRequests(recorder);
+
     await user.click(await screen.findByRole('button', { name: /Thêm nhóm cơ/ }));
-    const dialogB = await screen.findByRole('dialog');
-    await user.click(within(dialogB).getByLabelText('Nhóm con'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByLabelText('Nhóm con'));
 
-    expect(within(dialogB).queryByLabelText('Vùng cơ thể')).toBeNull();
-    expect(within(dialogB).getByLabelText('Nhóm cha')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Vùng cơ thể')).toBeNull();
+    expect(within(dialog).getByLabelText('Nhóm cha')).toBeInTheDocument();
 
-    await user.type(within(dialogB).getByLabelText('Mã'), 'test_neck_front');
-    await user.type(within(dialogB).getByLabelText('Tên'), 'Cơ cổ trước');
-    await user.click(within(dialogB).getByLabelText('Nhóm cha'));
+    await pasteInto(user, within(dialog).getByLabelText('Mã'), 'test_neck_front');
+    await pasteInto(user, within(dialog).getByLabelText('Tên'), 'Cơ cổ trước');
+    await user.click(within(dialog).getByLabelText('Nhóm cha'));
     await user.click(await screen.findByTitle('Lưng'));
-    await user.type(within(dialogB).getByLabelText('Khoá vùng heatmap'), 'test_neck_front');
+    await pasteInto(user, within(dialog).getByLabelText('Khoá vùng heatmap'), 'test_neck_front');
 
-    await user.click(within(dialogB).getByRole('button', { name: 'Lưu' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
 
     expect(await screen.findByText(/Đã thêm nhóm cơ "Cơ cổ trước"/)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     await waitFor(() => {
-      expect(countMuscleGroupListRequests(recorder)).toBeGreaterThan(listCountBeforeChild);
+      expect(countMuscleGroupListRequests(recorder)).toBeGreaterThan(initialListCount);
     });
 
-    expect(recorder.count('POST', '/muscle-groups')).toBe(2);
+    expect(recorder.count('POST', '/muscle-groups')).toBe(1);
     const postChildReq = recorder.last('POST', '/muscle-groups');
     expect(postChildReq!.body).toEqual({
       code: 'test_neck_front',
@@ -269,27 +300,35 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
       display_order: 0,
     });
     expect(postChildReq!.body).not.toHaveProperty('body_region_id');
-
-    // (c) Nhập Giờ phục hồi 6 rồi Lưu -> lỗi dưới ô Giờ phục hồi (12–168 giờ), 0 request mới
-    const postCountBeforeInvalid = recorder.count('POST', '/muscle-groups');
-    await user.click(await screen.findByRole('button', { name: /Thêm nhóm cơ/ }));
-    const dialogC = await screen.findByRole('dialog');
-    await user.type(within(dialogC).getByLabelText('Mã'), 'test_bad_recovery');
-    await user.type(within(dialogC).getByLabelText('Tên'), 'Cơ thử nghiệm');
-    await user.click(within(dialogC).getByLabelText('Vùng cơ thể'));
-    await user.click(await screen.findByTitle('Thân trên'));
-
-    const recoveryInputC = within(dialogC).getByLabelText('Giờ phục hồi');
-    await user.clear(recoveryInputC);
-    await user.type(recoveryInputC, '6');
-
-    await user.click(within(dialogC).getByRole('button', { name: 'Lưu' }));
-
-    expect(await within(dialogC).findByText(/12.*168/)).toBeInTheDocument();
-    expect(recorder.count('POST', '/muscle-groups')).toBe(postCountBeforeInvalid);
   });
 
-  it('ADMCR-12 sửa nhóm cơ đổi loại nút gửi đủ cặp parent_id/body_region_id và loại chính nó cùng hậu duệ khỏi Nhóm cha', async () => {
+  it('ADMCR-11 (c) giờ phục hồi ngoài 12–168 báo lỗi và không gửi request', async () => {
+    setupCatalogRefsSession(EDITOR_ME);
+    const recorder = createRequestRecorder();
+    const { handlers } = muscleGroupHandlers({}, recorder);
+    server.use(...handlers);
+
+    const { user } = renderMuscleGroupsRoute();
+    expect(await screen.findByText('Lưng')).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: /Thêm nhóm cơ/ }));
+    const dialog = await screen.findByRole('dialog');
+    await pasteInto(user, within(dialog).getByLabelText('Mã'), 'test_bad_recovery');
+    await pasteInto(user, within(dialog).getByLabelText('Tên'), 'Cơ thử nghiệm');
+    await user.click(within(dialog).getByLabelText('Vùng cơ thể'));
+    await user.click(await screen.findByTitle('Thân trên'));
+
+    const recoveryInput = within(dialog).getByLabelText('Giờ phục hồi');
+    await user.clear(recoveryInput);
+    await user.type(recoveryInput, '6');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    expect(await within(dialog).findByText(/12.*168/)).toBeInTheDocument();
+    expect(recorder.count('POST', '/muscle-groups')).toBe(0);
+  });
+
+  it('ADMCR-12 (a) sửa nhóm cơ đổi loại nút sang Nhóm gốc gửi đủ cặp parent_id và body_region_id', async () => {
     setupCatalogRefsSession(EDITOR_ME);
     const recorder = createRequestRecorder();
     const { handlers } = muscleGroupHandlers(
@@ -316,22 +355,22 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
     await user.click(backRow!.querySelector<HTMLButtonElement>('button.ant-table-row-expand-icon')!);
     expect(await screen.findByText('Lưng xô')).toBeInTheDocument();
 
-    // (a) Sửa "Lưng xô" (id=7) → chuyển sang "Nhóm gốc", chọn "Thân trên", Lưu
+    // Sửa "Lưng xô" (id=7) → chuyển sang "Nhóm gốc", chọn "Thân trên", Lưu
     await user.click(await screen.findByRole('button', { name: 'Sửa nhóm cơ Lưng xô' }));
-    const dialogA = await screen.findByRole('dialog');
-    expect(within(dialogA).getByText('Sửa nhóm cơ')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Sửa nhóm cơ')).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(within(dialogA).getByLabelText('Tên')).toHaveValue('Lưng xô');
+      expect(within(dialog).getByLabelText('Tên')).toHaveValue('Lưng xô');
     });
     expect(recorder.count('GET', '/muscle-groups/7')).toBe(1);
 
-    await user.click(within(dialogA).getByLabelText('Nhóm gốc'));
-    expect(within(dialogA).queryByLabelText('Nhóm cha')).toBeNull();
-    await user.click(within(dialogA).getByLabelText('Vùng cơ thể'));
+    await user.click(within(dialog).getByLabelText('Nhóm gốc'));
+    expect(within(dialog).queryByLabelText('Nhóm cha')).toBeNull();
+    await user.click(within(dialog).getByLabelText('Vùng cơ thể'));
     await user.click(await screen.findByTitle('Thân trên'));
 
-    await user.click(within(dialogA).getByRole('button', { name: 'Lưu' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
 
     expect(await screen.findByText(/Đã cập nhật nhóm cơ/)).toBeInTheDocument();
     await waitFor(() => {
@@ -346,17 +385,27 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
     });
     expect(patchReq!.body).not.toHaveProperty('code');
     expect(patchReq!.body).not.toHaveProperty('name');
+  });
 
-    // (b) Sửa "Lưng" (id=2) → chuyển sang "Nhóm con", mở danh sách Nhóm cha
+  it('ADMCR-12 (b) sửa nhóm cơ loại chính nó cùng hậu duệ khỏi danh sách Nhóm cha', async () => {
+    setupCatalogRefsSession(EDITOR_ME);
+    const recorder = createRequestRecorder();
+    const { handlers } = muscleGroupHandlers({}, recorder);
+    server.use(...handlers);
+
+    const { user } = renderMuscleGroupsRoute();
+    expect(await screen.findByText('Lưng')).toBeInTheDocument();
+
+    // Sửa "Lưng" (id=2) → chuyển sang "Nhóm con", mở danh sách Nhóm cha
     await user.click(await screen.findByRole('button', { name: 'Sửa nhóm cơ Lưng' }));
-    const dialogB = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     await waitFor(() => {
-      expect(within(dialogB).getByLabelText('Tên')).toHaveValue('Lưng');
+      expect(within(dialog).getByLabelText('Tên')).toHaveValue('Lưng');
     });
     expect(recorder.count('GET', '/muscle-groups/2')).toBe(1);
 
-    await user.click(within(dialogB).getByLabelText('Nhóm con'));
-    await user.click(within(dialogB).getByLabelText('Nhóm cha'));
+    await user.click(within(dialog).getByLabelText('Nhóm con'));
+    await user.click(within(dialog).getByLabelText('Nhóm cha'));
 
     await screen.findByTitle('Ngực');
     const dropdown = document.querySelector<HTMLElement>(
@@ -373,7 +422,7 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
     expect(optionTexts).not.toContain(UPPER_BACK_MUSCLE_NODE.name);
   });
 
-  it('ADMCR-13 xử lý lỗi form nhóm cơ: 422 validation_error dưới ô Nhóm cha và 409 conflict hiện Alert', async () => {
+  it('ADMCR-13 (a) xử lý lỗi form nhóm cơ 422 validation_error dưới ô Nhóm cha', async () => {
     setupCatalogRefsSession(EDITOR_ME);
     const recorder = createRequestRecorder();
     const { handlers } = muscleGroupHandlers(
@@ -385,10 +434,6 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
             ]),
             { status: 422 },
           ),
-        create: () =>
-          HttpResponse.json(apiError('conflict', 'Trùng mã nhóm cơ hoặc khoá heatmap'), {
-            status: 409,
-          }),
       },
       recorder,
     );
@@ -397,7 +442,7 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
     const { user } = renderMuscleGroupsRoute();
     expect(await screen.findByText('Lưng')).toBeInTheDocument();
 
-    // (a) PATCH /muscle-groups/2 trả 422 validation_error cho parent_id
+    // PATCH /muscle-groups/2 trả 422 validation_error cho parent_id
     await user.click(await screen.findByRole('button', { name: 'Sửa nhóm cơ Lưng' }));
     const editDialog = await screen.findByRole('dialog');
     await waitFor(() => {
@@ -421,12 +466,30 @@ describe('MuscleGroupListPage & MuscleGroupFormDrawer', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
 
-    // (b) POST /muscle-groups trả 409 conflict -> Alert role="alert", Drawer vẫn mở, không message.success
+  it('ADMCR-13 (b) xử lý lỗi form nhóm cơ 409 conflict hiện Alert', async () => {
+    setupCatalogRefsSession(EDITOR_ME);
+    const recorder = createRequestRecorder();
+    const { handlers } = muscleGroupHandlers(
+      {
+        create: () =>
+          HttpResponse.json(apiError('conflict', 'Trùng mã nhóm cơ hoặc khoá heatmap'), {
+            status: 409,
+          }),
+      },
+      recorder,
+    );
+    server.use(...handlers);
+
+    const { user } = renderMuscleGroupsRoute();
+    expect(await screen.findByText('Lưng')).toBeInTheDocument();
+
+    // POST /muscle-groups trả 409 conflict -> Alert role="alert", Drawer vẫn mở, không message.success
     await user.click(await screen.findByRole('button', { name: /Thêm nhóm cơ/ }));
     const createDialog = await screen.findByRole('dialog');
-    await user.type(within(createDialog).getByLabelText('Mã'), 'back');
-    await user.type(within(createDialog).getByLabelText('Tên'), 'Lưng trùng');
+    await pasteInto(user, within(createDialog).getByLabelText('Mã'), 'back');
+    await pasteInto(user, within(createDialog).getByLabelText('Tên'), 'Lưng trùng');
     await user.click(within(createDialog).getByLabelText('Vùng cơ thể'));
     await user.click(await screen.findByTitle('Thân trên'));
     await user.click(within(createDialog).getByRole('button', { name: 'Lưu' }));
