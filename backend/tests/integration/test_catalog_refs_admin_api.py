@@ -11,7 +11,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tests.conftest import persona_id
 
 EQUIPMENT_URL = "/api/v1/equipment"
+MUSCLE_GROUPS_URL = "/api/v1/muscle-groups"
 EDITOR_UUID = uuid.UUID(persona_id(2))
+DEMO_UUID = uuid.UUID(persona_id(3))
+MUSCLE_GROUP_ADMIN_KEYS = {
+    "id",
+    "code",
+    "name",
+    "name_en",
+    "parent_id",
+    "body_region",
+    "heatmap_region_key",
+    "base_recovery_hours",
+    "display_order",
+    "description",
+    "created_at",
+    "updated_at",
+}
 EQUIPMENT_PUBLIC_KEYS = {
     "id",
     "code",
@@ -601,3 +617,404 @@ async def test_equipment_admin_endpoints_demo_missing_permission_return_403(
     assert await _count_table(db, "catalog.equipment") == eq_before
     assert await _equipment_row_snapshot(db, dumbbell_id) == row_before
     assert await _count_audit(db, "equipment") == audit_before
+
+
+# --- Nhóm cơ ---
+async def _muscle_group_row_snapshot(db: AsyncSession, muscle_group_id: int) -> dict[str, Any] | None:
+    sql = """
+    SELECT code, name, name_en, parent_id, body_region_id, heatmap_region_key,
+           base_recovery_hours, display_order, description, updated_at
+    FROM catalog.muscle_groups
+    WHERE id = :id
+    """
+    row = (await db.execute(text(sql), {"id": muscle_group_id})).mappings().first()
+    return dict(row) if row is not None else None
+
+
+async def _create_neck_pair(
+    client: AsyncClient, upper_body_id: int, headers: dict[str, str]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    root_res = await client.post(
+        MUSCLE_GROUPS_URL,
+        json={
+            "code": "test_neck_root",
+            "name": "Cổ",
+            "body_region_id": upper_body_id,
+            "base_recovery_hours": 36,
+            "display_order": 10,
+        },
+        headers=headers,
+    )
+    assert root_res.status_code == 201, root_res.text
+    root = root_res.json()
+
+    child_res = await client.post(
+        MUSCLE_GROUPS_URL,
+        json={
+            "code": "test_neck_front",
+            "name": "Cơ cổ trước",
+            "parent_id": root["id"],
+            "heatmap_region_key": "test_neck_front",
+            "base_recovery_hours": 24,
+            "display_order": 1,
+        },
+        headers=headers,
+    )
+    assert child_res.status_code == 201, child_res.text
+    return root, child_res.json()
+
+
+def _assert_muscle_group_created(res: Response, expected: dict[str, Any]) -> dict[str, Any]:
+    assert res.status_code == 201, res.text
+    body = res.json()
+    assert type(body["id"]) is int
+    assert set(body) == MUSCLE_GROUP_ADMIN_KEYS
+    assert res.headers["Location"] == f"/api/v1/muscle-groups/{body['id']}"
+    assert (body["created_at"].endswith("Z"), body["updated_at"].endswith("Z")) == (True, True)
+    for key, value in expected.items():
+        assert body[key] == value
+    return body
+
+
+@pytest.mark.tc("ADCR-08")
+async def test_create_and_get_muscle_group_root_and_child_returns_201_and_matches_tree(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    headers = await auth_headers("editor")
+
+    root_res = await client.post(
+        MUSCLE_GROUPS_URL,
+        json={
+            "code": "test_neck_root",
+            "name": "Cổ",
+            "body_region_id": upper_body_id,
+            "base_recovery_hours": 36,
+            "display_order": 10,
+        },
+        headers=headers,
+    )
+    root = _assert_muscle_group_created(
+        root_res, {"parent_id": None, "base_recovery_hours": 36, "display_order": 10}
+    )
+    assert root["body_region"]["code"] == "upper_body"
+
+    child_res = await client.post(
+        MUSCLE_GROUPS_URL,
+        json={
+            "code": "test_neck_front",
+            "name": "Cơ cổ trước",
+            "parent_id": root["id"],
+            "heatmap_region_key": "test_neck_front",
+            "base_recovery_hours": 24,
+            "display_order": 1,
+        },
+        headers=headers,
+    )
+    _assert_muscle_group_created(
+        child_res, {"parent_id": root["id"], "body_region": None, "heatmap_region_key": "test_neck_front"}
+    )
+
+
+@pytest.mark.tc("ADCR-08")
+async def test_get_muscle_group_by_id_and_tree_include_newly_created_nodes(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    headers = await auth_headers("editor")
+    root, child = await _create_neck_pair(client, upper_body_id, headers)
+
+    get_root = await client.get(f"{MUSCLE_GROUPS_URL}/{root['id']}", headers=headers)
+    get_child = await client.get(f"{MUSCLE_GROUPS_URL}/{child['id']}", headers=headers)
+    assert (get_root.status_code, get_root.json()) == (200, root)
+    assert (get_child.status_code, get_child.json()) == (200, child)
+
+    tree_res = await client.get(MUSCLE_GROUPS_URL, headers=headers)
+    assert tree_res.status_code == 200, tree_res.text
+    roots_by_code = {item["code"]: item for item in tree_res.json()["data"]}
+    assert "test_neck_root" in roots_by_code
+    child_codes = [item["code"] for item in roots_by_code["test_neck_root"]["children"]]
+    assert "test_neck_front" in child_codes
+
+
+@pytest.mark.tc("ADCR-08")
+async def test_create_muscle_group_records_one_audit_per_creation(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    audit_before = await _count_audit(db, "muscle_group", action="muscle_group.create")
+    root, child = await _create_neck_pair(client, upper_body_id, await auth_headers("editor"))
+
+    assert await _count_audit(db, "muscle_group", action="muscle_group.create") == audit_before + 2
+    for created, expected_code in ((root, "test_neck_root"), (child, "test_neck_front")):
+        rid = str(created["id"])
+        assert await _count_audit(db, "muscle_group", action="muscle_group.create", resource_id=rid) == 1
+        audit = await _latest_audit(db, "muscle_group", rid)
+        assert (audit["resource_type"], audit["action"], audit["actor_user_id"]) == (
+            "muscle_group",
+            "muscle_group.create",
+            EDITOR_UUID,
+        )
+        assert audit["changes"]["after"]["code"] == expected_code
+
+
+@pytest.mark.tc("ADCR-09")
+@pytest.mark.parametrize(
+    "case",
+    [
+        ({"code": "lats", "name": "Trùng mã", "use_region": True}, 409, "conflict"),
+        (
+            {"code": "test_dup_hm", "name": "Trùng heatmap", "use_region": True, "heatmap_region_key": "lats"},
+            409,
+            "conflict",
+        ),
+        ({"code": "test_both", "name": "Cả cha và vùng", "use_parent": True, "use_region": True}, 422, "validation_error"),
+        ({"code": "test_neither", "name": "Thiếu cả hai"}, 422, "validation_error"),
+        (
+            {"code": "test_low_hr", "name": "Giờ thấp", "use_region": True, "base_recovery_hours": 6},
+            422,
+            "validation_error",
+        ),
+        (
+            {"code": "test_high_hr", "name": "Giờ cao", "use_region": True, "base_recovery_hours": 200},
+            422,
+            "validation_error",
+        ),
+        ({"code": "Bad Code", "name": "Mã sai", "use_region": True}, 422, "validation_error"),
+        ({"code": "test_bad_parent", "name": "Cha không tồn tại", "parent_id": 9999}, 422, "validation_error"),
+        ({"code": "test_bad_region", "name": "Vùng không tồn tại", "body_region_id": 9999}, 422, "validation_error"),
+    ],
+    ids=[
+        "dup_code",
+        "dup_heatmap",
+        "both_parent_and_region",
+        "neither_parent_nor_region",
+        "recovery_hours_too_low",
+        "recovery_hours_too_high",
+        "bad_code_format",
+        "nonexistent_parent",
+        "nonexistent_body_region",
+    ],
+)
+async def test_create_muscle_group_conflict_or_invalid_keeps_db_and_audit_unchanged(
+    client: AsyncClient, db: AsyncSession, auth_headers, case: tuple[dict[str, Any], int, str]
+):
+    spec, expected_status, expected_code = case
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    back_id = await _catalog_id(db, "muscle_groups", "back")
+    payload = {k: v for k, v in spec.items() if k not in {"use_region", "use_parent"}}
+    if spec.get("use_region"):
+        payload["body_region_id"] = upper_body_id
+    if spec.get("use_parent"):
+        payload["parent_id"] = back_id
+
+    count_before = await _count_table(db, "catalog.muscle_groups")
+    audit_before = await _count_audit(db, "muscle_group")
+
+    res = await client.post(MUSCLE_GROUPS_URL, json=payload, headers=await auth_headers("editor"))
+    err = _err(res, expected_status, expected_code)
+    if expected_status == 422:
+        assert len(err["details"]) > 0
+    assert await _count_table(db, "catalog.muscle_groups") == count_before
+    assert await _count_audit(db, "muscle_group") == audit_before
+
+
+@pytest.mark.tc("ADCR-10")
+async def test_patch_muscle_group_promotes_child_to_root_and_records_diff_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    headers = await auth_headers("editor")
+    root, child = await _create_neck_pair(client, upper_body_id, headers)
+    child_id = child["id"]
+    audit_before = await _count_audit(db, "muscle_group", action="muscle_group.update", resource_id=str(child_id))
+    patch_body = {
+        "name": "Cơ cổ (sửa)",
+        "parent_id": None,
+        "body_region_id": upper_body_id,
+        "heatmap_region_key": None,
+        "base_recovery_hours": 48,
+    }
+
+    res = await client.patch(f"{MUSCLE_GROUPS_URL}/{child_id}", json=patch_body, headers=headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body) == MUSCLE_GROUP_ADMIN_KEYS and body["updated_at"].endswith("Z")
+    assert (body["name"], body["parent_id"], body["body_region"]["code"], body["heatmap_region_key"], body["base_recovery_hours"]) == (
+        "Cơ cổ (sửa)", None, "upper_body", None, 48
+    )
+
+    assert await _count_audit(db, "muscle_group", action="muscle_group.update", resource_id=str(child_id)) == audit_before + 1
+    audit = await _latest_audit(db, "muscle_group", str(child_id))
+    assert (audit["resource_type"], audit["action"], audit["actor_user_id"]) == (
+        "muscle_group", "muscle_group.update", EDITOR_UUID
+    )
+    assert audit["changes"] == {
+        "before": {
+            "name": "Cơ cổ trước",
+            "parent_id": root["id"],
+            "body_region_id": None,
+            "heatmap_region_key": "test_neck_front",
+            "base_recovery_hours": 24,
+        },
+        "after": patch_body,
+    }
+
+
+@pytest.mark.tc("ADCR-11")
+async def test_patch_muscle_group_conflict_cycle_hierarchy_and_validation_errors(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    back_id = await _catalog_id(db, "muscle_groups", "back")
+    headers = await auth_headers("editor")
+    root, child = await _create_neck_pair(client, upper_body_id, headers)
+    root_id, child_id = root["id"], child["id"]
+
+    root_before = await _muscle_group_row_snapshot(db, root_id)
+    child_before = await _muscle_group_row_snapshot(db, child_id)
+    audit_before = await _count_audit(db, "muscle_group", action="muscle_group.update")
+
+    cases: list[tuple[int, dict[str, Any], int, str]] = [
+        (child_id, {"code": "lats"}, 409, "conflict"),
+        (child_id, {"heatmap_region_key": "lats"}, 409, "conflict"),
+        (root_id, {"parent_id": root_id}, 422, "validation_error"),
+        (root_id, {"parent_id": root_id, "body_region_id": None}, 422, "validation_error"),
+        (root_id, {"parent_id": child_id, "body_region_id": None}, 422, "validation_error"),
+        (root_id, {"parent_id": back_id}, 422, "validation_error"),
+        (root_id, {}, 422, "validation_error"),
+        (root_id, {"base_recovery_hours": 5}, 422, "validation_error"),
+        (9999, {"name": "Không tồn tại"}, 404, "not_found"),
+        (40000, {"name": "Tràn smallint"}, 422, "validation_error"),
+    ]
+    for target_id, payload, status, code in cases:
+        _err(await client.patch(f"{MUSCLE_GROUPS_URL}/{target_id}", json=payload, headers=headers), status, code)
+
+    assert await _muscle_group_row_snapshot(db, root_id) == root_before
+    assert await _muscle_group_row_snapshot(db, child_id) == child_before
+    assert await _count_audit(db, "muscle_group", action="muscle_group.update") == audit_before
+
+
+@pytest.mark.tc("ADCR-12")
+async def test_delete_muscle_group_unreferenced_hard_deletes_and_records_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    back_id = await _catalog_id(db, "muscle_groups", "back")
+    headers = await auth_headers("editor")
+    create_res = await client.post(
+        MUSCLE_GROUPS_URL,
+        json={"code": "test_leaf_del", "name": "Cơ lá xoá thử", "parent_id": back_id},
+        headers=headers,
+    )
+    assert create_res.status_code == 201, create_res.text
+    leaf_id = create_res.json()["id"]
+
+    del_res = await client.delete(f"{MUSCLE_GROUPS_URL}/{leaf_id}", headers=headers)
+    assert (del_res.status_code, del_res.content) == (204, b"")
+    assert await _muscle_group_row_snapshot(db, leaf_id) is None
+
+    assert await _count_audit(db, "muscle_group", action="muscle_group.delete", resource_id=str(leaf_id)) == 1
+    audit = await _latest_audit(db, "muscle_group", str(leaf_id))
+    assert (audit["resource_type"], audit["action"], audit["actor_user_id"]) == (
+        "muscle_group",
+        "muscle_group.delete",
+        EDITOR_UUID,
+    )
+    assert audit["changes"]["before"]["code"] == "test_leaf_del"
+
+    _err(await client.get(f"{MUSCLE_GROUPS_URL}/{leaf_id}", headers=headers), 404, "not_found")
+    _err(await client.delete(f"{MUSCLE_GROUPS_URL}/{leaf_id}", headers=headers), 404, "not_found")
+    assert await _count_audit(db, "muscle_group", action="muscle_group.delete", resource_id=str(leaf_id)) == 1
+
+
+@pytest.mark.tc("ADCR-13")
+async def test_delete_muscle_group_referenced_returns_409_without_deleting_or_auditing(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    back_id = await _catalog_id(db, "muscle_groups", "back")
+    lats_id = await _catalog_id(db, "muscle_groups", "lats")
+
+    create_res = await client.post(
+        MUSCLE_GROUPS_URL,
+        json={"code": "test_sore_ref", "name": "Cơ bị đau cơ tham chiếu", "parent_id": back_id},
+        headers=headers,
+    )
+    assert create_res.status_code == 201, create_res.text
+    sore_mg_id = create_res.json()["id"]
+    await db.execute(
+        text(
+            "INSERT INTO training.muscle_soreness_reports (user_id, muscle_group_id, soreness_level) "
+            "VALUES (:user_id, :mg_id, 5)"
+        ),
+        {"user_id": DEMO_UUID, "mg_id": sore_mg_id},
+    )
+    # Giải phóng savepoint trong transaction ngoài của test để dòng tham chiếu không mất khi request 409 trước rollback.
+    await db.commit()
+
+    audit_before = await _count_audit(db, "muscle_group", action="muscle_group.delete")
+    for target_id in (back_id, lats_id, sore_mg_id):
+        _err(await client.delete(f"{MUSCLE_GROUPS_URL}/{target_id}", headers=headers), 409, "conflict")
+        assert await _muscle_group_row_snapshot(db, target_id) is not None
+
+    assert await _count_audit(db, "muscle_group", action="muscle_group.delete") == audit_before
+
+
+async def test_get_muscle_group_missing_or_invalid_id_returns_404_or_422(
+    client: AsyncClient, auth_headers
+):
+    headers = await auth_headers("editor")
+    _err(await client.get(f"{MUSCLE_GROUPS_URL}/9999", headers=headers), 404, "not_found")
+    _err(await client.get(f"{MUSCLE_GROUPS_URL}/40000", headers=headers), 422, "validation_error")
+    _err(await client.get(f"{MUSCLE_GROUPS_URL}/abc", headers=headers), 422, "validation_error")
+
+
+async def test_muscle_group_admin_endpoints_unauthenticated_return_401(
+    client: AsyncClient, db: AsyncSession
+):
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    back_id = await _catalog_id(db, "muscle_groups", "back")
+    responses = [
+        await client.post(
+            MUSCLE_GROUPS_URL,
+            json={"code": "test_unauth_mg", "name": "Không đăng nhập", "body_region_id": upper_body_id},
+        ),
+        await client.get(f"{MUSCLE_GROUPS_URL}/{back_id}"),
+        await client.patch(f"{MUSCLE_GROUPS_URL}/{back_id}", json={"name": "Sửa không token"}),
+        await client.delete(f"{MUSCLE_GROUPS_URL}/{back_id}"),
+    ]
+    for res in responses:
+        _err(res, 401, "token_invalid")
+        assert res.headers.get("WWW-Authenticate") == "Bearer"
+
+
+async def test_muscle_group_admin_endpoints_demo_missing_permission_return_403(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    upper_body_id = await _catalog_id(db, "body_regions", "upper_body")
+    back_id = await _catalog_id(db, "muscle_groups", "back")
+    count_before = await _count_table(db, "catalog.muscle_groups")
+    row_before = await _muscle_group_row_snapshot(db, back_id)
+    audit_before = await _count_audit(db, "muscle_group")
+    headers = await auth_headers("demo")
+
+    _err(
+        await client.post(
+            MUSCLE_GROUPS_URL,
+            json={"code": "test_forbidden_mg", "name": "Thiếu quyền", "body_region_id": upper_body_id},
+            headers=headers,
+        ),
+        403,
+        "permission_denied",
+    )
+    _err(await client.get(f"{MUSCLE_GROUPS_URL}/{back_id}", headers=headers), 403, "permission_denied")
+    _err(
+        await client.patch(f"{MUSCLE_GROUPS_URL}/{back_id}", json={"name": "Thiếu quyền"}, headers=headers),
+        403,
+        "permission_denied",
+    )
+    _err(await client.delete(f"{MUSCLE_GROUPS_URL}/{back_id}", headers=headers), 403, "permission_denied")
+
+    assert await _count_table(db, "catalog.muscle_groups") == count_before
+    assert await _muscle_group_row_snapshot(db, back_id) == row_before
+    assert await _count_audit(db, "muscle_group") == audit_before

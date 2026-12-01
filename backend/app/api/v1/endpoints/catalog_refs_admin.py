@@ -7,9 +7,11 @@ from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
 from app.schemas.base import ERROR_RESPONSES
 from app.schemas.catalog_refs_admin import EquipmentAdminResponse, EquipmentCreate, EquipmentUpdate
-from app.services import equipment_admin_service
+from app.schemas.muscle_group_admin import MuscleGroupAdminResponse, MuscleGroupCreate, MuscleGroupUpdate
+from app.services import equipment_admin_service, muscle_group_admin_service
 from app.services.equipment_admin_service import ActionContext
 
+_SMALLINT_MAX = 32767
 _INTEGER_MAX = 2147483647
 
 router = APIRouter()
@@ -110,6 +112,102 @@ async def delete_equipment(
 ) -> Response:
     """Xoá mềm thiết bị chưa xoá và trả `204` không có body."""
     await equipment_admin_service.delete_equipment(db, equipment_id, ActionContext(current.id, request))
+    return Response(status_code=204)
+
+
+# --- Nhóm cơ ---
+@muscle_groups_router.post(
+    "",
+    response_model=MuscleGroupAdminResponse,
+    status_code=201,
+    responses=ERROR_RESPONSES,
+    summary="Tạo nhóm cơ mới",
+    description=(
+        "Quyền: `muscle_group:manage`. Tạo nút gốc (gắn `body_region_id`) hoặc nút con (gắn `parent_id`) "
+        "trong cây nhóm cơ và ghi audit `muscle_group.create`. Trả `201` kèm header "
+        "`Location: /api/v1/muscle-groups/{id}`. Trùng `code` hoặc `heatmap_region_key` → 409 `conflict`; "
+        "thiếu hoặc gửi cả hai `parent_id`/`body_region_id`, tham chiếu không tồn tại hoặc dữ liệu sai → 422 `validation_error`."
+    ),
+)
+async def create_muscle_group(
+    body: MuscleGroupCreate,
+    request: Request,
+    response: Response,
+    current: CurrentUser = Depends(require_permission("muscle_group", "manage")),
+    db: AsyncSession = Depends(get_db),
+) -> MuscleGroupAdminResponse:
+    """Tạo nhóm cơ mới, ghi audit và gán header `Location`."""
+    result = await muscle_group_admin_service.create_muscle_group(db, body, ActionContext(current.id, request))
+    response.headers["Location"] = f"/api/v1/muscle-groups/{result.id}"
+    return result
+
+
+@muscle_groups_router.get(
+    "/{muscle_group_id}",
+    response_model=MuscleGroupAdminResponse,
+    status_code=200,
+    responses=ERROR_RESPONSES,
+    summary="Xem chi tiết nhóm cơ",
+    description=(
+        "Quyền: `muscle_group:manage`. Trả chi tiết một nhóm cơ kèm vùng cơ thể (nếu là nút gốc) và dấu thời gian UTC. "
+        "Không tìm thấy → 404 `not_found`; ID không hợp lệ hoặc vượt smallint → 422 `validation_error`."
+    ),
+)
+async def get_muscle_group(
+    muscle_group_id: int = Path(..., ge=1, le=_SMALLINT_MAX, description="ID nhóm cơ"),
+    _: CurrentUser = Depends(require_permission("muscle_group", "manage")),
+    db: AsyncSession = Depends(get_db),
+) -> MuscleGroupAdminResponse:
+    """Chi tiết nhóm cơ cho màn hình quản trị."""
+    return await muscle_group_admin_service.get_muscle_group(db, muscle_group_id)
+
+
+@muscle_groups_router.patch(
+    "/{muscle_group_id}",
+    response_model=MuscleGroupAdminResponse,
+    status_code=200,
+    responses=ERROR_RESPONSES,
+    summary="Cập nhật một phần nhóm cơ",
+    description=(
+        "Quyền: `muscle_group:manage`. Sửa một phần thông tin nhóm cơ, kiểm tra ràng buộc nút gốc/con và chống chu trình "
+        "trên cây, ghi audit `muscle_group.update`. Không tìm thấy → 404 `not_found`; "
+        "trùng `code` hoặc `heatmap_region_key` → 409 `conflict`; "
+        "body rỗng, tự làm cha, tạo chu trình hoặc dữ liệu sai → 422 `validation_error`."
+    ),
+)
+async def update_muscle_group(
+    body: MuscleGroupUpdate,
+    request: Request,
+    muscle_group_id: int = Path(..., ge=1, le=_SMALLINT_MAX, description="ID nhóm cơ"),
+    current: CurrentUser = Depends(require_permission("muscle_group", "manage")),
+    db: AsyncSession = Depends(get_db),
+) -> MuscleGroupAdminResponse:
+    """Cập nhật một phần nhóm cơ và trả chi tiết sau khi ghi."""
+    return await muscle_group_admin_service.update_muscle_group(
+        db, muscle_group_id, body, ActionContext(current.id, request)
+    )
+
+
+@muscle_groups_router.delete(
+    "/{muscle_group_id}",
+    status_code=204,
+    response_class=Response,
+    responses=ERROR_RESPONSES,
+    summary="Xoá cứng nhóm cơ",
+    description=(
+        "Quyền: `muscle_group:manage`. Xoá cứng nhóm cơ chưa bị tham chiếu và ghi audit `muscle_group.delete`. "
+        "Trả `204` không có body. Không tìm thấy → 404 `not_found`; đang có nhóm cơ con hoặc bị tham chiếu bởi "
+        "bài tập/dự đoán phục hồi/báo cáo đau cơ → 409 `conflict`; ID không hợp lệ → 422 `validation_error`."
+    ),
+)
+async def delete_muscle_group(
+    request: Request,
+    muscle_group_id: int = Path(..., ge=1, le=_SMALLINT_MAX, description="ID nhóm cơ"),
+    current: CurrentUser = Depends(require_permission("muscle_group", "manage")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Xoá cứng nhóm cơ chưa bị tham chiếu và trả `204` không có body."""
+    await muscle_group_admin_service.delete_muscle_group(db, muscle_group_id, ActionContext(current.id, request))
     return Response(status_code=204)
 
 
