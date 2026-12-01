@@ -23,6 +23,7 @@ from app.models.auth import (
     RolePermission,
     User,
     UserDevice,
+    UserProfile,
     UserRole,
 )
 from app.models.enums import TokenRevokeReason, UserStatus
@@ -1370,3 +1371,220 @@ async def test_list_login_attempts_without_permission_returns_permission_denied(
         f"{USERS}/{persona_id(4)}/login-attempts", headers=await auth_headers(persona)
     )
     _assert_error(res, 403, "permission_denied")
+
+
+# --- Xuyên endpoint (AUSR-17..AUSR-20) ---
+AUDIT_LOGS = "/api/v1/audit-logs"
+
+
+class _UserDbSnapshot(NamedTuple):
+    status: UserStatus
+    locked_until: datetime | None
+    deleted_at: datetime | None
+    display_name: str
+    pixel_revoked_at: datetime | None
+
+
+async def _demo_db_snapshot(db: AsyncSession, demo: str) -> _UserDbSnapshot:
+    status, locked_until = await _user_state(db, demo)
+    deleted_at = await _user_deleted_at(db, demo)
+    display_name = await db.scalar(
+        select(UserProfile.display_name)
+        .where(UserProfile.user_id == uuid.UUID(demo))
+        .execution_options(populate_existing=True)
+    )
+    assert display_name is not None
+    pixel = await _device_by_name(db, demo, "Pixel 8 của An")
+    return _UserDbSnapshot(
+        status=status,
+        locked_until=locked_until,
+        deleted_at=deleted_at,
+        display_name=display_name,
+        pixel_revoked_at=pixel.revoked_at,
+    )
+
+
+def _new_endpoint_calls(
+    demo: str, pixel_id: uuid.UUID
+) -> list[tuple[str, str, dict[str, Any] | None]]:
+    return [
+        ("PATCH", f"{USERS}/{demo}", {"display_name": "X"}),
+        ("DELETE", f"{USERS}/{demo}", None),
+        ("GET", f"{USERS}/{demo}/devices", None),
+        ("DELETE", f"{USERS}/{demo}/devices/{pixel_id}", None),
+        ("GET", f"{USERS}/{demo}/login-attempts", None),
+    ]
+
+
+@pytest.mark.tc("AUSR-17")
+async def test_all_new_endpoints_without_token_return_401_without_side_effects(
+    client: AsyncClient, db: AsyncSession
+):
+    demo = persona_id(3)
+    pixel = await _device_by_name(db, demo, "Pixel 8 của An")
+    assert pixel.revoked_at is None
+    snapshot_before = await _demo_db_snapshot(db, demo)
+    max_id = await _max_audit_id(db)
+
+    for method, url, payload in _new_endpoint_calls(demo, pixel.id):
+        res = await client.request(method, url, json=payload)
+        _assert_error(res, 401, "token_invalid")
+        assert res.headers["WWW-Authenticate"] == "Bearer"
+
+    assert await _demo_db_snapshot(db, demo) == snapshot_before
+    assert await _new_audit_logs(db, max_id) == []
+
+
+@pytest.mark.tc("AUSR-18")
+@pytest.mark.parametrize("persona", ["demo", "editor", "trainer"])
+@pytest.mark.usefixtures("perm_cache")
+async def test_all_new_endpoints_without_permission_return_403_without_side_effects(
+    client: AsyncClient, db: AsyncSession, auth_headers, persona: str
+):
+    demo = persona_id(3)
+    pixel = await _device_by_name(db, demo, "Pixel 8 của An")
+    assert pixel.revoked_at is None
+    snapshot_before = await _demo_db_snapshot(db, demo)
+    max_id = await _max_audit_id(db)
+    headers = await auth_headers(persona)
+
+    for method, url, payload in _new_endpoint_calls(demo, pixel.id):
+        res = await client.request(method, url, json=payload, headers=headers)
+        _assert_error(res, 403, "permission_denied")
+
+    assert await _demo_db_snapshot(db, demo) == snapshot_before
+    assert await _new_audit_logs(db, max_id) == []
+
+
+@pytest.mark.tc("AUSR-19")
+async def test_permission_check_user_read_allows_gets_and_denies_writes(
+    client: AsyncClient, db: AsyncSession, auth_headers, perm_cache: Redis
+):
+    demo = persona_id(3)
+    await _grant_role_permission(db, "content_editor", "user", "read")
+    await perm_cache.delete(cache_key(uuid.UUID(persona_id(2))))
+    headers = await auth_headers("editor")
+    snapshot_before = await _demo_db_snapshot(db, demo)
+    max_id = await _max_audit_id(db)
+
+    res_list = await client.get(USERS, params={"limit": 5}, headers=headers)
+    assert res_list.status_code == 200, res_list.text
+    _assert_page_admin_out(res_list.json())
+    await _get_devices_page(client, demo, headers)
+    await _get_login_attempts_page(client, demo, headers)
+
+    _assert_error(
+        await client.patch(f"{USERS}/{demo}", json={"display_name": "X"}, headers=headers),
+        403,
+        "permission_denied",
+    )
+    _assert_error(
+        await client.delete(f"{USERS}/{demo}", headers=headers), 403, "permission_denied"
+    )
+    assert await _demo_db_snapshot(db, demo) == snapshot_before
+    assert await _new_audit_logs(db, max_id) == []
+
+
+@pytest.mark.tc("AUSR-19")
+async def test_permission_check_user_update_allows_patch_and_device_revoke_denies_delete(
+    client: AsyncClient, db: AsyncSession, auth_headers, perm_cache: Redis
+):
+    demo = persona_id(3)
+    pixel = await _device_by_name(db, demo, "Pixel 8 của An")
+    assert pixel.revoked_at is None
+    await _grant_role_permission(db, "content_editor", "user", "update")
+    await perm_cache.delete(cache_key(uuid.UUID(persona_id(2))))
+    headers = await auth_headers("editor")
+
+    res_patch = await client.patch(
+        f"{USERS}/{demo}", json={"display_name": "An Edit"}, headers=headers
+    )
+    _assert_admin_out(res_patch, demo, display_name="An Edit")
+
+    res_revoke = await client.delete(f"{USERS}/{demo}/devices/{pixel.id}", headers=headers)
+    assert res_revoke.status_code == 204, res_revoke.text
+    assert res_revoke.content == b""
+    assert (await _device_by_name(db, demo, "Pixel 8 của An")).revoked_at is not None
+
+    res_delete = await client.delete(f"{USERS}/{demo}", headers=headers)
+    _assert_error(res_delete, 403, "permission_denied")
+    assert await _user_deleted_at(db, demo) is None
+
+
+async def _fetch_audit_logs_by_req_id(
+    client: AsyncClient,
+    headers: dict[str, str],
+    params: dict[str, str],
+    request_ids: Collection[str],
+) -> dict[str, dict[str, Any]]:
+    res = await client.get(AUDIT_LOGS, params=params, headers=headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body) == {"data", "pagination"}
+    wanted = set(request_ids)
+    matched = {item["request_id"]: item for item in body["data"] if item["request_id"] in wanted}
+    assert set(matched) == wanted, body["data"]
+    return matched
+
+
+async def _run_e2e_mutations(
+    client: AsyncClient, headers: dict[str, str], iphone_id: uuid.UUID
+) -> tuple[str, str, str]:
+    newbie, power = persona_id(8), persona_id(4)
+    req_patch = f"req_ausr20_patch_{uuid.uuid4().hex[:8]}"
+    req_revoke = f"req_ausr20_revoke_{uuid.uuid4().hex[:8]}"
+    req_delete = f"req_ausr20_delete_{uuid.uuid4().hex[:8]}"
+
+    res_patch = await client.patch(
+        f"{USERS}/{newbie}",
+        json={"display_name": "Mai E2E"},
+        headers={**headers, "X-Request-ID": req_patch},
+    )
+    _assert_admin_out(res_patch, newbie, display_name="Mai E2E")
+    assert res_patch.headers["X-Request-ID"] == req_patch
+
+    res_revoke = await client.delete(
+        f"{USERS}/{power}/devices/{iphone_id}",
+        headers={**headers, "X-Request-ID": req_revoke},
+    )
+    assert res_revoke.status_code == 204 and res_revoke.content == b""
+    assert res_revoke.headers["X-Request-ID"] == req_revoke
+
+    res_delete = await client.delete(
+        f"{USERS}/{newbie}", headers={**headers, "X-Request-ID": req_delete}
+    )
+    assert res_delete.status_code == 204 and res_delete.content == b""
+    assert res_delete.headers["X-Request-ID"] == req_delete
+    return req_patch, req_revoke, req_delete
+
+
+@pytest.mark.tc("AUSR-20")
+@pytest.mark.usefixtures("perm_cache")
+async def test_admin_mutations_e2e_visible_in_audit_logs_api(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    admin_id, newbie, power = persona_id(1), persona_id(8), persona_id(4)
+    iphone = await _device_by_name(db, power, "iPhone 15 Pro")
+    headers = await auth_headers("admin")
+    req_patch, req_revoke, req_delete = await _run_e2e_mutations(client, headers, iphone.id)
+
+    newbie_logs = await _fetch_audit_logs_by_req_id(
+        client, headers, {"resource_type": "user", "resource_id": newbie}, (req_patch, req_delete)
+    )
+    assert newbie_logs[req_patch]["action"] == "user.update"
+    assert newbie_logs[req_delete]["action"] == "user.delete"
+    assert newbie_logs[req_patch]["actor"]["id"] == admin_id
+    assert newbie_logs[req_delete]["actor"]["id"] == admin_id
+    assert newbie_logs[req_patch]["changes"]["after"] == {"display_name": "Mai E2E"}
+    assert newbie_logs[req_delete]["changes"]["after"] == {"status": "active", "is_deleted": True}
+
+    revoke_logs = await _fetch_audit_logs_by_req_id(
+        client,
+        headers,
+        {"resource_type": "user", "resource_id": power, "action": "user.device_revoke"},
+        (req_revoke,),
+    )
+    revoke_item = revoke_logs[req_revoke]
+    assert revoke_item["action"] == "user.device_revoke"
+    assert revoke_item["actor"]["id"] == admin_id
+    assert revoke_item["changes"]["device_id"] == str(iphone.id)
