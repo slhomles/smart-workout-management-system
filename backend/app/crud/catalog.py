@@ -45,6 +45,29 @@ async def search_exercises(
     return list((await db.execute(text(_SEARCH_EXERCISES_SQL), params)).mappings().all())
 
 
+_EXERCISES_BY_STATUS_SQL = """
+SELECT e.id, e.slug, e.name, e.name_en, e.category, e.status, e.published_at, e.updated_at,
+       d.code AS difficulty_code, d.name AS difficulty_name, d.rank AS difficulty_rank,
+       (SELECT em.media_id FROM catalog.exercise_media em
+         WHERE em.exercise_id = e.id AND em.media_role = 'thumbnail' AND em.is_primary
+         LIMIT 1) AS thumbnail_media_id
+FROM catalog.exercises e
+JOIN catalog.difficulty_levels d ON d.id = e.difficulty_level_id
+WHERE e.deleted_at IS NULL AND e.status = CAST(:status AS catalog.content_status)
+  AND (CAST(:after_id AS integer) IS NULL OR e.id < CAST(:after_id AS integer))
+ORDER BY e.id DESC
+LIMIT :limit
+"""
+
+
+async def list_exercises_by_status(
+    db: AsyncSession, status: str, *, after_id: int | None, limit: int
+) -> list[Any]:
+    """Bài tập chưa xoá mềm theo `status`, phân trang keyset `id DESC` sau `after_id`."""
+    params: dict[str, Any] = {"status": status, "after_id": after_id, "limit": limit}
+    return list((await db.execute(text(_EXERCISES_BY_STATUS_SQL), params)).mappings().all())
+
+
 _PUBLISHED_EXERCISE_SELECT = """
 SELECT e.id, e.slug, e.name, e.name_en, e.description, e.category, e.mechanic, e.force_type,
        e.is_unilateral, e.met_value, e.supports_ai_tracking,

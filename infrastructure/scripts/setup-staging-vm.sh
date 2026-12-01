@@ -76,6 +76,12 @@ PermitRootLogin prohibit-password
 SSH
 systemctl reload ssh || systemctl reload sshd || true
 
+echo "==> 5b. Bật unprivileged userns cho Antigravity CLI (agy --mode auto) trên Ubuntu 24.04"
+if [[ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+  echo "kernel.apparmor_restrict_unprivileged_userns=0" > /etc/sysctl.d/99-agy-userns.conf
+  sysctl -p /etc/sysctl.d/99-agy-userns.conf
+fi
+
 if [[ -n "$TEAM_STACK_IP" ]]; then
   echo "==> 6. Kiểm tra kết nối nội bộ VPC tới team-stack (${TEAM_STACK_IP})"
   nc -zv -w 3 "$TEAM_STACK_IP" 5432 || echo "CẢNH BÁO: chưa nối được Postgres :5432 (kiểm tra VPC firewall rule)"

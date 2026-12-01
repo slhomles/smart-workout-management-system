@@ -386,3 +386,13 @@ def test_bot_cmd_pool_enable_disable_and_status(tmp_path: Path) -> None:
     bot.cmd_pool("tok", 123, "phuc", ["disable", "nope"])
     assert "Không thấy tài khoản" in bot.reply.call_args[0][2]
     assert isinstance(types.SimpleNamespace(), types.SimpleNamespace)
+
+
+def test_agy_settings_allows_safe_shell_utils_and_keeps_dangerous_denies() -> None:
+    cfg = json.loads((FLOW_DIR / "agy-settings.json").read_text(encoding="utf-8"))
+    allow = set(cfg["permissions"]["allow"])
+    deny = set(cfg["permissions"]["deny"])
+    for rule in ("command(ls)", "command(find)", "command(cat)", "command(grep)", "command(python)", "command(npx)"):
+        assert rule in allow
+    for rule in ("command(git commit)", "command(git push)", "command(rm -rf)", "command(gh)", "read_url(*)"):
+        assert rule in deny
