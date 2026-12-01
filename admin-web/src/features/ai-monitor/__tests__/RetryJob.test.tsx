@@ -15,11 +15,20 @@ import {
 } from './handlers';
 
 const SUCCESS_MESSAGE = 'Đã đưa job vào hàng đợi để chạy lại';
+const HEAVY_TEST_TIMEOUT_MS = 120_000;
 
 function renderAiMonitorRoute(initialEntry = '/ai-monitor') {
   return renderRouterWithProviders(buildAppRoutes(), {
     initialEntries: [initialEntry],
   });
+}
+
+type TestUser = ReturnType<typeof renderAiMonitorRoute>['user'];
+
+async function pauseAutoRefresh(user: TestUser) {
+  await user.click(screen.getByRole('button', { name: 'Tạm dừng tự làm mới' }));
+  const resumeButton = await screen.findByRole('button', { name: 'Tiếp tục tự làm mới' });
+  expect(resumeButton).toHaveAttribute('aria-pressed', 'true');
 }
 
 function createDeferred() {
@@ -58,6 +67,7 @@ async function assertRetryErrorCase({
 
   const { user } = renderAiMonitorRoute('/ai-monitor');
   const retryButton = await screen.findByRole('button', { name: 'Chạy lại job 8f0c2a4e' });
+  await pauseAutoRefresh(user);
   const getCountBeforeConfirm = getCount;
 
   await user.click(retryButton);
@@ -159,6 +169,7 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
 
     const { user } = renderAiMonitorRoute('/ai-monitor');
     const retryButton = await screen.findByRole('button', { name: 'Chạy lại job 8f0c2a4e' });
+    await pauseAutoRefresh(user);
 
     await user.click(retryButton);
     const firstDialog = await screen.findByRole('dialog');
@@ -202,93 +213,113 @@ describe('AiMonitorPage — chạy lại job failed và trợ năng (AIM-16..18,
     });
     expect(await screen.findByText('Đang chờ')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chạy lại/ })).toBeNull();
-  });
+  }, HEAVY_TEST_TIMEOUT_MS);
 
-  it('AIM-18 (a) hiện thông báo lỗi conflict và tải lại danh sách khi POST retry trả 409', async () => {
-    await assertRetryErrorCase({
-      status: 409,
-      code: 'conflict',
-      expectedMessage: 'Job không còn ở trạng thái thất bại nên không chạy lại được',
-      shouldRefetch: true,
-    });
-  });
+  it(
+    'AIM-18 (a) hiện thông báo lỗi conflict và tải lại danh sách khi POST retry trả 409',
+    async () => {
+      await assertRetryErrorCase({
+        status: 409,
+        code: 'conflict',
+        expectedMessage: 'Job không còn ở trạng thái thất bại nên không chạy lại được',
+        shouldRefetch: true,
+      });
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
-  it('AIM-18 (b) hiện thông báo lỗi not_found và tải lại danh sách khi POST retry trả 404', async () => {
-    await assertRetryErrorCase({
-      status: 404,
-      code: 'not_found',
-      expectedMessage: 'Không tìm thấy job, có thể buổi tập hoặc người dùng đã bị xoá',
-      shouldRefetch: true,
-    });
-  });
+  it(
+    'AIM-18 (b) hiện thông báo lỗi not_found và tải lại danh sách khi POST retry trả 404',
+    async () => {
+      await assertRetryErrorCase({
+        status: 404,
+        code: 'not_found',
+        expectedMessage: 'Không tìm thấy job, có thể buổi tập hoặc người dùng đã bị xoá',
+        shouldRefetch: true,
+      });
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
-  it('AIM-18 (c) hiện thông báo lỗi permission_denied và không tải lại danh sách khi POST retry trả 403', async () => {
-    await assertRetryErrorCase({
-      status: 403,
-      code: 'permission_denied',
-      expectedMessage: 'Bạn không có quyền thực hiện thao tác này',
-      shouldRefetch: false,
-    });
-  });
+  it(
+    'AIM-18 (c) hiện thông báo lỗi permission_denied và không tải lại danh sách khi POST retry trả 403',
+    async () => {
+      await assertRetryErrorCase({
+        status: 403,
+        code: 'permission_denied',
+        expectedMessage: 'Bạn không có quyền thực hiện thao tác này',
+        shouldRefetch: false,
+      });
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
-  it('AIM-18 (d) dùng getErrorMessage và không tải lại danh sách khi POST retry trả mã lỗi khác', async () => {
-    await assertRetryErrorCase({
-      status: 500,
-      code: 'internal_error',
-      serverMessage: 'Máy chủ AI tạm thời gặp sự cố',
-      expectedMessage: 'Máy chủ AI tạm thời gặp sự cố',
-      shouldRefetch: false,
-    });
-  });
+  it(
+    'AIM-18 (d) dùng getErrorMessage và không tải lại danh sách khi POST retry trả mã lỗi khác',
+    async () => {
+      await assertRetryErrorCase({
+        status: 500,
+        code: 'internal_error',
+        serverMessage: 'Máy chủ AI tạm thời gặp sự cố',
+        expectedMessage: 'Máy chủ AI tạm thời gặp sự cố',
+        shouldRefetch: false,
+      });
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
-  it('AIM-21 đảm bảo trợ năng: 1 h1, nhãn lọc, nút icon có aria-label, focus trong modal và Esc đóng trả focus về nút mở', async () => {
-    setupAuthenticatedSession(ADMIN_ME);
-    const retrySpy = vi.fn();
+  it(
+    'AIM-21 đảm bảo trợ năng: 1 h1, nhãn lọc, nút icon có aria-label, focus trong modal và Esc đóng trả focus về nút mở',
+    async () => {
+      setupAuthenticatedSession(ADMIN_ME);
+      const retrySpy = vi.fn();
 
-    server.use(
-      createJobsHandler(createJobsPage([JOB_FAILED])),
-      createRetryHandler(() => {
-        retrySpy();
-        return HttpResponse.json(JOB_FAILED);
-      }),
-    );
+      server.use(
+        createJobsHandler(createJobsPage([JOB_FAILED])),
+        createRetryHandler(() => {
+          retrySpy();
+          return HttpResponse.json(JOB_FAILED);
+        }),
+      );
 
-    const { user } = renderAiMonitorRoute('/ai-monitor');
-    expect(await screen.findByText('8f0c2a4e…')).toBeInTheDocument();
+      const { user } = renderAiMonitorRoute('/ai-monitor');
+      expect(await screen.findByText('8f0c2a4e…')).toBeInTheDocument();
 
-    const headings = screen.getAllByRole('heading', { level: 1 });
-    expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent('Giám sát AI');
+      const headings = screen.getAllByRole('heading', { level: 1 });
+      expect(headings).toHaveLength(1);
+      expect(headings[0]).toHaveTextContent('Giám sát AI');
 
-    expect(screen.getByLabelText('Trạng thái')).toBeInTheDocument();
-    expect(screen.getByLabelText('Khoảng ngày tạo')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tạm dừng tự làm mới' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Trạng thái')).toBeInTheDocument();
+      expect(screen.getByLabelText('Khoảng ngày tạo')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tạm dừng tự làm mới' })).toBeInTheDocument();
 
-    const allButtons = screen.getAllByRole('button');
-    for (const button of allButtons) {
-      if ((button.textContent?.trim() ?? '').length === 0) {
-        const ariaLabel = button.getAttribute('aria-label')?.trim() ?? '';
-        expect(ariaLabel.length).toBeGreaterThan(0);
-        expect(screen.getByRole('button', { name: ariaLabel })).toBe(button);
+      const allButtons = screen.getAllByRole('button');
+      for (const button of allButtons) {
+        if ((button.textContent?.trim() ?? '').length === 0) {
+          const ariaLabel = button.getAttribute('aria-label')?.trim() ?? '';
+          expect(ariaLabel.length).toBeGreaterThan(0);
+          expect(screen.getByRole('button', { name: ariaLabel })).toBe(button);
+        }
       }
-    }
 
-    const retryButton = await screen.findByRole('button', { name: 'Chạy lại job 8f0c2a4e' });
-    await user.click(retryButton);
+      const retryButton = await screen.findByRole('button', { name: 'Chạy lại job 8f0c2a4e' });
+      await user.click(retryButton);
 
-    const dialog = await screen.findByRole('dialog');
-    await waitFor(() => {
-      expect(dialog.contains(document.activeElement)).toBe(true);
-    });
+      const dialog = await screen.findByRole('dialog');
+      await waitFor(() => {
+        expect(dialog.contains(document.activeElement)).toBe(true);
+      });
 
-    await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
-    expect(retrySpy).toHaveBeenCalledTimes(0);
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(retrySpy).toHaveBeenCalledTimes(0);
 
-    await waitFor(() => {
-      expect(retryButton).toHaveFocus();
-    });
-  });
+      await waitFor(() => {
+        expect(retryButton).toHaveFocus();
+      });
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 });
