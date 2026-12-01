@@ -18,13 +18,13 @@ from app.schemas.catalog import (
     ExerciseDetailResponse,
     ExerciseSummaryResponse,
     MuscleGroupResponse,
-    PlanTemplateQuery,
     PlanTemplateSummaryResponse,
 )
 from app.schemas.catalog_refs_admin import EquipmentAdminResponse, EquipmentListQuery
 from app.schemas.exercise_admin import ExerciseAdminResponse
 from app.schemas.exercise_admin_list import ExerciseAdminSummaryResponse, ExerciseListQuery
-from app.services import catalog_service, equipment_admin_service, exercise_admin_query, plan_template_service
+from app.schemas.plan_template_admin import PlanTemplateAdminSummaryResponse, PlanTemplateListQuery
+from app.services import catalog_service, equipment_admin_service, exercise_admin_query, plan_template_admin_service
 
 router = APIRouter()
 exercises_router = APIRouter(prefix="/exercises", tags=["Exercises"])
@@ -164,25 +164,29 @@ async def list_equipment(
 # --- Giáo án mẫu ---
 @plan_templates_router.get(
     "",
-    response_model=Page[PlanTemplateSummaryResponse],
+    response_model=Page[PlanTemplateAdminSummaryResponse] | Page[PlanTemplateSummaryResponse],
     status_code=200,
     responses=ERROR_RESPONSES,
-    summary="Danh sách giáo án mẫu đang áp dụng",
+    summary="Danh sách giáo án mẫu đang áp dụng hoặc lọc theo trạng thái",
     description=(
-        "Quyền: `plan_template:read`. Chỉ trả giáo án mẫu (không thuộc user nào) đang áp dụng, chưa xoá; "
-        "sắp theo `created_at` giảm dần rồi `id`, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "Quyền: `plan_template:read` (thêm `plan_template:manage` khi truyền `status`). "
+        "Không có `status`: chỉ trả giáo án mẫu (không thuộc user nào) đang áp dụng (`active`), chưa xoá "
+        "(`Page[PlanTemplateSummaryResponse]`). Có `status` (`draft`|`active`|`archived`): trả giáo án mẫu "
+        "chưa xoá theo trạng thái (`Page[PlanTemplateAdminSummaryResponse]`, thêm `status`, `updated_at`). "
+        "Sắp theo `created_at` giảm dần rồi `id`, phân trang cursor (`limit` 1–100, mặc định 20). "
         "Lọc tuỳ chọn `goal_type_id`, `difficulty_level_id`; giá trị không tồn tại trả `data=[]`. "
         "Chỉ trả `goal_type_id`: tên loại mục tiêu tra qua `GET /api/v1/body/goal-types`. "
-        "`day_count` là số buổi trong một chu kỳ. Tham số hoặc cursor sai → 422 `validation_error`."
+        "`day_count` là số buổi trong một chu kỳ. Thiếu `plan_template:manage` khi có `status` → 403 "
+        "`permission_denied`; tham số hoặc cursor sai → 422 `validation_error`."
     ),
 )
 async def list_plan_templates(
-    query: Annotated[PlanTemplateQuery, Query()],
-    _: CurrentUser = Depends(require_permission("plan_template", "read")),
+    query: Annotated[PlanTemplateListQuery, Query()],
+    current: CurrentUser = Depends(require_permission("plan_template", "read")),
     db: AsyncSession = Depends(get_db),
-) -> Page[PlanTemplateSummaryResponse]:
-    """Giáo án mẫu để người dùng chọn trước khi nhân bản thành giáo án cá nhân."""
-    return await plan_template_service.list_plan_templates(db, query)
+) -> Page[PlanTemplateAdminSummaryResponse] | Page[PlanTemplateSummaryResponse]:
+    """Giáo án mẫu công khai (không có `status`) hoặc danh sách theo trạng thái cho quản trị viên."""
+    return await plan_template_admin_service.list_plan_templates(db, current, query)
 
 
 # include_router chép route tại thời điểm gọi, nên phải đặt sau khi router con đã khai báo đủ route.

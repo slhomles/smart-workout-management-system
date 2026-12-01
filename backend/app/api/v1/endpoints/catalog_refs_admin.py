@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, Path, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.plan_template_admin import plan_templates_router
 from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
 from app.schemas.base import ERROR_RESPONSES
@@ -17,7 +18,6 @@ _INTEGER_MAX = 2147483647
 router = APIRouter()
 equipment_router = APIRouter(prefix="/equipment", tags=["Equipment"])
 muscle_groups_router = APIRouter(prefix="/muscle-groups", tags=["Exercises"])
-plan_templates_router = APIRouter(prefix="/plan-templates", tags=["Workouts"])
 
 
 # --- Thiết bị ---
