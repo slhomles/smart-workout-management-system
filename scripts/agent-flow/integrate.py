@@ -14,6 +14,7 @@ from pathlib import Path
 import check_done
 import merge_resolvers
 import pr_publish
+import team
 from flowgit import IntegrationError, git, git_ok, sh
 
 __all__ = ["IntegrationError", "integrate", "sync_main"]
@@ -139,6 +140,35 @@ def finish_merge(flow, log) -> bool:
     return True
 
 
+def _read_saved_identity(state_dir: Path) -> dict | None:
+    path = state_dir / "git-identity.json"
+    if not path.is_file():
+        return None
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    return saved if saved.get("name") and saved.get("email") else None
+
+
+def _fallback_team_identity(flow) -> dict | None:
+    team_cfg = getattr(flow, "team_cfg", None) or {}
+    if team.rotation(team_cfg) == "off":
+        return None
+    who = team.identity_for(team_cfg, getattr(flow, "owner", None))
+    if who:
+        return who
+    ids, _ = team.git_identities(team_cfg)
+    return ids[0] if ids else None
+
+
+def merge_identity_args(flow) -> list[str]:
+    """Cờ `-c user.name/email` cho `git merge --no-commit` khi máy không đặt git config toàn cục."""
+    if getattr(flow, "rotation", None) == "off":
+        return []
+    who = _read_saved_identity(flow.state_dir) or _fallback_team_identity(flow)
+    if not who:
+        return []
+    return ["-c", f"user.name={who['name']}", "-c", f"user.email={who['email']}"]
+
+
 def sync_main(flow, log) -> bool:
     """Gộp origin/main vào nhánh module; True nếu vừa tạo commit gộp. Lỗi thì huỷ gộp, nhánh như cũ."""
     wt = flow.wt
@@ -149,7 +179,7 @@ def sync_main(flow, log) -> bool:
     if git(wt, "status", "--porcelain", "--untracked-files=no"):
         raise IntegrationError("worktree còn thay đổi chưa commit, không gộp main")
     clear_synced_copies(wt, sha)
-    proc = sh(["git", "merge", "--no-ff", "--no-commit", sha], wt)
+    proc = sh(["git", *merge_identity_args(flow), "merge", "--no-ff", "--no-commit", sha], wt)
     if not git_ok(wt, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
         raise IntegrationError(f"git merge lỗi: {(proc.stderr or proc.stdout).strip()[:400]}")
     try:
