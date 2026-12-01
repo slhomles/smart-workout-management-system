@@ -1,9 +1,11 @@
-/** Trang chi tiết người dùng (/users/:userId): hồ sơ, vai trò và xử lý 404/403/lỗi. */
-import { Card, Flex, Result, Skeleton, theme } from 'antd';
+/** Trang chi tiết người dùng (/users/:userId): hồ sơ, vai trò, khoá/mở khoá và xử lý 404/403/lỗi. */
+import { Alert, Card, Flex, Result, Skeleton, theme } from 'antd';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ErrorState, PageHeader } from '@/components/common';
 import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
 import { getErrorCode } from '@/services/api/errors';
+import { UserLockActions } from '../components/UserLockActions';
 import { UserProfileCard } from '../components/UserProfileCard';
 import { UserRolesCard } from '../components/UserRolesCard';
 import { useUser } from '../hooks';
@@ -46,6 +48,13 @@ export function UserDetailPage() {
   const { token } = theme.useToken();
   const { userId } = useParams<{ userId: string }>();
   const { data, error, isError, isPending, refetch } = useUser(userId);
+  const [trackedUserId, setTrackedUserId] = useState(userId);
+  const [lockErrorMessage, setLockErrorMessage] = useState<string | null>(null);
+
+  if (trackedUserId !== userId) {
+    setTrackedUserId(userId);
+    setLockErrorMessage(null);
+  }
 
   if (!userId) {
     return <UserNotFoundState />;
@@ -91,9 +100,12 @@ export function UserDetailPage() {
           { title: 'Người dùng', path: '/users' },
           { title: data.email },
         ]}
-        // Vùng extra của PageHeader dành cho thao tác khoá/mở khoá (T05), tách biệt khỏi nút Lưu vai trò.
+        extra={<UserLockActions user={data} onErrorChange={setLockErrorMessage} />}
       />
       <Flex vertical gap={token.marginLG}>
+        {lockErrorMessage ? (
+          <Alert type="error" role="alert" showIcon title={lockErrorMessage} />
+        ) : null}
         <UserProfileCard user={data} />
         <UserRolesCard user={data} />
       </Flex>

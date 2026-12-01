@@ -1,7 +1,8 @@
 /** Hooks TanStack Query cho quản trị người dùng. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getErrorCode } from '@/services/api/errors';
 import type { Page } from '@/types/api';
-import { getUser, listUsers, updateUserRoles } from './api';
+import { getUser, listUsers, lockUser, unlockUser, updateUserRoles } from './api';
 import type { RoleCode, UserAdminOut, UserListQuery } from './types';
 
 export const USERS_QUERY_KEY = ['users'] as const;
@@ -32,6 +33,40 @@ export function useUpdateUserRoles(userId: string) {
     onSuccess: (updatedUser) => {
       queryClient.setQueryData(USER_DETAIL_QUERY_KEY(userId), updatedUser);
       void queryClient.invalidateQueries({ queryKey: USER_LIST_QUERY_KEY });
+    },
+  });
+}
+
+export function useLockUser(userId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<UserAdminOut, unknown, void>({
+    mutationFn: () => lockUser(userId),
+    onSuccess: (updatedUser) => {
+      queryClient.setQueryData(USER_DETAIL_QUERY_KEY(userId), updatedUser);
+      void queryClient.invalidateQueries({ queryKey: USER_LIST_QUERY_KEY });
+    },
+    onError: (err) => {
+      if (getErrorCode(err) === 'conflict') {
+        void queryClient.invalidateQueries({ queryKey: USER_DETAIL_QUERY_KEY(userId) });
+      }
+    },
+  });
+}
+
+export function useUnlockUser(userId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<UserAdminOut, unknown, void>({
+    mutationFn: () => unlockUser(userId),
+    onSuccess: (updatedUser) => {
+      queryClient.setQueryData(USER_DETAIL_QUERY_KEY(userId), updatedUser);
+      void queryClient.invalidateQueries({ queryKey: USER_LIST_QUERY_KEY });
+    },
+    onError: (err) => {
+      if (getErrorCode(err) === 'conflict') {
+        void queryClient.invalidateQueries({ queryKey: USER_DETAIL_QUERY_KEY(userId) });
+      }
     },
   });
 }

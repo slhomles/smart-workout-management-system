@@ -20,3 +20,13 @@ export async function updateUserRoles(
   const res = await api.put<UserAdminOut>(`/users/${userId}/roles`, { roles });
   return res.data;
 }
+
+export async function lockUser(userId: string): Promise<UserAdminOut> {
+  const res = await api.post<UserAdminOut>(`/users/${userId}/lock`);
+  return res.data;
+}
+
+export async function unlockUser(userId: string): Promise<UserAdminOut> {
+  const res = await api.post<UserAdminOut>(`/users/${userId}/unlock`);
+  return res.data;
+}
