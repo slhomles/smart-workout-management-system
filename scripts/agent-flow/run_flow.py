@@ -42,6 +42,7 @@ import cli_adapters  # noqa: E402
 import integrate as integration  # noqa: E402
 import notify  # noqa: E402
 import provider_pool  # noqa: E402
+import report_view  # noqa: E402
 import team  # noqa: E402
 import timeline  # noqa: E402
 import targets  # noqa: E402
@@ -390,6 +391,7 @@ class Flow:
         self.notifier = notify.Notifier.load(log)
         self.team_cfg, self.team_err = team.load()
         self.rotation = team.rotation(self.team_cfg) if not self.team_err else "off"
+        self.main_synced = False
 
     # ----------------------------------------------------------- telegram
     def notify(self, text: str) -> None:
@@ -415,19 +417,8 @@ class Flow:
             return
         self.run_info["notified_questions"] = sorted(seen)
         write_json(self.run_file, self.run_info)
-        lines = [f"❓ {self.tag()} cần người trả lời {len(new)} câu hỏi (flow vẫn làm các task khác):"]
-        for q in new[:5]:
-            if isinstance(q, dict):
-                text = f"<b>{esc(q.get('id', ''))}</b> {esc(str(q.get('question', ''))[:400])}"
-                if q.get("proposal"):
-                    text += f"\n   Đề xuất của agent: {esc(str(q['proposal'])[:250])}"
-            else:
-                text = esc(str(q)[:400])
-            lines.append("• " + text)
-        lines.append(f"Trả lời: <code>/answer {esc(self.module)} &lt;nội dung&gt;</code> "
-                     f"(hoặc ghi vào <code>{esc(self.state_dir / 'ANSWERS.md')}</code>)")
         log(f"đã báo {len(new)} câu hỏi mới qua Telegram")
-        self.notify("\n".join(lines))
+        self.notify(report_view.render_new_questions(self.module, new))
 
     def alert_denials(self, i: int, data: dict) -> None:
         """Thao tác bị chặn vì quyền → nhắn owner + nhóm (mỗi thao tác một lần mỗi lần chạy)."""
@@ -455,35 +446,26 @@ class Flow:
 
     def progress_message(self, p: dict, gate: dict, state: dict, since: str) -> str:
         tc = gate.get("gates", {}).get("tc", {})
-        tasks = state.get("tasks", [])
-        counts: dict[str, int] = {}
-        for t in tasks:
-            counts[t.get("status", "?")] = counts.get(t.get("status", "?"), 0) + 1
-        icon = "⚠️" if p["error"] else "🔄"
-        lines = [f"{icon} {self.tag()} iteration {p['i']}/{self.args.max_iterations} · {p['minutes']} phút",
-                 f"Test case: {esc(tc.get('summary', '?'))}"]
-        if tasks:
-            lines.append("Task: " + ", ".join(f"{esc(k)} {v}" for k, v in counts.items())
-                         + f" (tổng {len(tasks)})")
-        commits = git(self.wt, "log", "--format=%h · %an · %s", f"{since}..HEAD", check=False) \
-            if since else ""
-        if commits:
-            lines.append("Commit mới:")
-            lines += [f"• <code>{esc(c)}</code>" for c in commits.splitlines()[:10]]
-        if state.get("questions"):
-            lines.append(f"Câu hỏi đang chờ bạn: {len(state['questions'])}")
-        if p.get("route"):
-            lines.append(f"Tài khoản: <code>{esc(p['route'])}</code>")
-        lines.append(f"Token: iteration này {usage.format_tokens(p.get('tokens'))} · "
-                     f"cả flow {usage.format_tokens(self.run_info.get('usage_total'))}")
-        lines.append(usage.format_quota(self.run_info.get("rate_limit")))
-        lines += self.timeline_lines(p.get("session_id"))
-        if p["error"]:
-            lines.append("Iteration lỗi" + (" (quá thời gian)" if p["timed_out"] else "")
-                         + f", xem <code>{esc(self.logs)}</code>")
-        elif p["result"]:
-            lines.append(f"Orchestrator: {esc(p['result'][-600:])}")
-        return "\n".join(lines)
+        commits = git(self.wt, "log", "--format=%h · %an · %s", f"{since}..HEAD", check=False) if since else ""
+        return report_view.render_progress({
+            "module": self.module,
+            "i": p["i"],
+            "max_iterations": self.args.max_iterations,
+            "minutes": p["minutes"],
+            "is_error": p["error"],
+            "timed_out": p["timed_out"],
+            "tc_summary": tc.get("summary", "?"),
+            "tasks": state.get("tasks", []),
+            "commits": commits,
+            "questions_count": len(state.get("questions") or []),
+            "route": p.get("route"),
+            "iter_tokens": p.get("tokens"),
+            "total_tokens": self.run_info.get("usage_total"),
+            "rate_limit": self.run_info.get("rate_limit"),
+            "timeline_lines": self.timeline_lines(p.get("session_id")),
+            "logs_dir": self.logs,
+            "result": p.get("result"),
+        })
 
     # ----------------------------------------------------------- preflight
     def preflight(self) -> list[str]:
@@ -1020,6 +1002,7 @@ class Flow:
         """Chạy lại module trên worktree cũ: gộp main mới nhất trước, để dùng được code của module đã merge."""
         try:
             if integration.sync_main(self, log):
+                self.main_synced = True
                 self.notify(f"🔀 {self.tag()} đã gộp main mới nhất vào nhánh trước khi chạy tiếp")
         except integration.IntegrationError as exc:
             log(f"CẢNH BÁO: chưa gộp được main: {exc}")
@@ -1030,10 +1013,13 @@ class Flow:
         history = self.run_info.setdefault("history", [])
         state = read_json(self.state_file, {})
         notes: list[str] = []
-        if state.get("status") == "blocked" and (self.spec_changed or args.resume_blocked):
+        if state.get("status") == "blocked" and (self.spec_changed or args.resume_blocked or self.main_synced):
             state["status"] = "in_progress"
             write_json(self.state_file, state)
-            notes.append("Người dùng đã cập nhật spec hoặc ANSWERS.md: xem lại các câu hỏi/task blocked.")
+            reason = ("origin/main mới nhất đã được gộp vào nhánh"
+                      if self.main_synced and not (self.spec_changed or args.resume_blocked)
+                      else "Người dùng đã cập nhật spec hoặc ANSWERS.md")
+            notes.append(f"{reason}: xem lại các câu hỏi/task blocked xem còn vướng không.")
         if self.spec_changed:
             notes.append("Spec đã thay đổi so với lần chạy trước: rà lại kế hoạch với spec mới.")
 
@@ -1069,7 +1055,7 @@ class Flow:
                 write_json(self.state_file, state)
                 notes.append("Trạng thái approved bị runner huỷ: approved_sha khác HEAD hoặc cổng trượt.")
             if state.get("status") == "blocked":
-                return self.finish(EXIT_BLOCKED, "BỊ CHẶN: cần người dùng trả lời câu hỏi trong state.json", gate)
+                return self.finish(EXIT_BLOCKED, "BỊ CHẶN: cần bạn trả lời câu hỏi bên dưới", gate)
             self.alert_new_questions(state)
             self.check_timebox(gate, state)
 
@@ -1241,27 +1227,22 @@ class Flow:
         icon = {EXIT_DONE: "✅", EXIT_BLOCKED: "⛔", EXIT_STALLED: "🧱", EXIT_BUDGET: "⌛",
                 EXIT_MERGE: "⚠️"}.get(code, "❌")
         gate_line = check_done.format_summary(gate).splitlines() if "head" in gate and "gates" in gate else []
-        tc_line = gate.get("gates", {}).get("tc", {}).get("summary", "?")
-        msg = [f"{icon} {self.tag()} {esc(message)}",
-               f"Nhánh <code>{esc(self.spec['branch'])}</code> · "
-               f"{len(commits.splitlines()) if commits else 0} commit · "
-               f"{self.run_info.get('iterations_done', 0)} iteration",
-               f"Test case: {esc(tc_line)}",
-               f"Token cả flow: {usage.format_tokens(self.run_info.get('usage_total'))}",
-               usage.format_quota(self.run_info.get("rate_limit"))]
-        if gate_line:
-            msg.append(f"Cổng: {esc(gate_line[0])}")
-        if questions:
-            msg.append("Câu hỏi cần trả lời:")
-            for q in questions[:5]:
-                text = q.get("question", q) if isinstance(q, dict) else q
-                msg.append(f"• {esc(str(text)[:300])}")
-        if self.run_info.get("merged_url"):
-            msg.append(f"🔀 Đã merge vào main: {esc(self.run_info['merged_url'])}")
-        elif code == EXIT_MERGE:
-            msg.append(f"Thử lại sau khi xử lý: <code>/merge {esc(self.module)}</code>")
-        msg.append(f"Báo cáo: <code>{esc(report)}</code>")
-        self.notify("\n".join(msg))
+        self.notify(report_view.render_finish({
+            "icon": icon,
+            "module": self.module,
+            "message": message,
+            "branch": self.spec["branch"],
+            "commit_count": len(commits.splitlines()) if commits else 0,
+            "iterations_done": self.run_info.get("iterations_done", 0),
+            "tc_summary": gate.get("gates", {}).get("tc", {}).get("summary", "?"),
+            "gate_line": gate_line[0] if gate_line else "",
+            "total_tokens": self.run_info.get("usage_total"),
+            "rate_limit": self.run_info.get("rate_limit"),
+            "questions": questions,
+            "merged_url": self.run_info.get("merged_url"),
+            "retry_merge": code == EXIT_MERGE,
+            "report_path": report,
+        }))
         return code
 
 

@@ -64,9 +64,15 @@ def account_detail(row: dict) -> str:
     return f"nghỉ đến {flowtime.clock(row.get('cooldown_until'))}{suffix}"
 
 
+def _usage_suffix(row: dict) -> str:
+    total = int((row.get("usage_total") or {}).get("total") or 0)
+    return f" · {usage.human(total)} token" if total > 0 else ""
+
+
 def account_lines(row: dict) -> list[str]:
     icon = STATUS_ICON.get(row["status"], "❔")
-    head = f"{icon} <code>{esc(row['id'])}</code> · {account_detail(row)} · {int(row.get('calls', 0))} lượt"
+    head = (f"{icon} <code>{esc(row['id'])}</code> · {account_detail(row)} · "
+            f"{int(row.get('calls', 0))} lượt{_usage_suffix(row)}")
     return [head, *quota_lines(row.get("rate_limit"))]
 
 
