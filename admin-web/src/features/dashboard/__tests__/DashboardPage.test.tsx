@@ -13,6 +13,7 @@ import {
   server,
 } from '@/test';
 import type { MeResponse } from '@/types/auth';
+import { dashboardFeature } from '../index';
 import { DashboardPage } from '../pages/DashboardPage';
 import { buildAiUsageChartSummary, buildWorkoutChartSummary } from '../utils';
 import {
@@ -238,7 +239,7 @@ describe('Dashboard feature registry, sidebar và phân quyền route', () => {
     setupAuthenticatedSession(EDITOR_ME);
     server.use(createSystemSummaryHandler(createSystemSummaryFixture()));
 
-    const { router } = renderRouterWithProviders(buildAppRoutes(), {
+    const { router } = renderRouterWithProviders(buildAppRoutes([dashboardFeature]), {
       initialEntries: ['/'],
     });
 
