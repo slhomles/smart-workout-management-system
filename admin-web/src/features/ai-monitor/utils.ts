@@ -118,6 +118,37 @@ export function isJobStatus(value: unknown): value is JobStatus {
   return typeof value === 'string' && JOB_STATUS_SET.has(value);
 }
 
+export function isValidIsoDate(value: string): boolean {
+  return parseStrictUtcDateMs(value) !== null;
+}
+
+export const AI_JOB_FILTER_KEYS = ['status', 'from', 'to'] as const;
+
+export function buildFilterSearchParams(
+  current: URLSearchParams,
+  patch: AiJobFilters,
+): URLSearchParams {
+  const next = new URLSearchParams(current);
+  for (const key of AI_JOB_FILTER_KEYS) {
+    if (!Object.hasOwn(patch, key)) continue;
+    const normalized = normalizeNonEmpty(patch[key]);
+    if (normalized) {
+      next.set(key, normalized);
+    } else {
+      next.delete(key);
+    }
+  }
+  return next;
+}
+
+export function clearFilterSearchParams(current: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(current);
+  for (const key of AI_JOB_FILTER_KEYS) {
+    next.delete(key);
+  }
+  return next;
+}
+
 export function parseAiJobFilters(searchParams: URLSearchParams): ParsedAiJobFilters {
   const filters: AiJobFilters = {};
   const rawStatus = normalizeNonEmpty(searchParams.get('status'));

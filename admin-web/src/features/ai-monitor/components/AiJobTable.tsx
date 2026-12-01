@@ -31,7 +31,7 @@ const TABULAR_NUMS_STYLE = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'no
 
 function TruncatedIdCell({ value }: { value: string }) {
   return (
-    <Tooltip title={value}>
+    <Tooltip title={value} trigger={['hover', 'focus']}>
       <span tabIndex={0}>{truncateText(value, ID_PREVIEW_MAX)}</span>
     </Tooltip>
   );
@@ -42,7 +42,7 @@ function ErrorMessageCell({ message }: { message: string | null }) {
     return <Typography.Text type="secondary">{EMPTY_ERROR_TEXT}</Typography.Text>;
   }
   return (
-    <Tooltip title={message}>
+    <Tooltip title={message} trigger={['hover', 'focus']}>
       <span tabIndex={0}>{truncateText(message, ERROR_PREVIEW_MAX)}</span>
     </Tooltip>
   );

@@ -6,10 +6,15 @@ import { PageHeader, useCursorPagination } from '@/components/common';
 import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
 import { getErrorCode } from '@/services/api/errors';
 import type { Page } from '@/types/api';
+import { AiJobFilters as AiJobFiltersBar } from '../components/AiJobFilters';
 import { AiJobTable } from '../components/AiJobTable';
 import { useAdminVideoJobs } from '../hooks';
 import type { AdminVideoJob, AiJobFilters } from '../types';
-import { parseAiJobFilters } from '../utils';
+import {
+  buildFilterSearchParams,
+  clearFilterSearchParams,
+  parseAiJobFilters,
+} from '../utils';
 
 function buildFilterKey(filters: AiJobFilters): string {
   return [filters.status ?? '', filters.from ?? '', filters.to ?? ''].join('|');
@@ -90,7 +95,7 @@ function isPermissionDeniedError(isDateRangeValid: boolean, isError: boolean, er
 }
 
 export function AiMonitorPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { filters, isDateRangeValid } = parseAiJobFilters(searchParams);
   const { cursor, hasPrev, goNext, goPrev } = useFilterSyncedPagination(buildFilterKey(filters));
 
@@ -108,6 +113,11 @@ export function AiMonitorPage() {
   return (
     <div>
       <PageHeader title="Giám sát AI" />
+      <AiJobFiltersBar
+        filters={filters}
+        onFilterChange={(patch) => setSearchParams(buildFilterSearchParams(searchParams, patch))}
+        onClear={() => setSearchParams(clearFilterSearchParams(searchParams))}
+      />
       <AiMonitorBody
         isDateRangeValid={isDateRangeValid}
         page={data}
