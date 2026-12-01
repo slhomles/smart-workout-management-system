@@ -5,7 +5,7 @@ from collections.abc import Collection
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import cast, delete, exists, func, literal, or_, select, text, tuple_, update
+from sqlalchemy import Text, cast, delete, exists, func, literal, or_, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -147,17 +147,57 @@ def _user_with_profile_query():
     )
 
 
+class UserListFilter(NamedTuple):
+    """Bộ lọc tuỳ chọn cho danh sách user quản trị (`GET /users`)."""
+
+    q: str | None = None
+    role: RoleCode | None = None
+    status: UserStatus | None = None
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _has_active_role(role: RoleCode):
+    # EXISTS tránh nhân đôi dòng khi user có nhiều role và loại bỏ role đã hết hạn (doc 04 §2.1).
+    return (
+        select(1)
+        .select_from(UserRole)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(UserRole.user_id == User.id, Role.code == role.value, is_role_active())
+        .exists()
+    )
+
+
+def _matches_user_query(query: str):
+    # Escape ký tự đại diện LIKE trước khi ghép %...%; bỏ dấu và hạ chữ thường bằng util.search_norm.
+    pattern = literal("%").concat(func.util.search_norm(_escape_like(query))).concat("%")
+    return or_(
+        func.util.search_norm(cast(User.email, Text)).like(pattern, escape="\\"),
+        func.util.search_norm(UserProfile.display_name).like(pattern, escape="\\"),
+    )
+
+
+def _apply_user_filters(stmt, filters: UserListFilter):
+    if filters.status is not None:
+        stmt = stmt.where(User.status == filters.status)
+    if filters.q is not None:
+        stmt = stmt.where(_matches_user_query(filters.q))
+    if filters.role is not None:
+        stmt = stmt.where(_has_active_role(filters.role))
+    return stmt
+
+
 async def list_users_with_profiles(
     db: AsyncSession,
     *,
-    status: UserStatus | None,
+    filters: UserListFilter,
     after: tuple[datetime, uuid.UUID] | None,
     limit: int,
 ) -> list[tuple[User, UserProfile | None]]:
     """User chưa xoá kèm hồ sơ, sắp xếp `(created_at DESC, id DESC)`, bắt đầu sau vị trí keyset `after`."""
-    stmt = _user_with_profile_query()
-    if status is not None:
-        stmt = stmt.where(User.status == status)
+    stmt = _apply_user_filters(_user_with_profile_query(), filters)
     if after is not None:
         # So sánh cả cặp (created_at, id) vì nhiều user có thể trùng created_at.
         stmt = stmt.where(tuple_(User.created_at, User.id) < tuple_(literal(after[0]), literal(after[1])))
@@ -177,15 +217,15 @@ class UserRoleState(NamedTuple):
     is_active: bool
 
 
-def _is_role_active():
-    # Role còn hiệu lực: vô thời hạn hoặc chưa tới hạn (doc 04 §2.1); so với now() của DB.
+def is_role_active():
+    """Biểu thức SQL lọc role còn hiệu lực (vô thời hạn hoặc chưa tới hạn theo `now()` của DB, doc 04 §2.1)."""
     return or_(UserRole.expires_at.is_(None), UserRole.expires_at > func.now())
 
 
 async def list_user_role_states(db: AsyncSession, user_id: uuid.UUID) -> list[UserRoleState]:
     """Mọi dòng `user_roles` của user, kể cả role đã hết hạn (`is_active=False`)."""
     rows = await db.execute(
-        select(UserRole.role_id, Role.code, _is_role_active())
+        select(UserRole.role_id, Role.code, is_role_active())
         .join(Role, Role.id == UserRole.role_id)
         .where(UserRole.user_id == user_id)
     )
@@ -203,7 +243,7 @@ async def has_other_active_admin(db: AsyncSession, user_id: uuid.UUID) -> bool:
                 UserRole.user_id == User.id,
                 UserRole.user_id != user_id,
                 User.deleted_at.is_(None),
-                _is_role_active(),
+                is_role_active(),
             )
         )
     )

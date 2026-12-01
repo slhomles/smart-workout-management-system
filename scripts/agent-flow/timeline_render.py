@@ -6,6 +6,8 @@ import datetime as dt
 import html
 import re
 
+import flowtime
+
 MAX_SHARES = 5
 TELEGRAM_LIMIT = 3500  # Telegram cho tối đa 4096 ký tự mỗi tin; chừa chỗ cho phần bọc ngoài
 
@@ -69,7 +71,7 @@ def session_title(session: dict) -> str:
 
 
 def telegram(module: str, report: dict) -> str:
-    lines = [f"⏱ <b>[{html.escape(module)}] timeline</b>"]
+    lines = [f"⏱ <b>TIMELINE · {html.escape(module)}</b>", f"🕐 {flowtime.now_label()}"]
     for session in report["sessions"][-4:]:
         lines += ["", f"<b>{session_title(session)}</b>"] + iteration_lines(session)
     if not report["sessions"]:

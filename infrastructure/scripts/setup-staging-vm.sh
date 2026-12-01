@@ -8,6 +8,9 @@ set -euo pipefail
 
 TEAM_STACK_IP="${1:-}"
 
+echo "==> 0. Đặt múi giờ hệ thống sang giờ Việt Nam (Asia/Ho_Chi_Minh)"
+timedatectl set-timezone Asia/Ho_Chi_Minh
+
 echo "==> 1. Cài công cụ hệ thống và Docker"
 apt-get update
 apt-get install -y --no-install-recommends \
@@ -75,6 +78,12 @@ KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 SSH
 systemctl reload ssh || systemctl reload sshd || true
+
+echo "==> 5b. Bật unprivileged userns cho Antigravity CLI (agy --mode auto) trên Ubuntu 24.04"
+if [[ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+  echo "kernel.apparmor_restrict_unprivileged_userns=0" > /etc/sysctl.d/99-agy-userns.conf
+  sysctl -p /etc/sysctl.d/99-agy-userns.conf
+fi
 
 if [[ -n "$TEAM_STACK_IP" ]]; then
   echo "==> 6. Kiểm tra kết nối nội bộ VPC tới team-stack (${TEAM_STACK_IP})"

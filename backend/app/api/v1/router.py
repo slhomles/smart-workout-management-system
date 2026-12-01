@@ -10,8 +10,10 @@ from app.api.v1.endpoints import (
     auth,
     body,
     catalog,
+    catalog_refs_admin,
     dashboard,
     equipment_scans,
+    exercise_admin,
     gallery,
     health,
     media,
@@ -30,8 +32,10 @@ api_v1_router.include_router(audit_logs.router)
 api_v1_router.include_router(auth.router)
 api_v1_router.include_router(body.router)
 api_v1_router.include_router(catalog.router)
+api_v1_router.include_router(catalog_refs_admin.router)
 api_v1_router.include_router(dashboard.router)
 api_v1_router.include_router(equipment_scans.router)
+api_v1_router.include_router(exercise_admin.router)
 api_v1_router.include_router(gallery.router)
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(media.router)

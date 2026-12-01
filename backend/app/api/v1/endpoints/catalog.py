@@ -12,18 +12,19 @@ from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
 from app.schemas.base import ERROR_RESPONSES, Page
 from app.schemas.catalog import (
-    EquipmentQuery,
     EquipmentResponse,
     ExerciseAlternativeResponse,
     ExerciseAlternativesQuery,
     ExerciseDetailResponse,
-    ExerciseSearchQuery,
     ExerciseSummaryResponse,
     MuscleGroupResponse,
-    PlanTemplateQuery,
     PlanTemplateSummaryResponse,
 )
-from app.services import catalog_service, plan_template_service
+from app.schemas.catalog_refs_admin import EquipmentAdminResponse, EquipmentListQuery
+from app.schemas.exercise_admin import ExerciseAdminResponse
+from app.schemas.exercise_admin_list import ExerciseAdminSummaryResponse, ExerciseListQuery
+from app.schemas.plan_template_admin import PlanTemplateAdminSummaryResponse, PlanTemplateListQuery
+from app.services import catalog_service, equipment_admin_service, exercise_admin_query, plan_template_admin_service
 
 router = APIRouter()
 exercises_router = APIRouter(prefix="/exercises", tags=["Exercises"])
@@ -35,49 +36,54 @@ plan_templates_router = APIRouter(prefix="/plan-templates", tags=["Workouts"])
 # --- Bài tập ---
 @exercises_router.get(
     "",
-    response_model=Page[ExerciseSummaryResponse],
+    response_model=Page[ExerciseAdminSummaryResponse] | Page[ExerciseSummaryResponse],
     status_code=200,
     responses=ERROR_RESPONSES,
-    summary="Tìm và lọc bài tập, sắp theo độ khó tăng dần",
+    summary="Tìm và lọc bài tập, hoặc liệt kê theo trạng thái biên tập",
     description=(
-        "Quyền: `exercise:read`. Chỉ trả bài đã xuất bản, qua `catalog.fn_search_exercises`. "
-        "`q` khớp tên bài, nhóm cơ, thiết bị và từ đồng nghĩa, không phân biệt dấu và hoa thường; "
-        "`muscle_group_id` (lặp param, chọn nhóm cha gồm cả nhóm con) kết hợp `is_primary_only`; "
-        "`available_equipment_id` (lặp param) chỉ giữ bài mà mọi thiết bị bắt buộc đều có sẵn; "
-        "`max_difficulty_rank` giới hạn độ khó. Sắp theo độ khó tăng dần, rồi mức khớp từ khoá, rồi tên; "
-        "không có tham số `sort`. Phân trang cursor (`limit` 1–100, mặc định 20). "
-        "Tham số hoặc cursor sai → 422 `validation_error`."
+        "Quyền: `exercise:read` (thêm `exercise:update` khi truyền `status`). "
+        "Không có `status`: chỉ trả bài đã xuất bản, qua `catalog.fn_search_exercises` "
+        "(`Page[ExerciseSummaryResponse]`); `q` khớp tên bài, nhóm cơ, thiết bị và từ đồng nghĩa; "
+        "`muscle_group_id` kết hợp `is_primary_only`; `available_equipment_id`; `max_difficulty_rank`; "
+        "sắp theo độ khó tăng dần. "
+        "Có `status` (`draft`|`published`|`archived`): trả bài chưa xoá mềm theo trạng thái "
+        "(`Page[ExerciseAdminSummaryResponse]`, keyset `id` giảm dần), không dùng kèm bộ lọc tìm kiếm. "
+        "Thiếu `exercise:update` khi có `status` → 403 `permission_denied`; "
+        "tham số, tổ hợp lọc hoặc cursor sai → 422 `validation_error`."
     ),
 )
 async def search_exercises(
-    query: Annotated[ExerciseSearchQuery, Query()],
-    _: CurrentUser = Depends(require_permission("exercise", "read")),
+    query: Annotated[ExerciseListQuery, Query()],
+    current: CurrentUser = Depends(require_permission("exercise", "read")),
     db: AsyncSession = Depends(get_db),
-) -> Page[ExerciseSummaryResponse]:
-    """Tìm kiếm và lọc đa điều kiện cho bước 1–2 của Wiki."""
-    return await catalog_service.search_exercises(db, query)
+) -> Page[ExerciseAdminSummaryResponse] | Page[ExerciseSummaryResponse]:
+    """Tìm kiếm/lọc bài đã xuất bản (Wiki) hoặc liệt kê theo trạng thái cho biên tập viên."""
+    return await exercise_admin_query.search_or_list_exercises(db, current, query)
 
 
 @exercises_router.get(
     "/{id_or_slug}",
-    response_model=ExerciseDetailResponse,
+    response_model=ExerciseAdminResponse | ExerciseDetailResponse,
     status_code=200,
     responses=ERROR_RESPONSES,
     summary="Chi tiết kỹ thuật bài tập theo id hoặc slug",
     description=(
-        "Quyền: `exercise:read`. `id_or_slug` toàn chữ số thì tra theo `id`, ngược lại tra theo `slug`. "
-        "Gồm độ khó, nhóm cơ kèm vai trò và tỷ lệ kích hoạt, thiết bị (bắt buộc trước, tuỳ chọn sau), các bước, "
-        "lỗi sai thường gặp và metadata media minh hoạ (`media_id`, không có URL). "
-        "Bài không tồn tại, chưa xuất bản, đã lưu trữ hoặc đã xoá → 404 `exercise_not_found`."
+        "Quyền: `exercise:read` (người có `exercise:update` xem được mọi trạng thái chưa xoá mềm). "
+        "`id_or_slug` toàn chữ số thì tra theo `id`, ngược lại tra theo `slug`. "
+        "Người có `exercise:update` nhận `ExerciseAdminResponse` (thêm `status`, `published_at`, `created_at`, "
+        "`updated_at`, `alternatives`); người khác nhận `ExerciseDetailResponse`, chỉ bài đã xuất bản. "
+        "Gồm độ khó, nhóm cơ, thiết bị (bắt buộc trước, tuỳ chọn sau), các bước, lỗi sai thường gặp và metadata "
+        "media minh hoạ (`media_id`, không có URL). "
+        "Không tìm thấy hoặc không đủ quyền xem trạng thái → 404 `exercise_not_found`."
     ),
 )
 async def get_exercise_detail(
     id_or_slug: Annotated[str, Path(description="`id` (số nguyên) hoặc `slug` của bài tập, vd `dumbbell-row`")],
-    _: CurrentUser = Depends(require_permission("exercise", "read")),
+    current: CurrentUser = Depends(require_permission("exercise", "read")),
     db: AsyncSession = Depends(get_db),
-) -> ExerciseDetailResponse:
-    """Chi tiết kỹ thuật cho bước 3 của Wiki."""
-    return await catalog_service.get_exercise_detail(db, id_or_slug)
+) -> ExerciseAdminResponse | ExerciseDetailResponse:
+    """Chi tiết kỹ thuật bài tập (kèm thông tin biên tập nếu có quyền `exercise:update`)."""
+    return await exercise_admin_query.get_exercise_detail(db, current, id_or_slug)
 
 
 @exercises_router.get(
@@ -131,47 +137,56 @@ async def list_muscle_groups(
 # --- Thiết bị ---
 @equipment_router.get(
     "",
-    response_model=Page[EquipmentResponse],
+    response_model=Page[EquipmentAdminResponse] | Page[EquipmentResponse],
     status_code=200,
     responses=ERROR_RESPONSES,
     summary="Danh sách thiết bị kèm nhóm thiết bị và từ đồng nghĩa",
     description=(
-        "Quyền: `equipment:read`. Bỏ thiết bị đã xoá mềm; sắp theo `id` tăng dần, phân trang cursor "
-        "(`limit` 1–100, mặc định 20). Lọc tuỳ chọn `category_id`; nhóm không tồn tại trả `data=[]`. "
-        "`synonyms` chỉ gồm từ đồng nghĩa, không có nhãn AI. Tham số hoặc cursor sai → 422 `validation_error`."
+        "Quyền: `equipment:read` (thêm `equipment:manage` khi truyền `include_aliases=true`). "
+        "Bỏ thiết bị đã xoá mềm; sắp theo `id` tăng dần, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "Lọc tuỳ chọn `category_id`; nhóm không tồn tại trả `data=[]`. "
+        "Khi `include_aliases=false` (mặc định): trả `Page[EquipmentResponse]`, `synonyms` chỉ gồm từ đồng nghĩa, "
+        "không có nhãn AI. Khi `include_aliases=true`: trả `Page[EquipmentAdminResponse]` kèm đủ `aliases` "
+        "(`synonym` và `ai_label`), `created_at`, `updated_at`. "
+        "Thiếu `equipment:manage` khi `include_aliases=true` → 403 `permission_denied`; "
+        "tham số hoặc cursor sai → 422 `validation_error`."
     ),
 )
 async def list_equipment(
-    query: Annotated[EquipmentQuery, Query()],
-    _: CurrentUser = Depends(require_permission("equipment", "read")),
+    query: Annotated[EquipmentListQuery, Query()],
+    current: CurrentUser = Depends(require_permission("equipment", "read")),
     db: AsyncSession = Depends(get_db),
-) -> Page[EquipmentResponse]:
-    """Danh sách thiết bị cho bộ lọc "thiết bị sẵn có" của Wiki."""
-    return await catalog_service.list_equipment(db, query)
+) -> Page[EquipmentAdminResponse] | Page[EquipmentResponse]:
+    """Danh sách thiết bị cho Wiki (`include_aliases=false`) hoặc biên tập quản trị (`include_aliases=true`)."""
+    return await equipment_admin_service.list_equipment(db, current, query)
 
 
 # --- Giáo án mẫu ---
 @plan_templates_router.get(
     "",
-    response_model=Page[PlanTemplateSummaryResponse],
+    response_model=Page[PlanTemplateAdminSummaryResponse] | Page[PlanTemplateSummaryResponse],
     status_code=200,
     responses=ERROR_RESPONSES,
-    summary="Danh sách giáo án mẫu đang áp dụng",
+    summary="Danh sách giáo án mẫu đang áp dụng hoặc lọc theo trạng thái",
     description=(
-        "Quyền: `plan_template:read`. Chỉ trả giáo án mẫu (không thuộc user nào) đang áp dụng, chưa xoá; "
-        "sắp theo `created_at` giảm dần rồi `id`, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "Quyền: `plan_template:read` (thêm `plan_template:manage` khi truyền `status`). "
+        "Không có `status`: chỉ trả giáo án mẫu (không thuộc user nào) đang áp dụng (`active`), chưa xoá "
+        "(`Page[PlanTemplateSummaryResponse]`). Có `status` (`draft`|`active`|`archived`): trả giáo án mẫu "
+        "chưa xoá theo trạng thái (`Page[PlanTemplateAdminSummaryResponse]`, thêm `status`, `updated_at`). "
+        "Sắp theo `created_at` giảm dần rồi `id`, phân trang cursor (`limit` 1–100, mặc định 20). "
         "Lọc tuỳ chọn `goal_type_id`, `difficulty_level_id`; giá trị không tồn tại trả `data=[]`. "
         "Chỉ trả `goal_type_id`: tên loại mục tiêu tra qua `GET /api/v1/body/goal-types`. "
-        "`day_count` là số buổi trong một chu kỳ. Tham số hoặc cursor sai → 422 `validation_error`."
+        "`day_count` là số buổi trong một chu kỳ. Thiếu `plan_template:manage` khi có `status` → 403 "
+        "`permission_denied`; tham số hoặc cursor sai → 422 `validation_error`."
     ),
 )
 async def list_plan_templates(
-    query: Annotated[PlanTemplateQuery, Query()],
-    _: CurrentUser = Depends(require_permission("plan_template", "read")),
+    query: Annotated[PlanTemplateListQuery, Query()],
+    current: CurrentUser = Depends(require_permission("plan_template", "read")),
     db: AsyncSession = Depends(get_db),
-) -> Page[PlanTemplateSummaryResponse]:
-    """Giáo án mẫu để người dùng chọn trước khi nhân bản thành giáo án cá nhân."""
-    return await plan_template_service.list_plan_templates(db, query)
+) -> Page[PlanTemplateAdminSummaryResponse] | Page[PlanTemplateSummaryResponse]:
+    """Giáo án mẫu công khai (không có `status`) hoặc danh sách theo trạng thái cho quản trị viên."""
+    return await plan_template_admin_service.list_plan_templates(db, current, query)
 
 
 # include_router chép route tại thời điểm gọi, nên phải đặt sau khi router con đã khai báo đủ route.

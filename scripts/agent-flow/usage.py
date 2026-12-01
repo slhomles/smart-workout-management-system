@@ -7,11 +7,12 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import subprocess
 import time
 from pathlib import Path
+
+import flowtime
 
 ALERT_LEVELS = (0.8, 0.9, 0.95)  # cảnh báo riêng khi % đã dùng vượt các mức này (mỗi mức một lần)
 WINDOW_NAMES = {"five_hour": "5 giờ", "seven_day": "7 ngày"}
@@ -84,12 +85,7 @@ def windows(info: dict | None) -> dict[str, dict]:
 
 
 def _reset_text(epoch) -> str:
-    try:
-        when = dt.datetime.fromtimestamp(int(epoch))
-    except (TypeError, ValueError, OSError):
-        return "?"
-    same_day = when.date() == dt.date.today()
-    return when.strftime("%H:%M") if same_day else when.strftime("%H:%M %d/%m")
+    return flowtime.clock(epoch)
 
 
 def format_quota(info: dict | None) -> str:
