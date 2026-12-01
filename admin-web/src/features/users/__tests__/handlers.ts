@@ -7,7 +7,10 @@ import type { MeResponse } from '@/types/auth';
 import type { UserAdminOut } from '../types';
 
 export const USERS_ENDPOINT = '/users';
+export const USER_DETAIL_ENDPOINT = '/users/:userId';
+export const USER_ROLES_ENDPOINT = '/users/:userId/roles';
 
+export const ADMIN_USER_ID = '5eed0000-0000-4000-8000-000000000001';
 export const DEMO_USER_ID = '5eed0000-0000-4000-8000-000000000003';
 export const EDITOR_USER_ID = '5eed0000-0000-4000-8000-000000000002';
 export const LOCKED_USER_ID = '5eed0000-0000-4000-8000-000000000012';
@@ -58,6 +61,26 @@ export function createUsersHandler(
   }
   const payload = responseOrResolver ?? createUserPage();
   return http.get(apiUrl(USERS_ENDPOINT), () => HttpResponse.json(payload));
+}
+
+export function createUserDetailHandler(
+  userOrResolver?: UserAdminOut | HttpResponseResolver,
+) {
+  if (typeof userOrResolver === 'function') {
+    return http.get(apiUrl(USER_DETAIL_ENDPOINT), userOrResolver);
+  }
+  const payload = userOrResolver ?? createUserFixture();
+  return http.get(apiUrl(USER_DETAIL_ENDPOINT), () => HttpResponse.json(payload));
+}
+
+export function createUpdateRolesHandler(
+  userOrResolver?: UserAdminOut | HttpResponseResolver,
+) {
+  if (typeof userOrResolver === 'function') {
+    return http.put(apiUrl(USER_ROLES_ENDPOINT), userOrResolver);
+  }
+  const payload = userOrResolver ?? createUserFixture();
+  return http.put(apiUrl(USER_ROLES_ENDPOINT), () => HttpResponse.json(payload));
 }
 
 export function setupAuthenticatedSession(persona: MeResponse): void {
