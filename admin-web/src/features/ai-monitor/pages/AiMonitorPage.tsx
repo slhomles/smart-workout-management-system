@@ -1,0 +1,125 @@
+/** Trang Giám sát AI: hiển thị hàng đợi job phân tích video với phân trang cursor. */
+import { Alert } from 'antd';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { PageHeader, useCursorPagination } from '@/components/common';
+import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
+import { getErrorCode } from '@/services/api/errors';
+import type { Page } from '@/types/api';
+import { AiJobTable } from '../components/AiJobTable';
+import { useAdminVideoJobs } from '../hooks';
+import type { AdminVideoJob, AiJobFilters } from '../types';
+import { parseAiJobFilters } from '../utils';
+
+function buildFilterKey(filters: AiJobFilters): string {
+  return [filters.status ?? '', filters.from ?? '', filters.to ?? ''].join('|');
+}
+
+function useFilterSyncedPagination(filterKey: string) {
+  const pagination = useCursorPagination();
+  const [trackedKey, setTrackedKey] = useState(filterKey);
+
+  // Khi bộ lọc trên URL đổi, đặt lại cursor ngay trong lần render hiện tại để tránh gửi cursor cũ.
+  if (trackedKey !== filterKey) {
+    setTrackedKey(filterKey);
+    pagination.reset();
+  }
+
+  const isSynced = trackedKey === filterKey;
+  return {
+    cursor: isSynced ? pagination.cursor : null,
+    hasPrev: isSynced ? pagination.hasPrev : false,
+    goNext: pagination.goNext,
+    goPrev: pagination.goPrev,
+    reset: pagination.reset,
+  };
+}
+
+function InvalidDateRangeAlert() {
+  return (
+    <Alert
+      type="error"
+      showIcon
+      role="alert"
+      title="Khoảng ngày không hợp lệ"
+      description="Vui lòng kiểm tra định dạng ngày (YYYY-MM-DD) và đảm bảo ngày bắt đầu không lớn hơn ngày kết thúc."
+    />
+  );
+}
+
+type AiMonitorBodyProps = {
+  isDateRangeValid: boolean;
+  page?: Page<AdminVideoJob>;
+  isLoading: boolean;
+  error?: unknown;
+  hasPrev: boolean;
+  onRetry: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+};
+
+function AiMonitorBody({
+  isDateRangeValid,
+  page,
+  isLoading,
+  error,
+  hasPrev,
+  onRetry,
+  onPrev,
+  onNext,
+}: AiMonitorBodyProps) {
+  if (!isDateRangeValid) {
+    return <InvalidDateRangeAlert />;
+  }
+  return (
+    <AiJobTable
+      data={page?.data}
+      loading={isLoading}
+      error={error}
+      onRetry={onRetry}
+      hasPrev={hasPrev}
+      pagination={page?.pagination}
+      onPrev={onPrev}
+      onNext={onNext}
+    />
+  );
+}
+
+function isPermissionDeniedError(isDateRangeValid: boolean, isError: boolean, error: unknown) {
+  return isDateRangeValid && isError && getErrorCode(error) === 'permission_denied';
+}
+
+export function AiMonitorPage() {
+  const [searchParams] = useSearchParams();
+  const { filters, isDateRangeValid } = parseAiJobFilters(searchParams);
+  const { cursor, hasPrev, goNext, goPrev } = useFilterSyncedPagination(buildFilterKey(filters));
+
+  const { data, error, isError, isPending, isFetching, refetch } = useAdminVideoJobs(
+    filters,
+    cursor,
+    true,
+    { enabled: isDateRangeValid },
+  );
+
+  if (isPermissionDeniedError(isDateRangeValid, isError, error)) {
+    return <ForbiddenPage />;
+  }
+
+  return (
+    <div>
+      <PageHeader title="Giám sát AI" />
+      <AiMonitorBody
+        isDateRangeValid={isDateRangeValid}
+        page={data}
+        isLoading={isPending}
+        error={isError && !isFetching ? error : undefined}
+        hasPrev={hasPrev}
+        onRetry={() => {
+          void refetch();
+        }}
+        onPrev={goPrev}
+        onNext={() => goNext(data?.pagination.next_cursor ?? null)}
+      />
+    </div>
+  );
+}

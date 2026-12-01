@@ -1,7 +1,9 @@
 /** Fixture và MSW handler dùng chung cho bộ test của feature giám sát AI. */
 import { http, HttpResponse, type HttpResponseResolver } from 'msw';
-import { apiUrl } from '@/test';
+import { saveSessionTokens } from '@/services/api/session';
+import { apiUrl, server } from '@/test';
 import type { Page, Pagination } from '@/types/api';
+import type { MeResponse } from '@/types/auth';
 import type { AdminVideoJob } from '../types';
 
 export const AI_VIDEO_JOBS_ENDPOINT = '/ai/video-jobs';
@@ -87,4 +89,13 @@ export function createRetryHandler(
     error_message: null,
   };
   return http.post(apiUrl(AI_VIDEO_JOB_RETRY_ENDPOINT), () => HttpResponse.json(payload));
+}
+
+export function setupAuthenticatedSession(persona: MeResponse) {
+  saveSessionTokens({
+    access_token: `acc-${persona.id}`,
+    refresh_token: `ref-${persona.id}`,
+    device_id: `dev-${persona.id}`,
+  });
+  server.use(http.get(apiUrl('/auth/me'), () => HttpResponse.json(persona)));
 }
