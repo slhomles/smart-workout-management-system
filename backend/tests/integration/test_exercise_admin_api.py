@@ -818,3 +818,222 @@ async def test_delete_publish_archive_demo_missing_permission_returns_403(
     res = await client.request(method, f"{EXERCISES_URL}/{draft_id}{suffix}", headers=await auth_headers("demo"))
     _err(res, 403, "permission_denied")
     assert await _count_audit(db, resource_id=str(draft_id)) == audit_before
+
+
+# --- GET /api/v1/exercises?status= và GET /api/v1/exercises/{id_or_slug} (theo quyền) ---
+EXERCISE_DETAIL_KEYS = {
+    "id",
+    "slug",
+    "name",
+    "name_en",
+    "description",
+    "category",
+    "mechanic",
+    "force_type",
+    "is_unilateral",
+    "met_value",
+    "supports_ai_tracking",
+    "difficulty",
+    "muscles",
+    "equipment",
+    "instructions",
+    "mistakes",
+    "media",
+}
+ADMIN_DETAIL_KEYS = EXERCISE_DETAIL_KEYS | {"status", "published_at", "created_at", "updated_at", "alternatives"}
+ADMIN_SUMMARY_KEYS = {
+    "id",
+    "slug",
+    "name",
+    "name_en",
+    "category",
+    "status",
+    "difficulty_code",
+    "difficulty_name",
+    "difficulty_rank",
+    "thumbnail_media_id",
+    "published_at",
+    "updated_at",
+}
+
+
+async def _collect_pages(
+    client: AsyncClient, params: dict[str, Any], headers: dict[str, str]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Duyệt toàn bộ các trang của `GET /api/v1/exercises` qua `next_cursor`."""
+    items: list[dict[str, Any]] = []
+    cursor: str | None = None
+    last_pagination: dict[str, Any] = {}
+    limit = int(params.get("limit", 20))
+    for _ in range(200):
+        page_params = {**params, "cursor": cursor} if cursor is not None else dict(params)
+        res = await client.get(EXERCISES_URL, params=page_params, headers=headers)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert set(body) == {"data", "pagination"}
+        assert len(body["data"]) <= limit
+        items.extend(body["data"])
+        last_pagination = body["pagination"]
+        if not last_pagination["has_more"]:
+            break
+        cursor = last_pagination["next_cursor"]
+        assert isinstance(cursor, str)
+    return items, last_pagination
+
+
+def _assert_admin_summary_item(item: dict[str, Any], expected_status: str) -> None:
+    """Kiểm tra một phần tử `ExerciseAdminSummaryResponse` có đủ 12 key, đúng trạng thái và thời gian UTC."""
+    assert (set(item), item["status"], item["updated_at"].endswith("Z")) == (
+        ADMIN_SUMMARY_KEYS,
+        expected_status,
+        True,
+    )
+    published_at = item["published_at"]
+    assert published_at is None or published_at.endswith("Z")
+
+
+@pytest.mark.tc("ADEX-16")
+async def test_get_exercise_detail_editor_sees_draft_archived_and_rejects_deleted(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    archived_id = await _exercise_id(db, "test-archived-exercise")
+    headers = await auth_headers("editor")
+
+    draft_res = await client.get(f"{EXERCISES_URL}/test-draft-exercise", headers=headers)
+    assert draft_res.status_code == 200, draft_res.text
+    draft_body = draft_res.json()
+    assert (
+        set(draft_body),
+        draft_body["status"],
+        draft_body["published_at"],
+        draft_body["created_at"].endswith("Z"),
+        draft_body["updated_at"].endswith("Z"),
+    ) == (ADMIN_DETAIL_KEYS, "draft", None, True, True)
+
+    archived_res = await client.get(f"{EXERCISES_URL}/{archived_id}", headers=headers)
+    assert archived_res.status_code == 200, archived_res.text
+    archived_body = archived_res.json()
+    assert (
+        set(archived_body),
+        archived_body["status"],
+        isinstance(archived_body["published_at"], str) and archived_body["published_at"].endswith("Z"),
+    ) == (ADMIN_DETAIL_KEYS, "archived", True)
+
+    _err(await client.get(f"{EXERCISES_URL}/test-deleted-exercise", headers=headers), 404, "exercise_not_found")
+
+
+@pytest.mark.tc("ADEX-16")
+async def test_get_exercise_detail_editor_sees_curated_alternatives_on_published(
+    client: AsyncClient, auth_headers
+):
+    res = await client.get(f"{EXERCISES_URL}/dumbbell-row", headers=await auth_headers("editor"))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (set(body), body["status"]) == (ADMIN_DETAIL_KEYS, "published")
+    alt_slugs = {item["slug"] for item in body["alternatives"]}
+    assert {"barbell-row", "seated-cable-row"}.issubset(alt_slugs)
+
+
+@pytest.mark.tc("ADEX-16")
+async def test_get_exercise_detail_demo_receives_exact_public_detail_keys(
+    client: AsyncClient, auth_headers
+):
+    res = await client.get(f"{EXERCISES_URL}/dumbbell-row", headers=await auth_headers("demo"))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body) == EXERCISE_DETAIL_KEYS
+    assert "status" not in body
+    assert "alternatives" not in body
+
+
+@pytest.mark.tc("ADEX-17")
+async def test_list_exercises_by_status_draft_returns_admin_summary(
+    client: AsyncClient, auth_headers
+):
+    res = await client.get(
+        EXERCISES_URL, params={"status": "draft", "limit": 100}, headers=await auth_headers("editor")
+    )
+    assert res.status_code == 200, res.text
+    items = res.json()["data"]
+    slugs = {item["slug"] for item in items}
+    assert ("test-draft-exercise" in slugs, "test-deleted-exercise" not in slugs) == (True, True)
+    for item in items:
+        _assert_admin_summary_item(item, "draft")
+
+
+@pytest.mark.tc("ADEX-17")
+async def test_list_exercises_by_status_archived_returns_admin_summary(
+    client: AsyncClient, auth_headers
+):
+    res = await client.get(
+        EXERCISES_URL, params={"status": "archived", "limit": 100}, headers=await auth_headers("editor")
+    )
+    assert res.status_code == 200, res.text
+    items = res.json()["data"]
+    assert "test-archived-exercise" in {item["slug"] for item in items}
+    for item in items:
+        _assert_admin_summary_item(item, "archived")
+
+
+@pytest.mark.tc("ADEX-17")
+async def test_list_exercises_by_status_draft_paginates_all_non_deleted_drafts(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    items, last_page = await _collect_pages(
+        client, {"status": "draft", "limit": 1}, await auth_headers("editor")
+    )
+    assert last_page == {"has_more": False, "next_cursor": None}
+    ids = [item["id"] for item in items]
+    expected_ids = {
+        int(row)
+        for row in (
+            await db.execute(
+                text("SELECT id FROM catalog.exercises WHERE status = 'draft' AND deleted_at IS NULL")
+            )
+        ).scalars().all()
+    }
+    assert (len(ids) == len(set(ids)), set(ids)) == (True, expected_ids)
+
+
+@pytest.mark.tc("ADEX-17")
+async def test_list_exercises_editor_without_status_keeps_public_behavior(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    items, last_page = await _collect_pages(client, {"limit": 100}, await auth_headers("editor"))
+    assert last_page == {"has_more": False, "next_cursor": None}
+    expected_count = int(
+        (
+            await db.scalar(
+                text("SELECT count(*) FROM catalog.exercises WHERE status = 'published' AND deleted_at IS NULL")
+            )
+        )
+        or 0
+    )
+    assert (len(items), all("status" not in item for item in items)) == (expected_count, True)
+
+
+@pytest.mark.tc("ADEX-18")
+async def test_list_exercises_with_status_demo_returns_403_permission_denied(
+    client: AsyncClient, auth_headers
+):
+    res = await client.get(EXERCISES_URL, params={"status": "draft"}, headers=await auth_headers("demo"))
+    _err(res, 403, "permission_denied")
+
+
+@pytest.mark.tc("ADEX-18")
+@pytest.mark.parametrize(
+    ("params", "expected_field"),
+    [
+        ({"status": "foo"}, "status"),
+        ({"status": "draft", "q": "test"}, "status"),
+        ({"status": "draft", "cursor": "!!!khong-phai-cursor"}, "cursor"),
+    ],
+    ids=["invalid_status", "status_with_search_query", "invalid_cursor"],
+)
+async def test_list_exercises_with_status_invalid_params_returns_422_validation_error(
+    client: AsyncClient, auth_headers, params: dict[str, Any], expected_field: str
+):
+    res = await client.get(EXERCISES_URL, params=params, headers=await auth_headers("editor"))
+    err = _err(res, 422, "validation_error")
+    fields = [detail["field"] for detail in err["details"]]
+    assert expected_field in fields, f"mong đợi field '{expected_field}' trong {fields}"
