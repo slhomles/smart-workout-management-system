@@ -1,8 +1,18 @@
-/** Integration tests cho DashboardPage: tải mặc định, KPI, biểu đồ, skeleton và trạng thái rỗng (ADMD-05, ADMD-06, ADMD-10, ADMD-11). */
+/** Integration tests cho DashboardPage và registry/RBAC (ADMD-03, ADMD-04, ADMD-05, ADMD-06, ADMD-10, ADMD-11). */
 import { screen, waitFor, within } from '@testing-library/react';
-import { HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithProviders, server } from '@/test';
+import { buildAppRoutes } from '@/app/router';
+import { saveSessionTokens } from '@/services/api/session';
+import {
+  ADMIN_ME,
+  EDITOR_ME,
+  apiUrl,
+  renderRouterWithProviders,
+  renderWithProviders,
+  server,
+} from '@/test';
+import type { MeResponse } from '@/types/auth';
 import { DashboardPage } from '../pages/DashboardPage';
 import { buildAiUsageChartSummary, buildWorkoutChartSummary } from '../utils';
 import {
@@ -172,5 +182,96 @@ describe('DashboardPage — tải dữ liệu, KPI, biểu đồ và trạng th�
     const emptyDescriptions = screen.getAllByText(/Chưa có dữ liệu.*khoảng ngày khác/i);
     expect(emptyDescriptions).toHaveLength(2);
     expect(container.querySelectorAll('.recharts-wrapper')).toHaveLength(0);
+  });
+});
+
+function setupAuthenticatedSession(persona: MeResponse) {
+  saveSessionTokens({
+    access_token: `acc-${persona.id}`,
+    refresh_token: `ref-${persona.id}`,
+    device_id: `dev-${persona.id}`,
+  });
+  server.use(http.get(apiUrl('/auth/me'), () => HttpResponse.json(persona)));
+}
+
+describe('Dashboard feature registry, sidebar và phân quyền route', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('recharts-responsive-container') ? 640 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('recharts-responsive-container') ? 300 : 0;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('ADMD-03 (a) với ADMIN_ME: sidebar có mục "Tổng quan", / tự chuyển tới /dashboard và hiển thị h1 "Tổng quan"', async () => {
+    setupAuthenticatedSession(ADMIN_ME);
+    server.use(createSystemSummaryHandler(createSystemSummaryFixture()));
+
+    const { router } = renderRouterWithProviders(buildAppRoutes(), {
+      initialEntries: ['/'],
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Tổng quan' }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/dashboard');
+    });
+
+    const sidebar = screen.getByRole('navigation', { name: 'Điều hướng chính' });
+    expect(within(sidebar).getByText('Tổng quan')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('region', { name: 'Chỉ số tổng quan hệ thống' }),
+    ).toBeInTheDocument();
+  });
+
+  it('ADMD-03 (b) với EDITOR_ME: sidebar không hiển thị mục "Tổng quan" khi truy cập /', async () => {
+    setupAuthenticatedSession(EDITOR_ME);
+    server.use(createSystemSummaryHandler(createSystemSummaryFixture()));
+
+    const { router } = renderRouterWithProviders(buildAppRoutes(), {
+      initialEntries: ['/'],
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Bảng điều khiển quản trị' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+
+    const sidebar = screen.getByRole('navigation', { name: 'Điều hướng chính' });
+    expect(within(sidebar).queryByText('Tổng quan')).toBeNull();
+    expect(screen.queryByText('Tổng quan')).toBeNull();
+  });
+
+  it('ADMD-04 với EDITOR_ME: mở thẳng /dashboard hiển thị trang 403 và không gọi /reports/system-summary', async () => {
+    setupAuthenticatedSession(EDITOR_ME);
+    const summarySpy = vi.fn();
+    server.use(
+      createSystemSummaryHandler(() => {
+        summarySpy();
+        return HttpResponse.json(createSystemSummaryFixture());
+      }),
+    );
+
+    renderRouterWithProviders(buildAppRoutes(), {
+      initialEntries: ['/dashboard'],
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Không có quyền truy cập' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Bạn không có quyền thực hiện thao tác này'),
+    ).toBeInTheDocument();
+    expect(summarySpy).toHaveBeenCalledTimes(0);
   });
 });
