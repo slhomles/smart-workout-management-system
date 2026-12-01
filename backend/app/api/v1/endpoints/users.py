@@ -1,16 +1,15 @@
 """Endpoint /users: quản trị người dùng (doc 04 §4.10). Chỉ nhận request, gọi service, trả kết quả."""
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
-from app.models.enums import UserStatus
 from app.schemas.base import ERROR_RESPONSES, ErrorResponse, Page
-from app.schemas.user import UpdateUserRolesRequest, UserAdminOut
+from app.schemas.user import UpdateUserRolesRequest, UserAdminOut, UserListQuery
 from app.services import user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -47,7 +46,10 @@ LIST_USERS_RESPONSES: dict[int | str, dict[str, Any]] = {
     **USER_READ_RESPONSES,
     422: {
         "model": ErrorResponse,
-        "description": "validation_error (`limit` ngoài 1–100, `cursor` hỏng, `status` sai)",
+        "description": (
+            "validation_error (`limit` ngoài 1–100, `cursor` hỏng, "
+            "`status` hoặc `role` sai, `q` dài quá 100 ký tự)"
+        ),
     },
 }
 
@@ -100,20 +102,18 @@ LOCK_USER_RESPONSES: dict[int | str, dict[str, Any]] = {
     description=(
         "Quyền: permission **`user:read`**. Chỉ gồm user chưa xoá mềm, sắp xếp `created_at` giảm dần; "
         "phân trang cursor (`limit` 1–100, mặc định 20; `cursor` lấy từ `next_cursor`). "
-        "Lọc tuỳ chọn `status` (`pending_verification`, `active`, `locked`, `disabled`). "
-        "`roles` chỉ gồm role còn hiệu lực."
+        "Lọc tuỳ chọn `q` (tìm theo `email`/`display_name`, không phân biệt hoa thường và dấu tiếng Việt), "
+        "`role` (`admin`, `content_editor`, `user` — chỉ tính vai trò còn hiệu lực), "
+        "`status` (`pending_verification`, `active`, `locked`, `disabled`). "
+        "`roles` trong kết quả chỉ gồm role còn hiệu lực."
     ),
 )
 async def list_users(
-    status: UserStatus | None = Query(
-        None, description="Lọc theo trạng thái tài khoản"
-    ),
-    limit: int = Query(20, ge=1, le=100),
-    cursor: str | None = Query(None, description="`next_cursor` của trang trước"),
+    query: Annotated[UserListQuery, Query()],
     _: CurrentUser = Depends(READ_USERS),
     db: AsyncSession = Depends(get_db),
 ) -> Page[UserAdminOut]:
-    return await user_service.list_users(db, status=status, limit=limit, cursor=cursor)
+    return await user_service.list_users(db, query=query)
 
 
 @router.get(

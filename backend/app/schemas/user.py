@@ -8,6 +8,36 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.models.enums import RoleCode, UnitSystem, UserStatus
 
 
+class UserListQuery(BaseModel):
+    """Query param của `GET /users`: tìm kiếm `q`, lọc `role`/`status` và phân trang cursor."""
+
+    q: str | None = Field(
+        None,
+        max_length=100,
+        description=(
+            "Từ khoá tìm theo email hoặc tên hiển thị (không dấu, không phân biệt hoa thường); "
+            "rỗng sau khi bỏ khoảng trắng = không lọc"
+        ),
+    )
+    role: RoleCode | None = Field(
+        None,
+        description="Lọc theo vai trò còn hiệu lực (`admin`, `content_editor`, `user`)",
+    )
+    status: UserStatus | None = Field(
+        None, description="Lọc theo trạng thái tài khoản"
+    )
+    limit: int = Field(20, ge=1, le=100, description="Số phần tử mỗi trang (1–100)")
+    cursor: str | None = Field(None, description="`next_cursor` của trang trước")
+
+    @field_validator("q")
+    @classmethod
+    def _strip_q(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
 class UpdateUserRolesRequest(BaseModel):
     """
     Body `PUT /users/{user_id}/roles`: tập role mới thay thế toàn bộ tập cũ (doc 04 §4.10).

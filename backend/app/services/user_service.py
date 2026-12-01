@@ -12,7 +12,7 @@ from app.crud import auth as crud
 from app.models.auth import User, UserProfile
 from app.models.enums import RoleCode, TokenRevokeReason, UserStatus
 from app.schemas.base import Page, build_page, decode_keyset_cursor
-from app.schemas.user import UserAdminOut
+from app.schemas.user import UserAdminOut, UserListQuery
 from app.services import audit_service, permission_service
 
 logger = logging.getLogger("app.users")
@@ -51,22 +51,25 @@ async def _admin_out(
 
 
 async def list_users(
-    db: AsyncSession, *, status: UserStatus | None, limit: int, cursor: str | None
+    db: AsyncSession, *, query: UserListQuery
 ) -> Page[UserAdminOut]:
     """
     Danh sách user chưa xoá mềm, keyset `(created_at DESC, id DESC)`; lấy `limit + 1` dòng để biết `has_more`.
+    Hỗ trợ lọc tuỳ chọn `q` (email/display_name không dấu), `role` (còn hiệu lực), `status`.
     Cursor hỏng → 422 `validation_error` (field `cursor`).
     """
-    after = decode_keyset_cursor(cursor, "created_at")
+    after = decode_keyset_cursor(query.cursor, "created_at")
+    filters = crud.UserListFilter(q=query.q, role=query.role, status=query.status)
     rows = await crud.list_users_with_profiles(
-        db, status=status, after=after, limit=limit + 1
+        db, filters=filters, after=after, limit=query.limit + 1
     )
     items = {
-        user.id: await _admin_out(db, user, profile) for user, profile in rows[:limit]
+        user.id: await _admin_out(db, user, profile)
+        for user, profile in rows[: query.limit]
     }
     return build_page(
         rows,
-        limit,
+        query.limit,
         to_item=lambda row: items[row[0].id],
         cursor_of=lambda row: {
             "created_at": row[0].created_at.isoformat(),
