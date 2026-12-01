@@ -126,7 +126,7 @@ jobs:
           retention-days: 30
 
       - name: Publish rolling APK to GitHub Release
-        if: ${{ inputs.publish_release != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release != false }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
