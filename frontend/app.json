@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "vn.smartworkout.app"
+      "bundleIdentifier": "vn.smartworkout.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "vn.smartworkout.app",
@@ -39,9 +42,17 @@
       ],
       "expo-asset",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ứng dụng cần quyền thư viện ảnh để chọn ảnh thiết bị và ảnh tiến độ",
+          "cameraPermission": "Ứng dụng cần camera để chụp ảnh thiết bị, ảnh tiến độ và để AI chỉnh tư thế",
+          "microphonePermission": false
+        }
+      ],
+      [
         "react-native-vision-camera",
         {
-          "cameraPermissionText": "Ứng dụng cần camera để AI đếm rep và chỉnh tư thế",
+          "cameraPermissionText": "Ứng dụng cần camera để chụp ảnh thiết bị, ảnh tiến độ và để AI chỉnh tư thế",
           "enableMicrophonePermission": false,
           "enableFrameProcessors": true
         }

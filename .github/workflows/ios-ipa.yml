@@ -1,0 +1,235 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/app.json"
+      - "frontend/app.config.js"
+      - "frontend/eas.json"
+      - ".github/workflows/ios-ipa.yml"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Kênh EAS Update nhúng vào IPA (mặc định: preview)"
+        required: false
+        type: choice
+        options:
+          - preview
+          - production
+        default: preview
+      publish_release:
+        description: "Cập nhật link tải IPA chưa ký tại GitHub Release (ios-preview)"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CHANNEL: ${{ inputs.channel || 'preview' }}
+      STAGING_APP_DOMAIN: ${{ vars.STAGING_APP_DOMAIN }}
+      EXPO_EAS_PROJECT_ID: ${{ vars.EXPO_EAS_PROJECT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate configuration
+        run: |
+          if [[ -z "$STAGING_APP_DOMAIN" ]]; then
+            echo "Thiếu GitHub Repository Variable: STAGING_APP_DOMAIN" >&2
+            exit 1
+          fi
+          if [[ -z "$EXPO_EAS_PROJECT_ID" ]]; then
+            echo "::warning::Chưa đặt EXPO_EAS_PROJECT_ID — IPA vẫn build bình thường nhưng chưa bật tự cập nhật OTA (EAS Update)."
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      # File model MediaPipe không commit vào git (frontend/assets/models/README.md) — tải trước prebuild.
+      - name: Download MediaPipe Pose Landmarker model
+        run: |
+          mkdir -p frontend/assets/models
+          curl -fsSL -o frontend/assets/models/pose_landmarker_full.task \
+            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
+          SIZE="$(stat -f%z frontend/assets/models/pose_landmarker_full.task)"
+          echo "pose_landmarker_full.task: ${SIZE} bytes"
+          if [[ "$SIZE" -lt 1000000 ]]; then
+            echo "File model tải về không hợp lệ (< 1 MB)" >&2
+            exit 1
+          fi
+
+      - name: Run Expo prebuild (iOS)
+        working-directory: frontend
+        env:
+          CI: "1"
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_PUBLIC_API_URL: https://${{ vars.STAGING_APP_DOMAIN }}
+          EXPO_UPDATES_CHANNEL: ${{ inputs.channel || 'preview' }}
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Configure iOS Podfile for MediaPipe and unsigned build
+        working-directory: frontend/ios
+        run: |
+          # Đảm bảo Xcode tìm đúng Node 22 khi bundle JS trong pha Release.
+          echo "export NODE_BINARY=$(command -v node)" > .xcode.env.local
+
+          # MediaPipeTasksVision (react-native-mediapipe-posedetection) yêu cầu static frameworks.
+          node -e '
+            const fs = require("fs");
+            const p = "Podfile.properties.json";
+            const props = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : {};
+            props["ios.useFrameworks"] = "static";
+            fs.writeFileSync(p, JSON.stringify(props, null, 2) + "\n");
+          '
+
+          # Tắt ký bắt buộc trên các Pod resource bundle của Xcode 15/16 khi build unsigned IPA.
+          node -e '
+            const fs = require("fs");
+            let podfile = fs.readFileSync("Podfile", "utf8");
+            const marker = "post_install do |installer|";
+            if (!podfile.includes(marker)) {
+              throw new Error("Không tìm thấy post_install trong Podfile");
+            }
+            const patch = `${marker}
+              installer.pods_project.targets.each do |target|
+                target.build_configurations.each do |config|
+                  config.build_settings["CODE_SIGNING_ALLOWED"] = "NO"
+                  config.build_settings["CODE_SIGNING_REQUIRED"] = "NO"
+                  config.build_settings["EXPANDED_CODE_SIGN_IDENTITY"] = ""
+                end
+              end`;
+            podfile = podfile.replace(marker, patch);
+            fs.writeFileSync("Podfile", podfile);
+          '
+
+          test -s pose_landmarker_full.task
+          echo "OK: pose_landmarker_full.task đã có trong frontend/ios/"
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods
+          key: ${{ runner.os }}-cocoapods-${{ hashFiles('frontend/package-lock.json', 'frontend/app.json') }}
+          restore-keys: |
+            ${{ runner.os }}-cocoapods-
+
+      - name: Install CocoaPods
+        working-directory: frontend/ios
+        env:
+          USE_FRAMEWORKS: static
+          LANG: en_US.UTF-8
+        run: pod install --repo-update
+
+      - name: Build unsigned iOS Release app (arm64)
+        working-directory: frontend/ios
+        env:
+          CI: "1"
+          NODE_OPTIONS: --max-old-space-size=4096
+          EXPO_PUBLIC_API_URL: https://${{ vars.STAGING_APP_DOMAIN }}
+          EXPO_UPDATES_CHANNEL: ${{ inputs.channel || 'preview' }}
+        run: |
+          WORKSPACE="$(ls -d *.xcworkspace | head -n 1)"
+          SCHEME="${WORKSPACE%.xcworkspace}"
+          echo "Building workspace=${WORKSPACE} scheme=${SCHEME}"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+
+      - name: Verify bundle assets and package unsigned IPA
+        run: |
+          APP_PATH="$(find frontend/ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d | head -n 1)"
+          if [[ -z "$APP_PATH" || ! -d "$APP_PATH" ]]; then
+            echo "Không tìm thấy file .app sau khi build" >&2
+            exit 1
+          fi
+          echo "Found app bundle: $APP_PATH"
+
+          test -s "${APP_PATH}/main.jsbundle"
+          echo "OK: main.jsbundle đã nhúng trong .app"
+
+          test -s "${APP_PATH}/pose_landmarker_full.task"
+          echo "OK: pose_landmarker_full.task đã nhúng trong .app"
+
+          /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "${APP_PATH}/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSPhotoLibraryUsageDescription" "${APP_PATH}/Info.plist"
+          if [[ -n "$EXPO_EAS_PROJECT_ID" && -f "${APP_PATH}/Expo.plist" ]]; then
+            /usr/libexec/PlistBuddy -c "Print" "${APP_PATH}/Expo.plist"
+          fi
+
+          rm -rf ipa-stage && mkdir -p ipa-stage/Payload
+          ditto "$APP_PATH" "ipa-stage/Payload/$(basename "$APP_PATH")"
+          (cd ipa-stage && zip -qry "../smart-workout-${CHANNEL}-unsigned.ipa" Payload)
+          ls -lh "smart-workout-${CHANNEL}-unsigned.ipa"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-workout-${{ inputs.channel || 'preview' }}-ios-ipa
+          path: smart-workout-${{ inputs.channel || 'preview' }}-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish rolling unsigned IPA to GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release != false }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ios-${CHANNEL}"
+          FILE="smart-workout-${CHANNEL}-unsigned.ipa"
+          APP_VER="$(node -p "require('./frontend/app.json').expo.version")"
+          OTA_NOTE="$([[ -n "$EXPO_EAS_PROJECT_ID" ]] && echo "Đã bật (kênh \`${CHANNEL}\`, runtime \`${APP_VER}\`)" || echo "Chưa bật (thiếu \`EXPO_EAS_PROJECT_ID\`)")"
+          NOTES=$(cat <<EOF
+          Bản cài iOS Staging (unsigned IPA) tự động build từ commit \`${GITHUB_SHA:0:7}\`.
+
+          - **API:** https://${STAGING_APP_DOMAIN}
+          - **Phiên bản / Runtime:** \`${APP_VER}\`
+          - **Tự cập nhật OTA (EAS Update):** ${OTA_NOTE}
+          - **Camera AI (MediaPipe):** đã đóng gói sẵn \`pose_landmarker_full.task\`
+
+          ### Cách cài lên iPhone miễn phí (không cần Apple Developer \$99/năm)
+          1. Tải file \`${FILE}\` bên dưới về máy tính Windows/macOS.
+          2. Cắm iPhone vào máy tính, mở **Sideloadly** (hoặc **AltStore / SideStore**), kéo thả file \`${FILE}\` vào và đăng nhập Apple ID thường để ký & cài.
+          3. Trên iPhone: vào **Cài đặt → Cài đặt chung → Quản lý VPN & Thiết bị** để Tin cậy ứng dụng; trên iOS 16+ bật thêm **Chế độ nhà phát triển (Developer Mode)** trong *Quyền riêng tư & Bảo mật*.
+          4. Với Apple ID miễn phí, cần ký lại sau mỗi 7 ngày (AltStore/SideStore hỗ trợ tự làm mới qua Wi-Fi). Các bản cập nhật giao diện/logic JS sẽ tự nhận qua OTA mà không cần build lại IPA.
+          EOF
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+            gh release edit "$TAG" --title "Smart Workout iOS (${CHANNEL})" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG" "$FILE" --title "Smart Workout iOS (${CHANNEL})" --notes "$NOTES" --prerelease
+          fi

@@ -75,7 +75,7 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Publish OTA update to Android channel
+      - name: Publish OTA update to Android and iOS channel
         if: steps.check.outputs.ready == 'true'
         working-directory: frontend
         env:
@@ -92,6 +92,6 @@ jobs:
           eas update \
             --channel "$CHANNEL" \
             --environment "$CHANNEL" \
-            --platform android \
+            --platform all \
             --message "$MSG" \
             --non-interactive
