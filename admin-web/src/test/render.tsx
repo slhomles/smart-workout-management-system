@@ -41,7 +41,7 @@ export function renderWithProviders(
     ...renderOptions
   } = options;
   const entries = initialEntries ?? [route];
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
 
   const view = render(
     <QueryClientProvider client={queryClient}>
@@ -74,7 +74,7 @@ export function renderRouterWithProviders(
     ...renderOptions
   } = options;
   const router = createMemoryRouter(routes, { initialEntries });
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
 
   const view = render(
     <QueryClientProvider client={queryClient}>
