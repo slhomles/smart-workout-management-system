@@ -12,7 +12,6 @@ from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
 from app.schemas.base import ERROR_RESPONSES, Page
 from app.schemas.catalog import (
-    EquipmentQuery,
     EquipmentResponse,
     ExerciseAlternativeResponse,
     ExerciseAlternativesQuery,
@@ -22,9 +21,10 @@ from app.schemas.catalog import (
     PlanTemplateQuery,
     PlanTemplateSummaryResponse,
 )
+from app.schemas.catalog_refs_admin import EquipmentAdminResponse, EquipmentListQuery
 from app.schemas.exercise_admin import ExerciseAdminResponse
 from app.schemas.exercise_admin_list import ExerciseAdminSummaryResponse, ExerciseListQuery
-from app.services import catalog_service, exercise_admin_query, plan_template_service
+from app.services import catalog_service, equipment_admin_service, exercise_admin_query, plan_template_service
 
 router = APIRouter()
 exercises_router = APIRouter(prefix="/exercises", tags=["Exercises"])
@@ -137,23 +137,28 @@ async def list_muscle_groups(
 # --- Thiết bị ---
 @equipment_router.get(
     "",
-    response_model=Page[EquipmentResponse],
+    response_model=Page[EquipmentAdminResponse] | Page[EquipmentResponse],
     status_code=200,
     responses=ERROR_RESPONSES,
     summary="Danh sách thiết bị kèm nhóm thiết bị và từ đồng nghĩa",
     description=(
-        "Quyền: `equipment:read`. Bỏ thiết bị đã xoá mềm; sắp theo `id` tăng dần, phân trang cursor "
-        "(`limit` 1–100, mặc định 20). Lọc tuỳ chọn `category_id`; nhóm không tồn tại trả `data=[]`. "
-        "`synonyms` chỉ gồm từ đồng nghĩa, không có nhãn AI. Tham số hoặc cursor sai → 422 `validation_error`."
+        "Quyền: `equipment:read` (thêm `equipment:manage` khi truyền `include_aliases=true`). "
+        "Bỏ thiết bị đã xoá mềm; sắp theo `id` tăng dần, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "Lọc tuỳ chọn `category_id`; nhóm không tồn tại trả `data=[]`. "
+        "Khi `include_aliases=false` (mặc định): trả `Page[EquipmentResponse]`, `synonyms` chỉ gồm từ đồng nghĩa, "
+        "không có nhãn AI. Khi `include_aliases=true`: trả `Page[EquipmentAdminResponse]` kèm đủ `aliases` "
+        "(`synonym` và `ai_label`), `created_at`, `updated_at`. "
+        "Thiếu `equipment:manage` khi `include_aliases=true` → 403 `permission_denied`; "
+        "tham số hoặc cursor sai → 422 `validation_error`."
     ),
 )
 async def list_equipment(
-    query: Annotated[EquipmentQuery, Query()],
-    _: CurrentUser = Depends(require_permission("equipment", "read")),
+    query: Annotated[EquipmentListQuery, Query()],
+    current: CurrentUser = Depends(require_permission("equipment", "read")),
     db: AsyncSession = Depends(get_db),
-) -> Page[EquipmentResponse]:
-    """Danh sách thiết bị cho bộ lọc "thiết bị sẵn có" của Wiki."""
-    return await catalog_service.list_equipment(db, query)
+) -> Page[EquipmentAdminResponse] | Page[EquipmentResponse]:
+    """Danh sách thiết bị cho Wiki (`include_aliases=false`) hoặc biên tập quản trị (`include_aliases=true`)."""
+    return await equipment_admin_service.list_equipment(db, current, query)
 
 
 # --- Giáo án mẫu ---

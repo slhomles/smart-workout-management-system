@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.catalog import EquipmentResponse
+from app.schemas.catalog import EquipmentQuery, EquipmentResponse
 
 # Giới hạn khớp kiểu smallint của PostgreSQL để trả 422 thay vì 500 khi tràn kiểu.
 _SMALLINT_MAX = 32767
@@ -159,6 +159,15 @@ class EquipmentUpdate(BaseModel):
         if not self.model_fields_set:
             raise ValueError("Cần gửi ít nhất một trường để cập nhật")
         return self
+
+
+class EquipmentListQuery(EquipmentQuery):
+    """Query param của `GET /equipment`, bổ sung `include_aliases` cho người có quyền `equipment:manage`."""
+
+    include_aliases: bool = Field(
+        False,
+        description="Kèm đủ `aliases` (`synonym` và `ai_label`) và dấu thời gian; yêu cầu quyền `equipment:manage`",
+    )
 
 
 class EquipmentAdminResponse(EquipmentResponse):

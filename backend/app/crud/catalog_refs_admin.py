@@ -4,6 +4,7 @@ Dùng `sqlalchemy.text()` đồng nhất với `app/crud/catalog.py`; không com
 """
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -108,3 +109,73 @@ async def list_equipment_aliases(db: AsyncSession, equipment_id: int) -> list[An
     ORDER BY alias_type, alias, id
     """
     return list((await db.execute(text(sql), {"equipment_id": equipment_id})).mappings().all())
+
+
+# Danh sách trắng biểu thức SET cho các cột scalar của `catalog.equipment` (tránh nội suy tên cột tự do).
+_EQUIPMENT_SET_CLAUSES: dict[str, str] = {
+    "code": "code = :code",
+    "name": "name = :name",
+    "name_en": "name_en = :name_en",
+    "category_id": "category_id = :category_id",
+    "description": "description = :description",
+    "image_media_id": "image_media_id = :image_media_id",
+}
+
+
+async def update_equipment_fields(
+    db: AsyncSession, equipment_id: int, fields: dict[str, Any], *, actor_id: uuid.UUID
+) -> None:
+    """Cập nhật các cột scalar đã chọn của thiết bị, luôn ghi `updated_by` và `updated_at`."""
+    clauses = [_EQUIPMENT_SET_CLAUSES[key] for key in fields]
+    clauses.extend(["updated_by = :actor_id", "updated_at = now()"])
+    sql = f"UPDATE catalog.equipment SET {', '.join(clauses)} WHERE id = :equipment_id"
+    await db.execute(text(sql), {**fields, "actor_id": actor_id, "equipment_id": equipment_id})
+
+
+async def delete_equipment_aliases(db: AsyncSession, equipment_id: int) -> None:
+    """Xoá toàn bộ alias hiện có của một thiết bị."""
+    sql = "DELETE FROM catalog.equipment_aliases WHERE equipment_id = :equipment_id"
+    await db.execute(text(sql), {"equipment_id": equipment_id})
+
+
+async def soft_delete_equipment(
+    db: AsyncSession, equipment_id: int, *, actor_id: uuid.UUID
+) -> datetime | None:
+    """Đánh dấu xoá mềm thiết bị chưa xoá và trả `deleted_at`; `None` nếu không tìm thấy."""
+    sql = """
+    UPDATE catalog.equipment
+    SET deleted_at = now(), updated_by = :actor_id, updated_at = now()
+    WHERE id = :equipment_id AND deleted_at IS NULL
+    RETURNING deleted_at
+    """
+    value = (await db.execute(text(sql), {"equipment_id": equipment_id, "actor_id": actor_id})).scalar_one_or_none()
+    return value if isinstance(value, datetime) else None
+
+
+async def list_equipment_for_admin(
+    db: AsyncSession, *, category_id: int | None, after_id: int | None, limit: int
+) -> list[Any]:
+    """Liệt kê thiết bị chưa xoá mềm kèm dấu thời gian cho quản trị, keyset `id ASC`."""
+    sql = _EQUIPMENT_ADMIN_SELECT
+    params: dict[str, Any] = {"limit": limit}
+    if category_id is not None:
+        sql += " AND e.category_id = :category_id"
+        params["category_id"] = category_id
+    if after_id is not None:
+        sql += " AND e.id > :after_id"
+        params["after_id"] = after_id
+    sql += " ORDER BY e.id LIMIT :limit"
+    return list((await db.execute(text(sql), params)).mappings().all())
+
+
+async def list_equipment_aliases_by_ids(db: AsyncSession, equipment_ids: list[int]) -> list[Any]:
+    """Lấy toàn bộ alias cho nhiều thiết bị trong một truy vấn `ANY`, sắp `equipment_id, alias_type, alias, id`."""
+    if not equipment_ids:
+        return []
+    sql = """
+    SELECT id, equipment_id, alias, alias_type
+    FROM catalog.equipment_aliases
+    WHERE equipment_id = ANY(CAST(:equipment_ids AS integer[]))
+    ORDER BY equipment_id, alias_type, alias, id
+    """
+    return list((await db.execute(text(sql), {"equipment_ids": equipment_ids})).mappings().all())
