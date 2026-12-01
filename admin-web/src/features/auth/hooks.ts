@@ -15,6 +15,7 @@ import { hasAnyAdminPermission } from './permissions';
 
 export const ME_QUERY_KEY = ['auth', 'me'] as const;
 const ADMIN_DEVICE_NAME = 'Admin web';
+const ME_STALE_TIME_MS = 5 * 60 * 1000;
 
 export type LoginCredentials = {
   email: string;
@@ -79,6 +80,7 @@ export function useMe(options?: { enabled?: boolean }) {
     queryKey: ME_QUERY_KEY,
     queryFn: fetchMe,
     enabled: isEnabled,
+    staleTime: ME_STALE_TIME_MS,
   });
 }
 
