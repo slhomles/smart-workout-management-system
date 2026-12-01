@@ -1,14 +1,48 @@
-// Khung tối thiểu. Module `admin-core` thay bằng provider (QueryClient, ConfigProvider, router), layout và đăng nhập
-// theo admin-web-standards.md §2, §4, §5. File core.
-import { ConfigProvider, Typography } from 'antd';
-import viVN from 'antd/locale/vi_VN';
+/** Gốc ứng dụng quản trị: dayjs vi, QueryClientProvider, ThemeModeProvider (bọc ConfigProvider vi_VN) và RouterProvider. File core. */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import dayjs from 'dayjs';
+import 'dayjs/locale/vi';
+import { useEffect, useState } from 'react';
+import { RouterProvider } from 'react-router';
+import { createAppRouter } from '@/app/router';
+import { ThemeModeProvider } from '@/app/ThemeModeProvider';
+import { setSessionExpiredHandler } from '@/services/api/client';
 
-export default function App() {
+dayjs.locale('vi');
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+    mutations: {
+      retry: false,
+    },
+  },
+});
+
+export function App() {
+  const [router] = useState(() => createAppRouter());
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      queryClient.clear();
+      void router.navigate('/login', { replace: true });
+    });
+
+    return () => {
+      setSessionExpiredHandler(() => undefined);
+    };
+  }, [router]);
+
   return (
-    <ConfigProvider locale={viVN}>
-      <main>
-        <Typography.Title level={1}>Smart Workout · Quản trị</Typography.Title>
-      </main>
-    </ConfigProvider>
+    <QueryClientProvider client={queryClient}>
+      <ThemeModeProvider>
+        <RouterProvider router={router} />
+      </ThemeModeProvider>
+    </QueryClientProvider>
   );
 }
+
+export default App;
