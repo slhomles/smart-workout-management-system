@@ -3,14 +3,23 @@ import { Alert } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader, useCursorPagination } from '@/components/common';
+import { useMe } from '@/features/auth/hooks';
 import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
+import { hasPermission } from '@/features/auth/permissions';
 import { getErrorCode } from '@/services/api/errors';
+import type { Page } from '@/types/api';
+import { AuditLogFilters } from '../components/AuditLogFilters';
 import { AuditLogTable } from '../components/AuditLogTable';
 import { useAuditLogs } from '../hooks';
-import type { AuditLogFilters } from '../types';
-import { parseAuditFilters } from '../utils';
+import type { AuditLog, AuditLogFilters as AuditLogFilterValues } from '../types';
+import {
+  type AuditFilterPatch,
+  buildFilterSearchParams,
+  clearFilterSearchParams,
+  parseAuditFilters,
+} from '../utils';
 
-function buildFilterKey(filters: AuditLogFilters): string {
+function buildFilterKey(filters: AuditLogFilterValues): string {
   return [
     filters.actor_user_id ?? '',
     filters.action ?? '',
@@ -40,8 +49,64 @@ function useFilterSyncedPagination(filterKey: string) {
   };
 }
 
+function InvalidDateRangeAlert() {
+  return (
+    <Alert
+      type="error"
+      showIcon
+      role="alert"
+      title="Khoảng ngày không hợp lệ"
+      description="Vui lòng kiểm tra định dạng ngày (YYYY-MM-DD) và đảm bảo ngày bắt đầu không lớn hơn ngày kết thúc."
+    />
+  );
+}
+
+type AuditLogBodyProps = {
+  isDateRangeValid: boolean;
+  page?: Page<AuditLog>;
+  isLoading: boolean;
+  error?: unknown;
+  hasPrev: boolean;
+  onRetry: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+};
+
+function AuditLogBody({
+  isDateRangeValid,
+  page,
+  isLoading,
+  error,
+  hasPrev,
+  onRetry,
+  onPrev,
+  onNext,
+}: AuditLogBodyProps) {
+  if (!isDateRangeValid) {
+    return <InvalidDateRangeAlert />;
+  }
+  return (
+    <AuditLogTable
+      data={page?.data}
+      loading={isLoading}
+      error={error}
+      onRetry={onRetry}
+      hasPrev={hasPrev}
+      pagination={page?.pagination}
+      onPrev={onPrev}
+      onNext={onNext}
+    />
+  );
+}
+
+function isPermissionDeniedError(isDateRangeValid: boolean, isError: boolean, error: unknown) {
+  return isDateRangeValid && isError && getErrorCode(error) === 'permission_denied';
+}
+
 export function AuditLogPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { data: me } = useMe();
+  const canSearchUsers = hasPermission(me?.permissions ?? [], 'user:read');
   const { filters, isDateRangeValid } = parseAuditFilters(searchParams);
   const { cursor, hasPrev, goNext, goPrev } = useFilterSyncedPagination(buildFilterKey(filters));
 
@@ -49,41 +114,33 @@ export function AuditLogPage() {
     enabled: isDateRangeValid,
   });
 
-  if (isDateRangeValid && isError && getErrorCode(error) === 'permission_denied') {
+  if (isPermissionDeniedError(isDateRangeValid, isError, error)) {
     return <ForbiddenPage />;
   }
-
-  const handleRetry = () => {
-    void refetch();
-  };
-
-  const handleNext = () => {
-    goNext(data?.pagination.next_cursor ?? null);
-  };
 
   return (
     <div>
       <PageHeader title="Nhật ký thao tác quản trị" />
-      {!isDateRangeValid ? (
-        <Alert
-          type="error"
-          showIcon
-          role="alert"
-          title="Khoảng ngày không hợp lệ"
-          description="Vui lòng kiểm tra định dạng ngày (YYYY-MM-DD) và đảm bảo ngày bắt đầu không lớn hơn ngày kết thúc."
-        />
-      ) : (
-        <AuditLogTable
-          data={data?.data}
-          loading={isPending || isFetching}
-          error={isError && !isFetching ? error : undefined}
-          onRetry={handleRetry}
-          hasPrev={hasPrev}
-          pagination={data?.pagination}
-          onPrev={goPrev}
-          onNext={handleNext}
-        />
-      )}
+      <AuditLogFilters
+        filters={filters}
+        canSearchUsers={canSearchUsers}
+        onFilterChange={(patch: AuditFilterPatch) =>
+          setSearchParams(buildFilterSearchParams(searchParams, patch))
+        }
+        onReset={() => setSearchParams(clearFilterSearchParams(searchParams))}
+      />
+      <AuditLogBody
+        isDateRangeValid={isDateRangeValid}
+        page={data}
+        isLoading={isPending || isFetching}
+        error={isError && !isFetching ? error : undefined}
+        hasPrev={hasPrev}
+        onRetry={() => {
+          void refetch();
+        }}
+        onPrev={goPrev}
+        onNext={() => goNext(data?.pagination.next_cursor ?? null)}
+      />
     </div>
   );
 }

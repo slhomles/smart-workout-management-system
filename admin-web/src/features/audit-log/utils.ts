@@ -198,3 +198,38 @@ export function formatChangeValue(value: unknown): string {
   if (typeof value === 'string') return value;
   return JSON.stringify(value, null, 2) ?? EMPTY_CHANGE_VALUE;
 }
+
+export const AUDIT_FILTER_KEYS = [
+  'actor_user_id',
+  'action',
+  'resource_type',
+  'from',
+  'to',
+] as const;
+
+export type AuditFilterPatch = Partial<Record<keyof AuditLogFilters, string | undefined>>;
+
+export function buildFilterSearchParams(
+  current: URLSearchParams,
+  patch: AuditFilterPatch,
+): URLSearchParams {
+  const next = new URLSearchParams(current);
+  for (const key of AUDIT_FILTER_KEYS) {
+    if (!Object.hasOwn(patch, key)) continue;
+    const normalized = normalizeNonEmpty(patch[key]);
+    if (normalized) {
+      next.set(key, normalized);
+    } else {
+      next.delete(key);
+    }
+  }
+  return next;
+}
+
+export function clearFilterSearchParams(current: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(current);
+  for (const key of AUDIT_FILTER_KEYS) {
+    next.delete(key);
+  }
+  return next;
+}
