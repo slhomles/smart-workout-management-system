@@ -109,9 +109,10 @@ async def get_plan_template(db: AsyncSession, template_id: uuid.UUID) -> PlanTem
     )
 
 
-async def _validate_references(
+async def validate_references(
     db: AsyncSession, goal_type_id: int | None, difficulty_level_id: int | None
 ) -> None:
+    """Kiểm tra `goal_type_id` và `difficulty_level_id` tồn tại trong bảng tra cứu; thiếu → 422."""
     checks = (
         ("goal_type_id", goal_type_id, "body.fitness_goal_types", "Loại mục tiêu không tồn tại"),
         ("difficulty_level_id", difficulty_level_id, "catalog.difficulty_levels", "Độ khó không tồn tại"),
@@ -124,7 +125,8 @@ async def _validate_references(
         raise DataValidationError(details)
 
 
-async def _ensure_published_exercises(db: AsyncSession, days: list[WorkoutPlanDaySchema]) -> None:
+async def ensure_published_exercises(db: AsyncSession, days: list[WorkoutPlanDaySchema]) -> None:
+    """Đảm bảo mọi `exercise_id` trong `days` đều tồn tại, `published` và chưa xoá mềm; vi phạm → 404."""
     exercise_ids = sorted({exercise.exercise_id for day in days for exercise in day.exercises})
     for exercise_id in exercise_ids:
         if await workout_crud.get_published_exercise(db, exercise_id) is None:
@@ -135,8 +137,8 @@ async def create_plan_template(
     db: AsyncSession, body: PlanTemplateCreate, ctx: ActionContext
 ) -> PlanTemplateDetailResponse:
     """Tạo giáo án mẫu hệ thống kèm các buổi và bài tập, ghi audit `plan_template.create` rồi commit."""
-    await _validate_references(db, body.goal_type_id, body.difficulty_level_id)
-    await _ensure_published_exercises(db, body.days)
+    await validate_references(db, body.goal_type_id, body.difficulty_level_id)
+    await ensure_published_exercises(db, body.days)
 
     plan_id = await crud.insert_plan_template(db, body)
     await audit_service.record(

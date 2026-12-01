@@ -5,7 +5,7 @@ Tầng CRUD chỉ truy vấn và flush; không commit.
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import text
@@ -28,7 +28,7 @@ class PlanTemplateAdminFilter:
 
 
 _PLAN_TEMPLATE_ADMIN_DETAIL_SQL = """
-SELECT p.id, p.name, p.description, p.goal_type_id, p.duration_weeks, p.status,
+SELECT p.id, p.name, p.description, p.goal_type_id, p.difficulty_level_id, p.duration_weeks, p.status,
        p.created_at, p.updated_at,
        d.id AS difficulty_id, d.code AS difficulty_code, d.name AS difficulty_name, d.rank AS difficulty_rank
 FROM training.workout_plans p
@@ -78,14 +78,18 @@ async def list_plan_templates_for_admin(
     return list((await db.execute(text(sql), params)).mappings().all())
 
 
+def _exercise_rows_for_day(plan_day_id: uuid.UUID, day: WorkoutPlanDaySchema) -> list[Base]:
+    """Tạo các dòng bài tập của một buổi với `order_no` đánh số từ 1."""
+    return [
+        WorkoutPlanExercise(plan_day_id=plan_day_id, order_no=order_no, **exercise.model_dump())
+        for order_no, exercise in enumerate(day.exercises, start=1)
+    ]
+
+
 def _build_day_rows(plan_id: uuid.UUID, day_no: int, day: WorkoutPlanDaySchema) -> list[Base]:
     """Tạo dòng buổi và các dòng bài tập với `day_no`/`order_no` đánh số từ 1."""
     day_row = WorkoutPlanDay(id=uuid.uuid4(), plan_id=plan_id, day_no=day_no, name=day.name, notes=day.notes)
-    exercise_rows: list[Base] = [
-        WorkoutPlanExercise(plan_day_id=day_row.id, order_no=order_no, **exercise.model_dump())
-        for order_no, exercise in enumerate(day.exercises, start=1)
-    ]
-    return [day_row, *exercise_rows]
+    return [day_row, *_exercise_rows_for_day(day_row.id, day)]
 
 
 async def insert_plan_template(db: AsyncSession, body: PlanTemplateCreate) -> uuid.UUID:
@@ -107,3 +111,80 @@ async def insert_plan_template(db: AsyncSession, body: PlanTemplateCreate) -> uu
     db.add_all(rows)
     await db.flush()
     return plan.id
+
+
+# Danh sách trắng biểu thức SET cho các cột scalar của `training.workout_plans` (tránh nội suy tên cột tự do).
+_PLAN_TEMPLATE_SET_CLAUSES: dict[str, str] = {
+    "name": "name = :name",
+    "description": "description = :description",
+    "goal_type_id": "goal_type_id = :goal_type_id",
+    "difficulty_level_id": "difficulty_level_id = :difficulty_level_id",
+    "duration_weeks": "duration_weeks = :duration_weeks",
+    "status": "status = CAST(:status AS training.plan_status)",
+}
+
+
+async def has_scheduled_workouts_for_plan_days(db: AsyncSession, plan_day_ids: list[uuid.UUID]) -> bool:
+    """Kiểm tra có lịch tập nào trong `training.scheduled_workouts` đang trỏ vào các buổi này hay không."""
+    if not plan_day_ids:
+        return False
+    sql = "SELECT 1 FROM training.scheduled_workouts WHERE plan_day_id = ANY(:day_ids) LIMIT 1"
+    return (await db.execute(text(sql), {"day_ids": plan_day_ids})).scalar() is not None
+
+
+async def update_plan_template_fields(
+    db: AsyncSession, template_id: uuid.UUID, fields: dict[str, Any]
+) -> None:
+    """Cập nhật các cột scalar đã chọn của giáo án mẫu và luôn làm mới `updated_at`."""
+    clauses = [_PLAN_TEMPLATE_SET_CLAUSES[key] for key in fields]
+    clauses.append("updated_at = now()")
+    sql = (
+        f"UPDATE training.workout_plans SET {', '.join(clauses)} "
+        "WHERE id = :template_id AND owner_user_id IS NULL AND deleted_at IS NULL"
+    )
+    await db.execute(text(sql), {**fields, "template_id": template_id})
+
+
+async def replace_plan_template_days(
+    db: AsyncSession,
+    plan_id: uuid.UUID,
+    existing_days: list[WorkoutPlanDay],
+    days: list[WorkoutPlanDaySchema],
+) -> None:
+    """Cập nhật tại chỗ các buổi theo `day_no` để giữ nguyên `workout_plan_days.id`, chỉ flush."""
+    existing_by_no = {day.day_no: day for day in existing_days}
+    kept_day_ids = [day.id for day in existing_days if day.day_no <= len(days)]
+    for cut_day in existing_days:
+        if cut_day.day_no > len(days):
+            await db.delete(cut_day)
+    if kept_day_ids:
+        await db.execute(
+            text("DELETE FROM training.workout_plan_exercises WHERE plan_day_id = ANY(:day_ids)"),
+            {"day_ids": kept_day_ids},
+        )
+
+    now_utc = datetime.now(timezone.utc)
+    new_rows: list[Base] = []
+    for day_no, day in enumerate(days, start=1):
+        existing = existing_by_no.get(day_no)
+        if existing is not None:
+            existing.name = day.name
+            existing.notes = day.notes
+            existing.updated_at = now_utc
+            new_rows.extend(_exercise_rows_for_day(existing.id, day))
+        else:
+            new_rows.extend(_build_day_rows(plan_id, day_no, day))
+    db.add_all(new_rows)
+    await db.flush()
+
+
+async def soft_delete_plan_template(db: AsyncSession, template_id: uuid.UUID) -> datetime | None:
+    """Đánh dấu xoá mềm giáo án mẫu (`owner_user_id IS NULL`) chưa xoá và trả `deleted_at`; `None` nếu không có."""
+    sql = """
+    UPDATE training.workout_plans
+    SET deleted_at = now(), updated_at = now()
+    WHERE id = :template_id AND owner_user_id IS NULL AND deleted_at IS NULL
+    RETURNING deleted_at
+    """
+    value = (await db.execute(text(sql), {"template_id": template_id})).scalar_one_or_none()
+    return value if isinstance(value, datetime) else None

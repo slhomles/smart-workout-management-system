@@ -5,8 +5,9 @@ Tách riêng khỏi `catalog_refs_admin.py` để giữ mỗi file ứng dụng 
 
 import uuid
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.enums import PlanStatus
 from app.schemas.catalog import DifficultySchema, PlanTemplateQuery, PlanTemplateSummaryResponse
@@ -100,6 +101,43 @@ class PlanTemplateCreate(BaseModel):
     def validate_name(cls, value: str) -> str:
         """Loại khoảng trắng đầu cuối và đảm bảo tên dài 1–150 ký tự."""
         return _validate_stripped_text(value, label="Tên giáo án mẫu", max_len=150)
+
+
+class PlanTemplateUpdate(BaseModel):
+    """Dữ liệu cập nhật một phần giáo án mẫu; gửi `days` sẽ cập nhật tại chỗ theo `day_no` để giữ nguyên id buổi."""
+
+    name: str | None = Field(None, description="Tên giáo án mẫu (1–150 ký tự sau khi loại khoảng trắng thừa)")
+    description: str | None = Field(None, description="Mô tả giáo án mẫu; gửi null để xoá")
+    goal_type_id: int | None = Field(None, ge=1, le=_SMALLINT_MAX, description="ID loại mục tiêu; gửi null để xoá")
+    difficulty_level_id: int | None = Field(None, ge=1, le=_SMALLINT_MAX, description="ID độ khó; gửi null để xoá")
+    duration_weeks: int | None = Field(None, ge=1, le=104, description="Thời lượng chu kỳ (1–104 tuần); gửi null để xoá")
+    status: PlanStatus | None = Field(None, description="Trạng thái giáo án mẫu: draft | active | archived")
+    days: list[WorkoutPlanDaySchema] | None = Field(
+        None, min_length=1, max_length=31, description="Danh sách buổi (1–31 ngày); `day_no` và `order_no` gán từ 1"
+    )
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("name", "status", "days", mode="before")
+    @classmethod
+    def reject_explicit_null(cls, value: Any) -> Any:
+        """Từ chối giá trị null với cột NOT NULL (`name`, `status`) và `days` khi có mặt trong body."""
+        if value is None:
+            raise ValueError("Trường này không được nhận giá trị null")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        """Loại khoảng trắng đầu cuối và đảm bảo tên dài 1–150 ký tự khi có mặt."""
+        return _validate_stripped_text(value, label="Tên giáo án mẫu", max_len=150) if value is not None else None
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> "PlanTemplateUpdate":
+        """Từ chối body rỗng `{}` không chứa trường nào."""
+        if not self.model_fields_set:
+            raise ValueError("Cần gửi ít nhất một trường để cập nhật")
+        return self
 
 
 class PlanTemplateDetailResponse(BaseModel):

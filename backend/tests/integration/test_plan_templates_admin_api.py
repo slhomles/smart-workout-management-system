@@ -1,4 +1,4 @@
-"""Integration test quản trị giáo án mẫu (`/plan-templates`, module `be-admin-catalog-refs`, T04)."""
+"""Integration test quản trị giáo án mẫu (`/plan-templates`, module `be-admin-catalog-refs`, T04–T05)."""
 
 import uuid
 from collections.abc import Callable
@@ -50,6 +50,7 @@ def _template_id(nn: int) -> str:
 
 
 ACTIVE_TEMPLATE_IDS = {_template_id(nn) for nn in range(1, 7)}
+DUNG_UUID = uuid.UUID(persona_id(5))
 
 
 async def _exercise_id(db: AsyncSession, slug: str) -> int:
@@ -419,3 +420,274 @@ async def test_plan_template_admin_endpoints_require_auth_and_manage_permission(
     _err(await client.get(f"{PLAN_TEMPLATES_URL}/{_template_id(2)}", headers=demo_headers), 403, "permission_denied")
 
     assert str(EDITOR_UUID) == persona_id(2)
+
+
+async def _plan_day_ids(db: AsyncSession, template_id: str) -> list[str]:
+    rows = await db.scalars(
+        text("SELECT id FROM training.workout_plan_days WHERE plan_id = :plan_id ORDER BY day_no"),
+        {"plan_id": uuid.UUID(template_id)},
+    )
+    return [str(day_id) for day_id in rows.all()]
+
+
+async def _count_dung_scheduled_for_template(db: AsyncSession, template_id: str) -> int:
+    value = await db.scalar(
+        text(
+            "SELECT count(*) FROM training.scheduled_workouts sw "
+            "JOIN training.workout_plan_days pd ON pd.id = sw.plan_day_id "
+            "WHERE sw.user_id = :user_id AND pd.plan_id = :plan_id"
+        ),
+        {"user_id": DUNG_UUID, "plan_id": uuid.UUID(template_id)},
+    )
+    return int(value or 0)
+
+
+def _single_exercise_day(name: str, exercise_id: int, *, sets: int = 3, reps: int = 10) -> dict[str, Any]:
+    return {
+        "name": name,
+        "exercises": [{"exercise_id": exercise_id, "target_sets": sets, "target_reps_min": reps}],
+    }
+
+
+async def _assert_update_audit(
+    db: AsyncSession, template_id: str, expected_count: int, expected_diff: tuple[dict[str, Any], dict[str, Any]]
+) -> None:
+    expected_before, expected_after = expected_diff
+    count = await _count_audit(db, "plan_template", action="plan_template.update", resource_id=template_id)
+    assert count == expected_count
+    audit = await _latest_audit(db, "plan_template", template_id)
+    assert audit is not None
+    assert (audit["actor_user_id"], audit["action"], audit["resource_type"]) == (
+        EDITOR_UUID,
+        "plan_template.update",
+        "plan_template",
+    )
+    for key, val in expected_before.items():
+        assert audit["changes"]["before"][key] == val
+    for key, val in expected_after.items():
+        assert audit["changes"]["after"][key] == val
+
+
+# --- ADCR-16: PATCH /plan-templates/{id} (sửa metadata, status & days) ---
+@pytest.mark.tc("ADCR-16")
+async def test_patch_plan_template_status_and_metadata_transitions_return_200_with_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    tpl7 = _template_id(7)
+
+    res1 = await client.patch(
+        f"{PLAN_TEMPLATES_URL}/{tpl7}", json={"status": "active", "name": "Mẫu mới kích hoạt"}, headers=headers
+    )
+    assert res1.status_code == 200, res1.text
+    body1 = res1.json()
+    assert (set(body1), body1["status"], body1["name"], body1["updated_at"].endswith("Z")) == (
+        PLAN_TEMPLATE_DETAIL_KEYS, "active", "Mẫu mới kích hoạt", True,
+    )
+    await _assert_update_audit(db, tpl7, 1, ({"status": "draft"}, {"status": "active", "name": "Mẫu mới kích hoạt"}))
+
+    res2 = await client.patch(f"{PLAN_TEMPLATES_URL}/{tpl7}", json={"status": "archived"}, headers=headers)
+    assert res2.status_code == 200, res2.text
+    assert res2.json()["status"] == "archived"
+    await _assert_update_audit(db, tpl7, 2, ({"status": "active"}, {"status": "archived"}))
+
+
+@pytest.mark.tc("ADCR-16")
+async def test_patch_plan_template_expand_and_shrink_unscheduled_days_return_200_with_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    tpl7 = _template_id(7)
+    row_ex_id = await _exercise_id(db, "dumbbell-row")
+    plank_id = await _exercise_id(db, "plank")
+    old_day1_ids = await _plan_day_ids(db, tpl7)
+    assert len(old_day1_ids) == 1
+
+    two_days = [
+        _single_exercise_day("Ngày 1 mới", row_ex_id),
+        {"name": "Ngày 2 mới", "exercises": [{"exercise_id": plank_id, "target_sets": 3, "target_duration_seconds": 45}]},
+    ]
+    res1 = await client.patch(f"{PLAN_TEMPLATES_URL}/{tpl7}", json={"days": two_days}, headers=headers)
+    assert res1.status_code == 200, res1.text
+    body1 = res1.json()
+    assert ([day["day_no"] for day in body1["days"]], body1["days"][0]["id"]) == ([1, 2], old_day1_ids[0])
+    await _assert_update_audit(db, tpl7, 1, ({"day_count": 1}, {"day_count": 2}))
+
+    # Cắt lại về 1 ngày trên mẫu không ai xếp lịch vẫn thành công và giữ id ngày 1.
+    res2 = await client.patch(
+        f"{PLAN_TEMPLATES_URL}/{tpl7}", json={"days": [_single_exercise_day("Ngày 1 rút gọn", row_ex_id)]}, headers=headers
+    )
+    assert res2.status_code == 200, res2.text
+    assert [day["id"] for day in res2.json()["days"]] == old_day1_ids
+
+
+@pytest.mark.tc("ADCR-16")
+async def test_patch_plan_template_same_day_count_preserves_day_ids_and_scheduled_workouts(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    tpl1 = _template_id(1)
+    row_ex_id = await _exercise_id(db, "dumbbell-row")
+    plank_id = await _exercise_id(db, "plank")
+    old_day_ids = await _plan_day_ids(db, tpl1)
+    scheduled_before = await _count_dung_scheduled_for_template(db, tpl1)
+    assert (len(old_day_ids), scheduled_before > 0) == (2, True)
+
+    payload = {
+        "days": [
+            _single_exercise_day("Buổi A (cập nhật)", row_ex_id, sets=4, reps=12),
+            {"name": "Buổi B (cập nhật)", "exercises": [{"exercise_id": plank_id, "target_sets": 3, "target_duration_seconds": 60}]},
+        ]
+    }
+    res = await client.patch(f"{PLAN_TEMPLATES_URL}/{tpl1}", json=payload, headers=headers)
+    assert res.status_code == 200, res.text
+    days = res.json()["days"]
+    summary = (
+        [day["id"] for day in days],
+        [day["name"] for day in days],
+        days[0]["exercises"][0]["exercise"]["slug"],
+        days[1]["exercises"][0]["exercise"]["slug"],
+        await _count_dung_scheduled_for_template(db, tpl1),
+    )
+    assert summary == (old_day_ids, ["Buổi A (cập nhật)", "Buổi B (cập nhật)"], "dumbbell-row", "plank", scheduled_before)
+    await _assert_update_audit(db, tpl1, 1, ({"day_count": 2}, {"day_count": 2}))
+
+
+# --- ADCR-17: PATCH /plan-templates/{id} (lỗi xung đột, 404, 422) ---
+@pytest.mark.tc("ADCR-17")
+async def test_patch_plan_template_cut_scheduled_day_returns_409_and_preserves_data(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    tpl1 = _template_id(1)
+    row_ex_id = await _exercise_id(db, "dumbbell-row")
+    old_day_ids = await _plan_day_ids(db, tpl1)
+    scheduled_before = await _count_dung_scheduled_for_template(db, tpl1)
+    audit_before = await _count_audit(db, "plan_template", action="plan_template.update")
+
+    res = await client.patch(
+        f"{PLAN_TEMPLATES_URL}/{tpl1}",
+        json={"days": [_single_exercise_day("Chỉ còn ngày 1", row_ex_id)]},
+        headers=headers,
+    )
+    _err(res, 409, "conflict")
+    assert await _plan_day_ids(db, tpl1) == old_day_ids
+    assert await _count_dung_scheduled_for_template(db, tpl1) == scheduled_before
+    assert await _count_audit(db, "plan_template", action="plan_template.update") == audit_before
+
+
+@pytest.mark.tc("ADCR-17")
+async def test_patch_plan_template_not_found_and_unpublished_exercise_return_404_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    draft_ex_id = await _exercise_id(db, "test-draft-exercise")
+    personal_id = await _demo_personal_plan_id(db)
+    audit_before = await _count_audit(db, "plan_template", action="plan_template.update")
+
+    res_draft_ex = await client.patch(
+        f"{PLAN_TEMPLATES_URL}/{_template_id(7)}",
+        json={"days": [_single_exercise_day("Ngày lỗi", draft_ex_id)]},
+        headers=headers,
+    )
+    _err(res_draft_ex, 404, "exercise_not_found")
+
+    _err(await client.patch(f"{PLAN_TEMPLATES_URL}/{uuid.uuid4()}", json={"name": "Không có"}, headers=headers), 404, "not_found")
+    _err(await client.patch(f"{PLAN_TEMPLATES_URL}/{personal_id}", json={"name": "Cá nhân"}, headers=headers), 404, "not_found")
+    assert await _count_audit(db, "plan_template", action="plan_template.update") == audit_before
+
+
+@pytest.mark.tc("ADCR-17")
+@pytest.mark.parametrize(
+    "case",
+    [
+        (_template_id(7), {}),
+        (_template_id(7), {"name": None}),
+        (_template_id(7), {"status": "published"}),
+        (_template_id(7), {"days": []}),
+        (_template_id(7), {"goal_type_id": 9999}),
+        (_template_id(7), {"difficulty_level_id": 9999}),
+        ("not-a-uuid", {"name": "Sai UUID"}),
+    ],
+)
+async def test_patch_plan_template_validation_errors_return_422_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers, case: tuple[str, dict[str, Any]]
+):
+    target_path, payload = case
+    audit_before = await _count_audit(db, "plan_template", action="plan_template.update")
+    res = await client.patch(
+        f"{PLAN_TEMPLATES_URL}/{target_path}", json=payload, headers=await auth_headers("editor")
+    )
+    err = _err(res, 422, "validation_error")
+    assert len(err["details"]) > 0
+    assert await _count_audit(db, "plan_template", action="plan_template.update") == audit_before
+
+
+async def _assert_delete_audit(db: AsyncSession, template_id: str) -> None:
+    assert await _count_audit(db, "plan_template", action="plan_template.delete", resource_id=template_id) == 1
+    audit = await _latest_audit(db, "plan_template", template_id)
+    assert audit is not None
+    after_deleted_at = audit["changes"]["after"]["deleted_at"]
+    assert (audit["actor_user_id"], audit["action"], audit["resource_type"], audit["changes"]["before"]) == (
+        EDITOR_UUID, "plan_template.delete", "plan_template", {"deleted_at": None},
+    )
+    assert isinstance(after_deleted_at, str) and after_deleted_at.endswith("Z")
+
+
+# --- ADCR-18: DELETE /plan-templates/{id} (xoá mềm) ---
+@pytest.mark.tc("ADCR-18")
+async def test_delete_plan_template_soft_deletes_writes_audit_and_rejects_second_access(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    tpl7 = _template_id(7)
+
+    res = await client.delete(f"{PLAN_TEMPLATES_URL}/{tpl7}", headers=headers)
+    assert (res.status_code, res.content) == (204, b""), res.text
+
+    deleted_at = await db.scalar(
+        text("SELECT deleted_at FROM training.workout_plans WHERE id = :id"), {"id": uuid.UUID(tpl7)}
+    )
+    assert deleted_at is not None
+    await _assert_delete_audit(db, tpl7)
+
+    _err(await client.get(f"{PLAN_TEMPLATES_URL}/{tpl7}", headers=headers), 404, "not_found")
+    _err(await client.delete(f"{PLAN_TEMPLATES_URL}/{tpl7}", headers=headers), 404, "not_found")
+    assert await _count_audit(db, "plan_template", action="plan_template.delete", resource_id=tpl7) == 1
+
+
+@pytest.mark.tc("ADCR-18")
+async def test_delete_plan_template_personal_or_missing_returns_404_without_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    headers = await auth_headers("editor")
+    personal_id = await _demo_personal_plan_id(db)
+    audit_before = await _count_audit(db, "plan_template", action="plan_template.delete")
+
+    _err(await client.delete(f"{PLAN_TEMPLATES_URL}/{personal_id}", headers=headers), 404, "not_found")
+    _err(await client.delete(f"{PLAN_TEMPLATES_URL}/{uuid.uuid4()}", headers=headers), 404, "not_found")
+
+    personal_deleted_at = await db.scalar(
+        text("SELECT deleted_at FROM training.workout_plans WHERE id = :id"), {"id": uuid.UUID(personal_id)}
+    )
+    assert personal_deleted_at is None
+    assert await _count_audit(db, "plan_template", action="plan_template.delete") == audit_before
+
+
+# --- Bảo vệ đăng nhập & phân quyền bổ sung cho PATCH/DELETE (không gắn tc của T06) ---
+async def test_plan_template_patch_and_delete_require_auth_and_manage_permission(
+    client: AsyncClient, auth_headers
+):
+    tpl7 = _template_id(7)
+
+    unauth_patch = await client.patch(f"{PLAN_TEMPLATES_URL}/{tpl7}", json={"name": "Không token"})
+    _err(unauth_patch, 401, "token_invalid")
+    assert unauth_patch.headers.get("WWW-Authenticate") == "Bearer"
+
+    unauth_delete = await client.delete(f"{PLAN_TEMPLATES_URL}/{tpl7}")
+    _err(unauth_delete, 401, "token_invalid")
+    assert unauth_delete.headers.get("WWW-Authenticate") == "Bearer"
+
+    demo_headers = await auth_headers("demo")
+    _err(await client.patch(f"{PLAN_TEMPLATES_URL}/{tpl7}", json={"name": "Demo sửa"}, headers=demo_headers), 403, "permission_denied")
+    _err(await client.delete(f"{PLAN_TEMPLATES_URL}/{tpl7}", headers=demo_headers), 403, "permission_denied")
