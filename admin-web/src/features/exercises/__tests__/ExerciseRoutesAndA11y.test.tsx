@@ -1,5 +1,5 @@
 /** Kiểm thử registry feature exercises, RBAC route/nút, chặn rời trang chưa lưu và trợ năng (ADME-02, 03, 13, 18). */
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { message } from 'antd';
 import { http, HttpResponse } from 'msw';
@@ -20,6 +20,7 @@ import {
   DRAFT_EXERCISE_DETAIL,
   DRAFT_EXERCISE_SUMMARY,
   DUMBBELL_ROW_DETAIL,
+  DUMBBELL_ROW_MEDIA_META,
   DUMBBELL_ROW_SUMMARY,
   setupExerciseSession,
 } from './handlers';
@@ -117,18 +118,41 @@ function assertIconOnlyButtonsHaveAriaLabel(container: HTMLElement): void {
   }
 }
 
-async function openEditorTab(
-  user: ReturnType<typeof createUser>,
-  tabLabel: string,
-): Promise<HTMLElement> {
-  const tab = screen.getByRole('tab', { name: tabLabel });
-  await user.click(tab);
+function openEditorTab(tabLabel: string): HTMLElement {
+  const tablist = document.querySelector('[role="tablist"]') as HTMLElement | null;
+  const tab = tablist
+    ? within(tablist).getByRole('tab', { name: tabLabel })
+    : screen.getByRole('tab', { name: tabLabel });
+  fireEvent.click(tab);
   const panelId = tab.getAttribute('aria-controls');
   const panel = panelId ? document.getElementById(panelId) : null;
   if (!panel) {
     throw new Error(`Không tìm thấy panel của tab "${tabLabel}"`);
   }
   return panel;
+}
+
+async function renderEditExerciseForA11y(useBlobMedia = false) {
+  setupExerciseSession(EDITOR_ME);
+  setupReferenceAndListHandlers();
+  server.use(
+    createExerciseDetailHandler(DUMBBELL_ROW_DETAIL),
+    useBlobMedia
+      ? createMediaMetaHandler()
+      : createMediaMetaHandler({
+          ...DUMBBELL_ROW_MEDIA_META,
+          url: 'https://cdn.smartworkout.local/exercises/dumbbell-row/demo.gif',
+        }),
+    ...(useBlobMedia ? [createMediaContentHandler()] : []),
+  );
+
+  const user = createUser();
+  renderRouterWithProviders(buildAppRoutes(), {
+    initialEntries: ['/exercises/10/edit'],
+  });
+
+  await screen.findAllByText(DUMBBELL_ROW_DETAIL.name);
+  return user;
 }
 
 async function assertDialogFocusAndEscapeClose(
@@ -142,7 +166,7 @@ async function assertDialogFocusAndEscapeClose(
   });
   await user.keyboard('{Escape}');
   await waitFor(() => {
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 }
 
@@ -416,37 +440,22 @@ describe('Trợ năng kiểm được bằng máy cho /exercises và /exercises/
     await assertDialogFocusAndEscapeClose(user, deleteButtons[0]);
   });
 
-  it('ADME-18 (b) trang /exercises/10/edit có đúng 1 h1, nút icon ở các tab con & Media có aria-label tiếng Việt, mọi img có alt và dialog đóng bằng Escape', async () => {
-    setupExerciseSession(EDITOR_ME);
-    setupReferenceAndListHandlers();
-    server.use(
-      createExerciseDetailHandler(DUMBBELL_ROW_DETAIL),
-      createMediaMetaHandler(),
-      createMediaContentHandler(),
-    );
-
-    const user = createUser();
-    renderRouterWithProviders(buildAppRoutes(), {
-      initialEntries: ['/exercises/10/edit'],
-    });
-
-    expect(
-      await screen.findByRole('heading', { level: 1, name: DUMBBELL_ROW_DETAIL.name }),
-    ).toBeInTheDocument();
+  it('ADME-18 (b1) trang /exercises/10/edit có đúng 1 h1 và nút icon ở các tab Nhóm cơ, Thiết bị, Hướng dẫn có aria-label tiếng Việt', async () => {
+    await renderEditExerciseForA11y();
     assertSinglePageH1(DUMBBELL_ROW_DETAIL.name);
 
-    const musclesPanel = await openEditorTab(user, 'Nhóm cơ');
+    const musclesPanel = openEditorTab('Nhóm cơ');
     expect(within(musclesPanel).getByRole('button', { name: 'Xoá nhóm cơ 1' })).toBeInTheDocument();
     expect(within(musclesPanel).getByRole('button', { name: 'Xoá nhóm cơ 2' })).toBeInTheDocument();
     assertIconOnlyButtonsHaveAriaLabel(musclesPanel);
 
-    const equipmentPanel = await openEditorTab(user, 'Thiết bị');
+    const equipmentPanel = openEditorTab('Thiết bị');
     expect(
       within(equipmentPanel).getByRole('button', { name: 'Xoá thiết bị 1' }),
     ).toBeInTheDocument();
     assertIconOnlyButtonsHaveAriaLabel(equipmentPanel);
 
-    const instructionsPanel = await openEditorTab(user, 'Hướng dẫn');
+    const instructionsPanel = openEditorTab('Hướng dẫn');
     expect(
       within(instructionsPanel).getByRole('button', { name: 'Di chuyển bước 1 lên' }),
     ).toBeInTheDocument();
@@ -457,18 +466,26 @@ describe('Trợ năng kiểm được bằng máy cho /exercises và /exercises/
       within(instructionsPanel).getByRole('button', { name: 'Xoá bước 1' }),
     ).toBeInTheDocument();
     assertIconOnlyButtonsHaveAriaLabel(instructionsPanel);
+  });
 
-    const mistakesPanel = await openEditorTab(user, 'Lỗi thường gặp');
+  it('ADME-18 (b2) trang /exercises/10/edit có nút icon ở các tab Lỗi thường gặp, Bài thay thế có aria-label tiếng Việt', async () => {
+    await renderEditExerciseForA11y();
+
+    const mistakesPanel = openEditorTab('Lỗi thường gặp');
     expect(within(mistakesPanel).getByRole('button', { name: 'Xoá lỗi 1' })).toBeInTheDocument();
     assertIconOnlyButtonsHaveAriaLabel(mistakesPanel);
 
-    const alternativesPanel = await openEditorTab(user, 'Bài thay thế');
+    const alternativesPanel = openEditorTab('Bài thay thế');
     expect(
       within(alternativesPanel).getByRole('button', { name: 'Gỡ bài thay thế Chèo tạ đòn' }),
     ).toBeInTheDocument();
     assertIconOnlyButtonsHaveAriaLabel(alternativesPanel);
+  });
 
-    const mediaPanel = await openEditorTab(user, 'Media');
+  it('ADME-18 (b3) tab Media của /exercises/10/edit có mọi img có alt khác rỗng, nút gỡ có aria-label và dialog nhận focus, đóng bằng Escape', async () => {
+    const user = await renderEditExerciseForA11y(true);
+
+    const mediaPanel = openEditorTab('Media');
     const previewImg = await within(mediaPanel).findByRole('img');
     expect((previewImg.getAttribute('alt') ?? '').trim().length).toBeGreaterThan(0);
 

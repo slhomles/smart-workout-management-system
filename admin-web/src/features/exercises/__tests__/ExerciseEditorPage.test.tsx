@@ -1,6 +1,6 @@
 /** Kiểm thử trang tạo/sửa bài tập ExerciseEditorPage (ADME-08..ADME-12). */
-import { screen, waitFor, within } from '@testing-library/react';
-import userEvent, { PointerEventsCheckLevel, type UserEvent } from '@testing-library/user-event';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { apiError, EDITOR_ME, renderRouterWithProviders, server } from '@/test';
@@ -40,38 +40,39 @@ function setupReferenceHandlers() {
   server.use(createMuscleGroupsHandler(), createEquipmentHandler());
 }
 
-async function fillText(user: UserEvent, element: HTMLElement, value: string) {
-  await user.clear(element);
-  await user.click(element);
-  await user.paste(value);
+function fillText(element: HTMLElement, value: string) {
+  fireEvent.change(element, { target: { value } });
 }
 
-async function openTabAndGetPanel(user: UserEvent, tabName: string): Promise<HTMLElement> {
-  const tab = screen.getByRole('tab', { name: tabName });
-  await user.click(tab);
+function openTabAndGetPanel(tabName: string): HTMLElement {
+  const tablist = document.querySelector('[role="tablist"]') as HTMLElement | null;
+  const tab = tablist
+    ? within(tablist).getByRole('tab', { name: tabName })
+    : screen.getByRole('tab', { name: tabName });
+  fireEvent.click(tab);
   const panelId = tab.getAttribute('aria-controls');
   const panel = panelId ? document.getElementById(panelId) : null;
   if (!panel) throw new Error(`Không tìm thấy panel cho tab ${tabName}`);
   return panel;
 }
 
-async function selectAntdOption(user: UserEvent, selectElement: HTMLElement, optionTitle: string) {
-  await user.click(selectElement);
+async function selectAntdOption(selectElement: HTMLElement, optionTitle: string) {
+  fireEvent.mouseDown(selectElement);
   const options = await screen.findAllByTitle(optionTitle);
   const dropdownOption =
     options.find((el) => el.classList.contains('ant-select-item-option')) ??
     options[options.length - 1];
-  await user.click(dropdownOption);
+  fireEvent.click(dropdownOption);
 }
 
-async function fillRequiredCreateFields(user: UserEvent) {
-  await fillText(user, screen.getByLabelText('Tên bài tập'), '  Đẩy tạ đơn ghế dốc lên  ');
-  await fillText(user, screen.getByLabelText('Slug'), 'incline-dumbbell-press');
-  await selectAntdOption(user, screen.getByLabelText('Độ khó'), 'Cơ bản');
-  await selectAntdOption(user, screen.getByLabelText('Phân loại'), 'Sức mạnh');
-  await selectAntdOption(user, screen.getByLabelText('Cơ học'), 'Đa khớp');
-  await selectAntdOption(user, screen.getByLabelText('Kiểu lực'), 'Đẩy');
-  await fillText(user, screen.getByLabelText('Chỉ số MET'), '5');
+async function fillRequiredCreateFields() {
+  fillText(screen.getByLabelText('Tên bài tập'), '  Đẩy tạ đơn ghế dốc lên  ');
+  fillText(screen.getByLabelText('Slug'), 'incline-dumbbell-press');
+  await selectAntdOption(screen.getByLabelText('Độ khó'), 'Cơ bản');
+  await selectAntdOption(screen.getByLabelText('Phân loại'), 'Sức mạnh');
+  await selectAntdOption(screen.getByLabelText('Cơ học'), 'Đa khớp');
+  await selectAntdOption(screen.getByLabelText('Kiểu lực'), 'Đẩy');
+  fillText(screen.getByLabelText('Chỉ số MET'), '5');
 }
 
 describe('ExerciseEditorPage — tạo mới, chỉnh sửa 7 tab, validation 422, conflict 409 và 404', () => {
@@ -141,7 +142,7 @@ describe('ExerciseEditorPage — tạo mới, chỉnh sửa 7 tab, validation 42
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Thông tin chung' }));
-    await fillRequiredCreateFields(user);
+    await fillRequiredCreateFields();
 
     await user.click(submitButton);
     await waitFor(() => {
@@ -197,7 +198,7 @@ describe('ExerciseEditorPage — tạo mới, chỉnh sửa 7 tab, validation 42
     );
 
     const { router, user } = renderExerciseEditorRoute('/exercises/new');
-    await fillRequiredCreateFields(user);
+    await fillRequiredCreateFields();
 
     const submitButton = screen.getByRole('button', { name: 'Tạo bài tập' });
     await user.click(submitButton);
@@ -322,46 +323,42 @@ describe('ExerciseEditorPage — tạo mới, chỉnh sửa 7 tab, validation 42
       }),
     );
 
-    const { user } = renderExerciseEditorRoute('/exercises/72/edit');
+    const { container } = renderExerciseEditorRoute('/exercises/72/edit');
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
       '[TEST] Bài tập nháp',
     );
 
     // Tab 1: sửa tên bài
-    await fillText(user, screen.getByLabelText('Tên bài tập'), '[TEST] Bài đã sửa');
+    fillText(screen.getByLabelText('Tên bài tập'), '[TEST] Bài đã sửa');
 
     // Tab 2: thêm nhóm cơ Lưng xô (16, primary, 1.0)
-    const musclesPanel = await openTabAndGetPanel(user, 'Nhóm cơ');
-    await user.click(within(musclesPanel).getByRole('button', { name: /Thêm nhóm cơ/ }));
-    await selectAntdOption(user, within(musclesPanel).getByLabelText('Nhóm cơ'), 'Lưng / Lưng xô');
-    await fillText(user, within(musclesPanel).getByLabelText('Tỷ lệ kích hoạt'), '1');
+    const musclesPanel = openTabAndGetPanel('Nhóm cơ');
+    fireEvent.click(within(musclesPanel).getByRole('button', { name: /Thêm nhóm cơ/ }));
+    await selectAntdOption(within(musclesPanel).getByLabelText('Nhóm cơ'), 'Lưng / Lưng xô');
+    fillText(within(musclesPanel).getByLabelText('Tỷ lệ kích hoạt'), '1');
 
     // Tab 3: thêm thiết bị Tạ đơn (3, không tuỳ chọn)
-    const equipmentPanel = await openTabAndGetPanel(user, 'Thiết bị');
-    await user.click(within(equipmentPanel).getByRole('button', { name: /Thêm thiết bị/ }));
-    await selectAntdOption(user, within(equipmentPanel).getByLabelText('Thiết bị'), 'Tạ đơn');
+    const equipmentPanel = openTabAndGetPanel('Thiết bị');
+    fireEvent.click(within(equipmentPanel).getByRole('button', { name: /Thêm thiết bị/ }));
+    await selectAntdOption(within(equipmentPanel).getByLabelText('Thiết bị'), 'Tạ đơn');
 
     // Tab 4: thêm bước hướng dẫn "Giữ lưng thẳng"
-    const instructionsPanel = await openTabAndGetPanel(user, 'Hướng dẫn');
-    await user.click(within(instructionsPanel).getByRole('button', { name: /Thêm bước hướng dẫn/ }));
-    await fillText(user, within(instructionsPanel).getByLabelText('Bước 1'), 'Giữ lưng thẳng');
+    const instructionsPanel = openTabAndGetPanel('Hướng dẫn');
+    fireEvent.click(within(instructionsPanel).getByRole('button', { name: /Thêm bước hướng dẫn/ }));
+    fillText(within(instructionsPanel).getByLabelText('Bước 1'), 'Giữ lưng thẳng');
 
     // Tab 5: thêm lỗi TEST_ROUND_BACK / Cong lưng / spine
-    const mistakesPanel = await openTabAndGetPanel(user, 'Lỗi thường gặp');
-    await user.click(within(mistakesPanel).getByRole('button', { name: /Thêm lỗi thường gặp/ }));
-    await fillText(user, within(mistakesPanel).getByLabelText('Mã lỗi'), 'TEST_ROUND_BACK');
-    await fillText(user, within(mistakesPanel).getByLabelText('Tiêu đề lỗi'), 'Cong lưng');
-    await selectAntdOption(
-      user,
-      within(mistakesPanel).getByLabelText('Khớp nguy cơ'),
-      'Cột sống',
-    );
+    const mistakesPanel = openTabAndGetPanel('Lỗi thường gặp');
+    fireEvent.click(within(mistakesPanel).getByRole('button', { name: /Thêm lỗi thường gặp/ }));
+    fillText(within(mistakesPanel).getByLabelText('Mã lỗi'), 'TEST_ROUND_BACK');
+    fillText(within(mistakesPanel).getByLabelText('Tiêu đề lỗi'), 'Cong lưng');
+    await selectAntdOption(within(mistakesPanel).getByLabelText('Khớp nguy cơ'), 'Cột sống');
 
     // Tab 6: tìm "Chèo tạ" và chọn dumbbell-row (10, note = "Thay thế")
-    const altPanel = await openTabAndGetPanel(user, 'Bài thay thế');
+    const altPanel = openTabAndGetPanel('Bài thay thế');
     const altSearchSelect = within(altPanel).getByLabelText('Tìm bài tập thay thế');
-    await user.click(altSearchSelect);
-    await user.paste('Chèo tạ');
+    fireEvent.mouseDown(altSearchSelect);
+    fireEvent.change(altSearchSelect, { target: { value: 'Chèo tạ' } });
 
     await waitFor(
       () => {
@@ -373,13 +370,15 @@ describe('ExerciseEditorPage — tạo mới, chỉnh sửa 7 tab, validation 42
     );
 
     const altOption = await screen.findByTitle('Chèo tạ đơn một tay (dumbbell-row)');
-    await user.click(altOption);
+    fireEvent.click(altOption);
 
     const noteInput = await within(altPanel).findByLabelText('Ghi chú thay thế');
-    await fillText(user, noteInput, 'Thay thế');
+    fillText(noteInput, 'Thay thế');
 
     // Bấm Lưu thay đổi
-    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    const submitButton = container.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(submitButton).toHaveTextContent('Lưu thay đổi');
+    fireEvent.click(submitButton);
 
     await waitFor(() => {
       expect(patchCalls).toBe(1);
@@ -456,7 +455,7 @@ describe('ExerciseEditorPage — tạo mới, chỉnh sửa 7 tab, validation 42
     const mistakesTab = screen.getByRole('tab', { name: 'Lỗi thường gặp' });
     expect(generalTab).toHaveAttribute('aria-selected', 'true');
 
-    await fillText(user, screen.getByLabelText('Tên bài tập'), 'Bài tập đang sửa');
+    fillText(screen.getByLabelText('Tên bài tập'), 'Bài tập đang sửa');
 
     const saveButton = screen.getByRole('button', { name: 'Lưu thay đổi' });
     await user.click(saveButton);
@@ -497,7 +496,7 @@ describe('ExerciseEditorPage — tạo mới, chỉnh sửa 7 tab, validation 42
       '[TEST] Bài tập nháp',
     );
 
-    await fillText(user, screen.getByLabelText('Tên bài tập'), 'Tên mới chưa lưu');
+    fillText(screen.getByLabelText('Tên bài tập'), 'Tên mới chưa lưu');
 
     // Bấm breadcrumb "Bài tập" trỏ tới /exercises
     await user.click(screen.getByRole('link', { name: 'Bài tập' }));

@@ -1,5 +1,5 @@
 /** Kiểm thử tab Media và các thao tác Xuất bản / Lưu trữ / Xoá trên trang sửa (ADME-14..ADME-17). */
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { message } from 'antd';
 import { HttpResponse } from 'msw';
@@ -68,6 +68,18 @@ async function openMediaTab(user: ReturnType<typeof userEvent.setup>): Promise<H
   const panel = panelId ? document.getElementById(panelId) : null;
   if (!panel) throw new Error('Không tìm thấy panel cho tab Media');
   return panel;
+}
+
+async function findHeaderActionButton(heading: HTMLElement, name: string): Promise<HTMLElement> {
+  const headerRow = heading.parentElement;
+  if (!headerRow) throw new Error('Không tìm thấy vùng đầu trang');
+  return within(headerRow).findByRole('button', { name });
+}
+
+async function waitForDialogClosed(): Promise<void> {
+  await waitFor(() => {
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 }
 
 async function selectAntdOption(
@@ -381,7 +393,7 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
     });
   });
 
-  it('ADME-16 xuất bản bài nháp có xác nhận, thành công đổi StatusTag và xử lý 422 thiếu điều kiện', async () => {
+  it('ADME-16 (a) xuất bản bài nháp có hộp xác nhận: bấm Huỷ không gọi API, xác nhận gọi POST và đổi StatusTag', async () => {
     setupExerciseSession(EDITOR_ME);
     setupReferenceHandlers();
 
@@ -398,15 +410,13 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
       }),
     );
 
-    // (a) Huỷ không gọi API, xác nhận gọi POST /exercises/72/publish đúng 1 lần
-    const view1 = renderEditorRoute('/exercises/72/edit');
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      '[TEST] Bài tập nháp',
-    );
+    renderEditorRoute('/exercises/72/edit');
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('[TEST] Bài tập nháp');
     expect(screen.getByText('Nháp')).toBeInTheDocument();
 
-    const publishButton = await screen.findByRole('button', { name: 'Xuất bản' });
-    await view1.user.click(publishButton);
+    const publishButton = await findHeaderActionButton(heading, 'Xuất bản');
+    fireEvent.click(publishButton);
 
     const dialog1 = await screen.findByRole('dialog');
     expect(dialog1).toHaveTextContent('[TEST] Bài tập nháp');
@@ -414,24 +424,25 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
     const okBtn1 = within(dialog1).getByRole('button', { name: 'Xuất bản' });
     expect(okBtn1).not.toHaveClass('ant-btn-dangerous');
 
-    await view1.user.click(within(dialog1).getByRole('button', { name: 'Huỷ' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    fireEvent.click(within(dialog1).getByRole('button', { name: 'Huỷ' }));
+    await waitForDialogClosed();
     expect(publishCalls).toBe(0);
 
-    await view1.user.click(publishButton);
+    fireEvent.click(publishButton);
     const dialog2 = await screen.findByRole('dialog');
-    await view1.user.click(within(dialog2).getByRole('button', { name: 'Xuất bản' }));
+    fireEvent.click(within(dialog2).getByRole('button', { name: 'Xuất bản' }));
 
     await waitFor(() => {
       expect(publishCalls).toBe(1);
     });
     expect(await screen.findByText(/Đã xuất bản bài tập/i)).toBeInTheDocument();
     expect(await screen.findByText('Đã xuất bản')).toBeInTheDocument();
-    view1.unmount();
+  });
 
-    // (b) 422 validation_error thiếu muscles & instructions -> Alert và giữ trạng thái Nháp
+  it('ADME-16 (b) xuất bản bài nháp gặp 422 validation_error hiện Alert thiếu điều kiện và giữ trạng thái Nháp', async () => {
+    setupExerciseSession(EDITOR_ME);
+    setupReferenceHandlers();
+
     let failPublishCalls = 0;
     server.use(
       createExerciseDetailHandler(DRAFT_EXERCISE_DETAIL),
@@ -447,14 +458,13 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
       }),
     );
 
-    const view2 = renderEditorRoute('/exercises/72/edit');
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      '[TEST] Bài tập nháp',
-    );
+    renderEditorRoute('/exercises/72/edit');
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('[TEST] Bài tập nháp');
 
-    await view2.user.click(await screen.findByRole('button', { name: 'Xuất bản' }));
-    const dialog3 = await screen.findByRole('dialog');
-    await view2.user.click(within(dialog3).getByRole('button', { name: 'Xuất bản' }));
+    fireEvent.click(await findHeaderActionButton(heading, 'Xuất bản'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xuất bản' }));
 
     await waitFor(() => {
       expect(failPublishCalls).toBe(1);
@@ -465,13 +475,11 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
     expect(screen.getByText('Nháp')).toBeInTheDocument();
   });
 
-  it('ADME-17 lưu trữ và xoá mềm có hộp xác nhận danger, Escape không gọi API, xoá xong về /exercises', async () => {
+  it('ADME-17 (a) lưu trữ bài tập có hộp xác nhận danger, Escape không gọi API, xác nhận gọi POST và đổi StatusTag', async () => {
     setupExerciseSession(EDITOR_ME);
     setupReferenceHandlers();
 
     let archiveCalls = 0;
-    let deleteCalls = 0;
-
     server.use(
       createExerciseDetailHandler(DUMBBELL_ROW_DETAIL),
       createMediaMetaHandler({ ...DUMBBELL_ROW_MEDIA_META, url: ABSOLUTE_PREVIEW_URL }),
@@ -482,21 +490,15 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
           status: 'archived',
         });
       }),
-      createDeleteExerciseHandler(() => {
-        deleteCalls += 1;
-        return new HttpResponse(null, { status: 204 });
-      }),
     );
 
-    const { router, user } = renderEditorRoute('/exercises/10/edit');
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Chèo tạ đơn một tay',
-    );
+    const { user } = renderEditorRoute('/exercises/10/edit');
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Chèo tạ đơn một tay');
     expect(screen.getByText('Đã xuất bản')).toBeInTheDocument();
 
-    // (a) Lưu trữ -> Escape đóng hộp và không gọi API -> mở lại xác nhận -> Lưu trữ
-    const archiveButton = await screen.findByRole('button', { name: 'Lưu trữ' });
-    await user.click(archiveButton);
+    const archiveButton = await findHeaderActionButton(heading, 'Lưu trữ');
+    fireEvent.click(archiveButton);
 
     const archiveDialog1 = await screen.findByRole('dialog');
     expect(archiveDialog1).toHaveTextContent('Chèo tạ đơn một tay');
@@ -506,29 +508,45 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
     );
 
     await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    await waitForDialogClosed();
     expect(archiveCalls).toBe(0);
 
-    await user.click(archiveButton);
+    fireEvent.click(archiveButton);
     const archiveDialog2 = await screen.findByRole('dialog');
-    await user.click(within(archiveDialog2).getByRole('button', { name: 'Lưu trữ' }));
+    fireEvent.click(within(archiveDialog2).getByRole('button', { name: 'Lưu trữ' }));
 
     await waitFor(() => {
       expect(archiveCalls).toBe(1);
     });
     expect(await screen.findByText(/Đã lưu trữ bài tập/i)).toBeInTheDocument();
     expect(await screen.findByText('Lưu trữ')).toBeInTheDocument();
+  });
 
-    // (b) Xoá mềm -> hộp xác nhận danger -> gọi DELETE đúng 1 lần -> về /exercises
-    await user.click(screen.getByRole('button', { name: 'Xoá' }));
+  it('ADME-17 (b) xoá mềm bài tập có hộp xác nhận danger, xác nhận gọi DELETE đúng 1 lần và về /exercises', async () => {
+    setupExerciseSession(EDITOR_ME);
+    setupReferenceHandlers();
+
+    let deleteCalls = 0;
+    server.use(
+      createExerciseDetailHandler(DUMBBELL_ROW_DETAIL),
+      createMediaMetaHandler({ ...DUMBBELL_ROW_MEDIA_META, url: ABSOLUTE_PREVIEW_URL }),
+      createDeleteExerciseHandler(() => {
+        deleteCalls += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const { router } = renderEditorRoute('/exercises/10/edit');
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Chèo tạ đơn một tay');
+
+    fireEvent.click(await findHeaderActionButton(heading, 'Xoá'));
     const deleteDialog = await screen.findByRole('dialog');
     expect(deleteDialog).toHaveTextContent('Chèo tạ đơn một tay');
     const confirmDeleteBtn = within(deleteDialog).getByRole('button', { name: 'Xoá' });
     expect(confirmDeleteBtn).toHaveClass('ant-btn-dangerous');
 
-    await user.click(confirmDeleteBtn);
+    fireEvent.click(confirmDeleteBtn);
 
     await waitFor(() => {
       expect(deleteCalls).toBe(1);
