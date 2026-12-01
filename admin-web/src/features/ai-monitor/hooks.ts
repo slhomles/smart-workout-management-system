@@ -1,7 +1,8 @@
-/** Hooks TanStack Query cho danh sách job phân tích video của màn giám sát AI. */
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+/** Hooks TanStack Query cho danh sách job phân tích video và thao tác chạy lại job lỗi. */
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import type { Page } from '@/types/api';
-import { listAdminVideoJobs } from './api';
+import { listAdminVideoJobs, retryVideoJob } from './api';
 import type { AdminVideoJob, AiJobFilters } from './types';
 import { AUTO_REFRESH_INTERVAL_MS, toApiParams } from './utils';
 
@@ -25,4 +26,25 @@ export function useAdminVideoJobs(
     placeholderData: keepPreviousData,
     enabled: options?.enabled ?? true,
   });
+}
+
+export function useRetryVideoJob() {
+  const queryClient = useQueryClient();
+
+  const invalidateVideoJobs = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: AI_VIDEO_JOBS_QUERY_KEY }),
+    [queryClient],
+  );
+
+  const mutation = useMutation<AdminVideoJob, unknown, string>({
+    mutationFn: retryVideoJob,
+    onSuccess: () => {
+      void invalidateVideoJobs();
+    },
+  });
+
+  return {
+    ...mutation,
+    invalidateVideoJobs,
+  };
 }

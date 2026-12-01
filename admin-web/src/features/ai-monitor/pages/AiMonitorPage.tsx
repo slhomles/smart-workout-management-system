@@ -1,14 +1,17 @@
 /** Trang Giám sát AI: hiển thị hàng đợi job phân tích video với phân trang cursor. */
-import { Alert } from 'antd';
-import { useState } from 'react';
+import { Alert, message } from 'antd';
+import { type ReactNode, useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader, useCursorPagination } from '@/components/common';
+import { useMe } from '@/features/auth/hooks';
 import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
+import { hasPermission } from '@/features/auth/permissions';
 import { getErrorCode } from '@/services/api/errors';
 import type { Page } from '@/types/api';
 import { AiJobFilters as AiJobFiltersBar } from '../components/AiJobFilters';
 import { AiJobTable } from '../components/AiJobTable';
 import { AutoRefreshToggle } from '../components/AutoRefreshToggle';
+import { RetryJobButton, type RetryNotificationKind } from '../components/RetryJobButton';
 import { useAdminVideoJobs } from '../hooks';
 import type { AdminVideoJob, AiJobFilters } from '../types';
 import {
@@ -62,6 +65,7 @@ type AiMonitorBodyProps = {
   onRetry: () => void;
   onPrev: () => void;
   onNext: () => void;
+  renderActions: (job: AdminVideoJob) => ReactNode;
 };
 
 function AiMonitorBody({
@@ -73,6 +77,7 @@ function AiMonitorBody({
   onRetry,
   onPrev,
   onNext,
+  renderActions,
 }: AiMonitorBodyProps) {
   if (!isDateRangeValid) {
     return <InvalidDateRangeAlert />;
@@ -87,6 +92,7 @@ function AiMonitorBody({
       pagination={page?.pagination}
       onPrev={onPrev}
       onNext={onNext}
+      renderActions={renderActions}
     />
   );
 }
@@ -95,9 +101,33 @@ function isPermissionDeniedError(isDateRangeValid: boolean, isError: boolean, er
   return isDateRangeValid && isError && getErrorCode(error) === 'permission_denied';
 }
 
+function useRetryJobActionRenderer() {
+  const [messageApi, messageContextHolder] = message.useMessage();
+  const { data: me } = useMe();
+  const canRetryJob = hasPermission(me?.permissions ?? [], 'ai_job:retry');
+
+  const handleNotify = useCallback(
+    (kind: RetryNotificationKind, content: string) => {
+      void messageApi[kind](content);
+    },
+    [messageApi],
+  );
+
+  const renderActions = useCallback(
+    (job: AdminVideoJob) =>
+      canRetryJob && job.status === 'failed' ? (
+        <RetryJobButton job={job} onNotify={handleNotify} />
+      ) : null,
+    [canRetryJob, handleNotify],
+  );
+
+  return { messageContextHolder, renderActions };
+}
+
 export function AiMonitorPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [isAutoRefresh, setIsAutoRefresh] = useState(true);
+  const { messageContextHolder, renderActions } = useRetryJobActionRenderer();
   const { filters, isDateRangeValid } = parseAiJobFilters(searchParams);
   const { cursor, hasPrev, goNext, goPrev } = useFilterSyncedPagination(buildFilterKey(filters));
 
@@ -114,6 +144,7 @@ export function AiMonitorPage() {
 
   return (
     <div>
+      {messageContextHolder}
       <PageHeader
         title="Giám sát AI"
         extra={
@@ -139,6 +170,7 @@ export function AiMonitorPage() {
         }}
         onPrev={goPrev}
         onNext={() => goNext(data?.pagination.next_cursor ?? null)}
+        renderActions={renderActions}
       />
     </div>
   );
