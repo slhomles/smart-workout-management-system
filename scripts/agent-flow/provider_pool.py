@@ -6,16 +6,15 @@ có khoá file (`team._locked`) để bot Telegram và runner cùng đọc/ghi a
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import status_view
 import team
 import usage
-from notify import esc
 
 DEFAULT_ACCOUNTS_DIR = Path("/opt/agent-flow/accounts")
 DEFAULT_ACCOUNT_SPEC = (
@@ -105,22 +104,6 @@ def discover_accounts(flow_root: Path, accounts_dir: Path | None = None) -> list
         return _accounts_from_dir(target_dir)
     # Tương thích ngược: máy dev cá nhân chưa có đa tài khoản vẫn chạy 1 Claude mặc định.
     return [Account("claude-default", "claude", None)]
-
-
-def _format_clock(epoch: float | None) -> str:
-    if not epoch:
-        return "?"
-    when = dt.datetime.fromtimestamp(epoch)
-    return when.strftime("%H:%M") if when.date() == dt.date.today() else when.strftime("%H:%M %d/%m")
-
-
-def _row_detail(row: dict) -> str:
-    if row["status"] == "ready":
-        return "sẵn sàng"
-    if row["status"] == "disabled":
-        return "đã tắt"
-    reason = f" ({row['cooldown_reason']})" if row.get("cooldown_reason") else ""
-    return f"cooldown đến {_format_clock(row.get('cooldown_until'))}{reason}"
 
 
 class ProviderPool:
@@ -284,14 +267,5 @@ class ProviderPool:
         return rows
 
     def format_status(self, now_ts: float | None = None) -> str:
-        """Tóm tắt trạng thái pool định dạng HTML cho Telegram (/pool)."""
-        icons = {"ready": "🟢", "cooldown": "⏳", "disabled": "⛔"}
-        lines = ["🧩 <b>Pool tài khoản AI</b>"]
-        for r in self.snapshot(now_ts):
-            icon = icons.get(r["status"], "❔")
-            line = f"• {icon} <code>{esc(r['id'])}</code> ({esc(r['provider'])}): {esc(_row_detail(r))} · {int(r.get('calls', 0))} lượt"
-            if r.get("rate_limit"):
-                line += f"\n   {usage.format_quota(r['rate_limit'])}"
-            lines.append(line)
-        lines.append("Quản lý: <code>/pool enable &lt;id&gt;</code> · <code>/pool disable &lt;id&gt;</code>")
-        return "\n".join(lines)
+        """Trạng thái pool định dạng HTML cho Telegram (/pool), chia nhóm Claude / Gemini."""
+        return status_view.render_pool(self.snapshot(now_ts))

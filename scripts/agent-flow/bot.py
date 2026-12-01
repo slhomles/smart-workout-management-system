@@ -40,11 +40,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
+import flowtime  # noqa: E402,F401 - import sớm để đặt múi giờ VN cho cả bot và tiến trình con
 import check_done  # noqa: E402
 import cli_adapters  # noqa: E402
 import notify  # noqa: E402
 import provider_pool  # noqa: E402
 import run_flow as rf  # noqa: E402
+import status_view  # noqa: E402
 import team  # noqa: E402
 import timeline  # noqa: E402
 import timeline_render  # noqa: E402
@@ -57,7 +59,6 @@ SPEC_RE = re.compile(r"<<<SPEC\s*\n(.*?)\n\s*SPEC>>>", re.S)
 EXIT_TEXT = {0: "✅ xong", 1: "❌ lỗi", 2: "⛔ bị chặn, chờ trả lời", 3: "🧱 kẹt",
              4: "⌛ hết iteration", 5: "❌ môi trường chưa sẵn sàng", 6: "⚠️ xong, chưa vào main",
              -1: "⏹ đã dừng"}
-HELP = __doc__.split("Lệnh", 1)[1].split("Chỉ nhận", 1)[0]
 
 
 API_DOC = REPO / "docs" / "architecture" / "Claude_api_respone.md"
@@ -250,14 +251,16 @@ class Bot:
         return key
 
     def cmd_help(self, token, chat_id, who, args) -> None:
-        self.reply(token, chat_id, f"🤖 <b>Bot agent flow smart_workout</b>\n<pre>{esc(HELP.strip())}</pre>")
+        self.reply(token, chat_id, status_view.render_help())
 
     def cmd_modules(self, token, chat_id, who, args) -> None:
-        lines = ["📦 <b>Danh mục module</b>"]
-        for key, m in load_modules()["modules"].items():
-            owner = self.name(m.get("owner")) if m.get("owner") else "⚠️ chưa có owner"
-            lines.append(f"• <code>{key}</code>: {esc(m['title'])}\n   {esc(owner)} · {self.module_status(key)}")
-        self.reply(token, chat_id, "\n".join(lines))
+        items = [
+            {"key": key, "title": m["title"], "target": m.get("target") or "backend",
+             "owner": self.name(m.get("owner")) if m.get("owner") else "⚠️ chưa có owner",
+             "status": self.module_status(key)}
+            for key, m in load_modules()["modules"].items()
+        ]
+        self.reply(token, chat_id, status_view.render_modules(items))
 
     def cmd_run(self, token, chat_id, who, args) -> None:
         key = self.module_arg(token, chat_id, args)
@@ -300,37 +303,39 @@ class Bot:
     def cmd_status(self, token, chat_id, who, args) -> None:
         with self.lock:
             cur, q, last = self.state.get("current"), list(self.state["queue"]), dict(self.state["last"])
-        lines = ["📊 <b>Trạng thái</b>"]
-        if cur:
-            mins = int((time.time() - cur["started"]) / 60)
-            lines.append(f"Đang chạy: <b>[{cur['module']}]</b> ({'soạn spec' if cur['phase'] == 'spec' else 'flow'}"
-                         f", {mins} phút)")
-            if cur["phase"] == "run":
-                sdir = self.root / cur["module"] / "state"
-                run_info, gate = rf.read_json(sdir / "run.json", {}), rf.read_json(sdir / "gate-runner.json", {})
-                st = rf.read_json(sdir / "state.json", {})
-                done = sum(1 for t in st.get("tasks", []) if t.get("status") == "done")
-                lines.append(f"   iteration {run_info.get('iterations_done', 0)} · "
-                             f"{esc(gate.get('gates', {}).get('tc', {}).get('summary', 'chưa có kết quả cổng'))} · "
-                             f"task {done}/{len(st.get('tasks', []))}")
-                pending = [p for p in (sdir / "perm").glob("*.req.json")
-                           if not p.with_name(p.name.replace(".req", ".res")).exists()]
-                if pending:
-                    lines.append(f"   🔐 đang chờ duyệt {len(pending)} yêu cầu quyền")
-                lines += self.activity_lines(cur["module"])
-        else:
-            lines.append("Không có flow nào đang chạy.")
-        lines += self.usage_lines(cur)
-        lines.append("Hàng đợi: " + (", ".join(j["module"] + (" (tự động)" if j.get("by") == "auto" else "")
-                                              for j in q) if q else "trống"))
-        lines.append(f"Tự xếp hàng: {'bật' if self.state.get('auto') else 'tắt'}")
-        waiting = self.state.get("auto_waiting") or {}
-        if waiting:
-            lines.append("Chờ phụ thuộc vào main: " + "; ".join(f"{k} ← {', '.join(v)}" for k, v in waiting.items()))
-        if last:
-            lines.append("Gần nhất:")
-            lines += [f"• {k}: {EXIT_TEXT.get(v['code'], v['code'])} ({v['at']})" for k, v in last.items()]
-        self.reply(token, chat_id, "\n".join(lines))
+            waiting = dict(self.state.get("auto_waiting") or {})
+        view = {
+            "current": self.current_view(cur) if cur else None,
+            "pool_rows": self.pool.snapshot(),
+            "quota": self.quota_info(cur),
+            "queue": q, "auto": self.state.get("auto"), "waiting": waiting,
+            "last": last, "exit_text": EXIT_TEXT,
+        }
+        self.reply(token, chat_id, status_view.render_status(view))
+
+    def current_view(self, cur: dict) -> dict:
+        """Số liệu của flow đang chạy cho /status (iteration, test case, task, token, quyền chờ duyệt)."""
+        mdir = self.root / cur["module"]
+        view = {"module": cur["module"], "phase": cur["phase"],
+                "minutes": int((time.time() - cur["started"]) / 60)}
+        spent = usage.summarize_logs(sorted(mdir.glob("spec-writer-*.out.json"))
+                                     + sorted(mdir.glob("spec-writer-*.log"))
+                                     + sorted((mdir / "logs").glob("iter-*.out.json")))
+        view["tokens"] = usage.format_tokens(spent).replace(" giá niêm yết", "")
+        if cur["phase"] != "run":
+            return view
+        sdir = mdir / "state"
+        tasks = rf.read_json(sdir / "state.json", {}).get("tasks", [])
+        gate = rf.read_json(sdir / "gate-runner.json", {})
+        view.update(
+            iteration=rf.read_json(sdir / "run.json", {}).get("iterations_done", 0),
+            tc=gate.get("gates", {}).get("tc", {}).get("summary"),
+            tasks_done=sum(1 for t in tasks if t.get("status") == "done"), tasks_total=len(tasks),
+            pending_perms=sum(1 for p in (sdir / "perm").glob("*.req.json")
+                              if not p.with_name(p.name.replace(".req", ".res")).exists()),
+            activity=self.activity_lines(cur["module"]),
+        )
+        return view
 
     def activity_lines(self, module: str) -> list[str]:
         """Việc agent đang làm lúc này, đọc từ transcript đang ghi (không làm hỏng /status nếu lỗi)."""
@@ -339,7 +344,7 @@ class Bot:
         except Exception as exc:  # noqa: BLE001 - dòng phụ, không phải lý do để /status thất bại
             self.log(f"CẢNH BÁO: không đọc được việc đang làm của {module}: {exc}")
             return []
-        return [f"   {line}"] if line else []
+        return [line] if line else []
 
     def cmd_timeline(self, token, chat_id, who, args) -> None:
         with self.lock:
@@ -357,36 +362,16 @@ class Bot:
             return
         self.reply(token, chat_id, timeline_render.telegram(key, report))
 
-    def _pool_summary_line(self, rows: list[dict]) -> str:
-        ready = sum(1 for r in rows if r["status"] == "ready")
-        parts = []
-        for prov in ("claude", "gemini"):
-            sub = [r for r in rows if r["provider"] == prov]
-            if sub:
-                parts.append(f"{prov} {sum(1 for r in sub if r['status'] == 'ready')}/{len(sub)}")
-        return f"Pool AI: {ready}/{len(rows)} sẵn sàng ({' · '.join(parts)}) — xem chi tiết: /pool"
-
-    def usage_lines(self, cur: dict | None) -> list[str]:
-        """Token flow đang chạy đã dùng, trạng thái pool và hạn mức Claude."""
-        lines, info = [], None
-        if cur:
-            mdir = self.root / cur["module"]
-            spent = usage.summarize_logs(sorted(mdir.glob("spec-writer-*.out.json"))
-                                         + sorted(mdir.glob("spec-writer-*.log"))
-                                         + sorted((mdir / "logs").glob("iter-*.out.json")))
-            lines.append(f"   token đã dùng: {usage.format_tokens(spent)}")
-            info = rf.read_json(mdir / "state" / "run.json", {}).get("rate_limit")
-        rows = self.pool.snapshot()
-        lines.append(self._pool_summary_line(rows))
-        is_legacy = len(rows) == 1 and rows[0]["id"] == "claude-default"
-        if info is None and is_legacy:
+    def quota_info(self, cur: dict | None) -> dict | None:
+        """Hạn mức Claude của lượt gọi gần nhất trong flow đang chạy (máy 1 tài khoản: hỏi trực tiếp)."""
+        info = rf.read_json(self.root / cur["module"] / "state" / "run.json", {}).get("rate_limit") if cur else None
+        accounts = self.pool.accounts
+        if info is None and len(accounts) == 1 and accounts[0].id == "claude-default":
             try:
                 info = usage.probe_quota(rf.find_claude())
             except rf.FlowError:
                 info = None
-        if info is not None:
-            lines.append(usage.format_quota(info))
-        return lines
+        return info
 
     def cmd_pool(self, token, chat_id, who, args) -> None:
         """Xem trạng thái pool tài khoản AI hoặc bật/tắt 1 tài khoản."""

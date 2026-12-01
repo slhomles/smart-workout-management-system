@@ -36,6 +36,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
+import flowtime  # noqa: E402,F401 - import sớm để log/state/tin Telegram dùng giờ VN (VM để UTC)
 import check_done  # noqa: E402
 import cli_adapters  # noqa: E402
 import integrate as integration  # noqa: E402
