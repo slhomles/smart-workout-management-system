@@ -1,13 +1,18 @@
-"""Nghiệp vụ quản trị /ai/video-jobs: phân luồng theo `scope` và liệt kê job toàn hệ thống."""
+"""Nghiệp vụ quản trị /ai/video-jobs: phân luồng theo `scope`, liệt kê job toàn hệ thống và retry job lỗi."""
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import Request
 
-from app.core.exceptions import DataValidationError, PermissionDeniedError
+from app.core.exceptions import ConflictError, DataValidationError, NotFoundError, PermissionDeniedError
+from app.crud import video_job as crud_video_job
 from app.crud import video_job_admin as crud
+from app.models.ai import VideoAnalysisJob
+from app.models.enums import JobStatus
 from app.schemas.base import ErrorDetail, Page, build_page, decode_keyset_cursor
 from app.schemas.video_job import VideoJobListQuery, VideoJobResponse
 from app.schemas.video_job_admin import (
@@ -16,8 +21,11 @@ from app.schemas.video_job_admin import (
     VideoJobQueryParams,
     VideoJobScope,
 )
-from app.services import permission_service, video_job_service
+from app.services import audit_service, permission_service, video_job_service
 
+logger = logging.getLogger("app.video_jobs")
+
+_MAX_SMALLINT = 32767
 _REQUIRED_PERMISSION: dict[VideoJobScope, str] = {
     "own": "ai:use",
     "all": "ai_job:read",
@@ -100,3 +108,64 @@ async def list_jobs_by_scope(
         cursor=query.cursor,
     )
     return await video_job_service.list_jobs(db, user_id, own_query)
+
+
+def _reset_failed_job(job: VideoAnalysisJob) -> dict[str, Any]:
+    """Đặt lại job `failed` về `queued`, tăng `max_attempts` nếu hết lượt thử và trả `changes` audit."""
+    if job.status != JobStatus.FAILED:
+        raise ConflictError()
+    before = {
+        "status": JobStatus.FAILED.value,
+        "attempt_count": job.attempt_count,
+        "max_attempts": job.max_attempts,
+    }
+    if job.attempt_count == job.max_attempts:
+        # Chặn tràn smallint (32767) trước khi tăng max_attempts (spec §2.1b).
+        if job.max_attempts >= _MAX_SMALLINT:
+            raise ConflictError()
+        job.max_attempts += 1
+    job.status = JobStatus.QUEUED
+    job.started_at = None
+    job.finished_at = None
+    job.worker_id = None
+    job.error_message = None
+    after = {
+        "status": JobStatus.QUEUED.value,
+        "attempt_count": job.attempt_count,
+        "max_attempts": job.max_attempts,
+    }
+    return {"before": before, "after": after}
+
+
+async def retry_job(
+    db: AsyncSession,
+    job_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    request: Request | None = None,
+) -> AdminVideoJobResponse:
+    """Chạy lại một job đang `failed` trong cùng transaction với audit `video_job.retry`."""
+    job = await crud_video_job.lock_job(db, job_id)
+    if job is None or await crud.get_admin_job(db, job_id) is None:
+        raise NotFoundError()
+    changes = _reset_failed_job(job)
+    await audit_service.record(
+        db,
+        actor=actor_id,
+        action="video_job.retry",
+        resource_type="video_job",
+        resource_id=str(job_id),
+        changes=changes,
+        request=request,
+    )
+    await db.commit()
+    logger.info(
+        "admin_action action=video_job.retry actor_id=%s target_id=%s attempt_count=%s max_attempts=%s",
+        actor_id,
+        job_id,
+        job.attempt_count,
+        job.max_attempts,
+    )
+    row = await crud.get_admin_job(db, job_id)
+    if row is None:
+        raise NotFoundError()
+    return _admin_job_response(row)

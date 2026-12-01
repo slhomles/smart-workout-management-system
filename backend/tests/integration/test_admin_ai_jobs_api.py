@@ -19,11 +19,14 @@ from app.services import video_job_service
 from tests.integration.test_video_job_worker_api import soft_delete_session
 from tests.integration.test_video_jobs_api import (
     KEYS_VJ,
+    REPS3,
     assert_error,
+    job_state,
     make_video,
     persona_user_id,
     post_job,
     power_set,
+    result_request,
     squat_sets,
 )
 
@@ -285,4 +288,225 @@ async def test_list_admin_jobs_unauthenticated_returns_401(client: AsyncClient):
 async def test_list_admin_jobs_without_permission_returns_403(client: AsyncClient, auth_headers):
     for persona in ("demo", "editor"):
         res = await client.get(BASE, params={"scope": "all", "set_id": 1}, headers=await auth_headers(persona))
+        assert_error(res, 403, "permission_denied")
+
+
+# --- Helpers cho POST /{job_id}/retry ---
+async def _post_retry(
+    client: AsyncClient, headers: dict[str, str], job_id: str, request_id: str | None = None
+) -> Response:
+    req_headers = {**headers, "X-Request-ID": request_id} if request_id else headers
+    return await client.post(f"{BASE}/{job_id}/retry", headers=req_headers)
+
+
+async def _audit_rows(db: AsyncSession, job_id: str) -> list[dict[str, Any]]:
+    """Các dòng auth.audit_logs của `resource_type='video_job'` cho `job_id`."""
+    sql = """
+    SELECT action, resource_type, resource_id, actor_user_id, request_id,
+           host(ip_address) AS ip_address, changes
+    FROM auth.audit_logs
+    WHERE resource_type = 'video_job' AND resource_id = :rid
+    ORDER BY id
+    """
+    return [dict(row) for row in (await db.execute(text(sql), {"rid": job_id})).mappings().all()]
+
+
+def _assert_retry_body(body: dict[str, Any], expected: dict[str, Any]) -> None:
+    _assert_admin_item_shape(body)
+    assert {k: body[k] for k in expected} == expected
+
+
+async def _assert_queued_db_state(
+    db: AsyncSession, job_id: uuid.UUID, attempt_count: int, max_attempts: int
+) -> dict[str, Any]:
+    state = await job_state(db, job_id)
+    assert {k: state[k] for k in ("status", "attempt_count", "max_attempts", "started_at", "finished_at", "worker_id", "error_message")} == {
+        "status": "queued",
+        "attempt_count": attempt_count,
+        "max_attempts": max_attempts,
+        "started_at": None,
+        "finished_at": None,
+        "worker_id": None,
+        "error_message": None,
+    }
+    return state
+
+
+async def _assert_single_retry_audit(
+    db: AsyncSession, job_id: str, expected: dict[str, Any]
+) -> None:
+    rows = await _audit_rows(db, job_id)
+    assert len(rows) == 1, rows
+    row = rows[0]
+    assert {k: row[k] for k in expected} == expected
+
+
+# --- ADAI-07 ---
+@pytest.mark.tc("ADAI-07")
+async def test_retry_job_failed_with_remaining_attempts_requeues_and_audits(
+    client: AsyncClient, auth_headers, db: AsyncSession
+):
+    s1 = (await squat_sets(db))[0]["set_id"]
+    demo_id, admin_id = await persona_user_id(db, "demo"), await persona_user_id(db, "admin")
+    created = await _create_job(client, auth_headers, db, ("demo", s1))
+    job_id, jid = created["id"], uuid.UUID(created["id"])
+    await _fail_job(db, job_id, "Timeout YOLOv8", "worker-01")
+    before_queued_at = (await job_state(db, jid))["queued_at"]
+
+    res = await _post_retry(client, await auth_headers("admin"), job_id, "req_adai07")
+    assert res.status_code == 200, res.text
+    _assert_retry_body(res.json(), {
+        "id": job_id, "user_id": str(demo_id), "status": "queued", "attempt_count": 1,
+        "max_attempts": 3, "error_message": None, "started_at": None, "finished_at": None,
+        "queued_at": created["queued_at"],
+    })
+    state = await _assert_queued_db_state(db, jid, attempt_count=1, max_attempts=3)
+    assert state["queued_at"] == before_queued_at
+    await _assert_single_retry_audit(db, job_id, {
+        "action": "video_job.retry", "resource_type": "video_job", "resource_id": job_id,
+        "actor_user_id": admin_id, "request_id": "req_adai07", "ip_address": "127.0.0.1",
+        "changes": {
+            "before": {"status": "failed", "attempt_count": 1, "max_attempts": 3},
+            "after": {"status": "queued", "attempt_count": 1, "max_attempts": 3},
+        },
+    })
+
+
+# --- ADAI-08 ---
+@pytest.mark.tc("ADAI-08")
+async def test_retry_job_exhausted_attempts_increments_max_attempts(
+    client: AsyncClient, auth_headers, db: AsyncSession
+):
+    s1 = (await squat_sets(db))[0]["set_id"]
+    admin_id = await persona_user_id(db, "admin")
+    job_id = (await _create_job(client, auth_headers, db, ("demo", s1)))["id"]
+    jid = uuid.UUID(job_id)
+    await video_job_service.start_job(db, jid, "worker-02")
+    await db.execute(
+        text("UPDATE ai.video_analysis_jobs SET attempt_count = 3, max_attempts = 3 WHERE id = :id"),
+        {"id": jid},
+    )
+    await db.commit()
+    await video_job_service.record_failure(db, jid, VideoJobFailureRequest(error_message="OOM"))
+
+    res = await _post_retry(client, await auth_headers("admin"), job_id, "req_adai08")
+    assert res.status_code == 200, res.text
+    _assert_retry_body(res.json(), {
+        "status": "queued", "attempt_count": 3, "max_attempts": 4,
+        "started_at": None, "finished_at": None, "error_message": None,
+    })
+    await _assert_queued_db_state(db, jid, attempt_count=3, max_attempts=4)
+    await _assert_single_retry_audit(db, job_id, {
+        "action": "video_job.retry", "resource_type": "video_job", "resource_id": job_id,
+        "actor_user_id": admin_id, "request_id": "req_adai08", "ip_address": "127.0.0.1",
+        "changes": {
+            "before": {"status": "failed", "attempt_count": 3, "max_attempts": 3},
+            "after": {"status": "queued", "attempt_count": 3, "max_attempts": 4},
+        },
+    })
+
+
+# --- ADAI-09 ---
+@pytest.mark.tc("ADAI-09")
+async def test_retry_job_failed_with_zero_attempts_requeues_and_audits(
+    client: AsyncClient, auth_headers, db: AsyncSession
+):
+    s1 = (await squat_sets(db))[0]["set_id"]
+    job_id = (await _create_job(client, auth_headers, db, ("demo", s1)))["id"]
+    jid = uuid.UUID(job_id)
+    await video_job_service.record_failure(db, jid, VideoJobFailureRequest(error_message="Lỗi chuẩn bị"))
+
+    res = await _post_retry(client, await auth_headers("admin"), job_id)
+    assert res.status_code == 200, res.text
+    _assert_retry_body(res.json(), {
+        "status": "queued", "attempt_count": 0, "max_attempts": 3,
+        "started_at": None, "finished_at": None, "error_message": None,
+    })
+    await _assert_queued_db_state(db, jid, attempt_count=0, max_attempts=3)
+    await _assert_single_retry_audit(db, job_id, {
+        "action": "video_job.retry", "resource_type": "video_job", "resource_id": job_id,
+        "changes": {
+            "before": {"status": "failed", "attempt_count": 0, "max_attempts": 3},
+            "after": {"status": "queued", "attempt_count": 0, "max_attempts": 3},
+        },
+    })
+
+
+# --- ADAI-10 ---
+async def _prepare_non_failed_jobs(
+    client: AsyncClient, auth_headers, db: AsyncSession
+) -> list[str]:
+    s1 = (await squat_sets(db))[0]["set_id"]
+    ids = [(await _create_job(client, auth_headers, db, ("demo", s1)))["id"] for _ in range(4)]
+    await video_job_service.start_job(db, uuid.UUID(ids[1]), "worker-01")
+    await video_job_service.start_job(db, uuid.UUID(ids[2]), "worker-01")
+    v_sys = await make_video(db, None)
+    await video_job_service.record_result(db, uuid.UUID(ids[2]), result_request(v_sys, REPS3))
+    await db.execute(text("UPDATE ai.video_analysis_jobs SET status = 'cancelled' WHERE id = :id"), {"id": ids[3]})
+    await db.commit()
+    return ids
+
+
+@pytest.mark.tc("ADAI-10")
+async def test_retry_job_non_failed_or_already_retried_returns_409_without_audit(
+    client: AsyncClient, auth_headers, db: AsyncSession
+):
+    non_failed_ids = await _prepare_non_failed_jobs(client, auth_headers, db)
+    snapshots = {jid: await job_state(db, uuid.UUID(jid)) for jid in non_failed_ids}
+    headers = await auth_headers("admin")
+
+    for jid in non_failed_ids:
+        err = assert_error(await _post_retry(client, headers, jid), 409, "conflict")
+        assert err["details"] == []
+        assert await job_state(db, uuid.UUID(jid)) == snapshots[jid]
+        assert await _audit_rows(db, jid) == []
+
+    s1 = (await squat_sets(db))[0]["set_id"]
+    retried_id = (await _create_job(client, auth_headers, db, ("demo", s1)))["id"]
+    await _fail_job(db, retried_id, "Lỗi tạm")
+    assert (await _post_retry(client, headers, retried_id)).status_code == 200
+    err_again = assert_error(await _post_retry(client, headers, retried_id), 409, "conflict")
+    assert err_again["details"] == []
+    assert len(await _audit_rows(db, retried_id)) == 1
+
+
+# --- ADAI-11 ---
+@pytest.mark.tc("ADAI-11")
+async def test_retry_job_missing_deleted_or_invalid_id_returns_404_and_422(
+    client: AsyncClient, auth_headers, db: AsyncSession
+):
+    s2 = (await squat_sets(db))[1]
+    j_del_sess = (await _create_job(client, auth_headers, db, ("demo", s2["set_id"])))["id"]
+    await _fail_job(db, j_del_sess, "Lỗi S2")
+    await soft_delete_session(db, s2["session_id"])
+
+    j_del_user = (await _create_job(client, auth_headers, db, ("power", await power_set(db))))["id"]
+    await _fail_job(db, j_del_user, "Lỗi power")
+    await _soft_delete_user(db, await persona_user_id(db, "power"))
+
+    headers = await auth_headers("admin")
+    missing_id = str(uuid.uuid4())
+    for target_id in (missing_id, j_del_sess, j_del_user):
+        err = assert_error(await _post_retry(client, headers, target_id), 404, "not_found")
+        assert err["details"] == [] and await _audit_rows(db, target_id) == []
+
+    assert (await job_state(db, uuid.UUID(j_del_sess)))["status"] == "failed"
+    assert (await job_state(db, uuid.UUID(j_del_user)))["status"] == "failed"
+
+    err_bad = assert_error(await _post_retry(client, headers, "khong-phai-uuid"), 422, "validation_error")
+    assert "job_id" in {d["field"] for d in err_bad["details"]}
+    assert await _audit_rows(db, "khong-phai-uuid") == []
+
+
+# --- Kiểm tra bảo vệ endpoint retry (doc 05 §10) ---
+async def test_retry_job_unauthenticated_returns_401(client: AsyncClient):
+    res = await client.post(f"{BASE}/{uuid.uuid4()}/retry")
+    assert_error(res, 401, "token_invalid")
+    assert res.headers.get("WWW-Authenticate") == "Bearer"
+
+
+async def test_retry_job_without_permission_returns_403(client: AsyncClient, auth_headers):
+    target = str(uuid.uuid4())
+    for persona in ("demo", "editor"):
+        res = await client.post(f"{BASE}/{target}/retry", headers=await auth_headers(persona))
         assert_error(res, 403, "permission_denied")

@@ -1,8 +1,9 @@
 """Endpoint /ai/video-jobs (chức năng 6, luồng video 1B): gửi video của một hiệp để AI đếm rep, đo tempo."""
 
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -15,6 +16,7 @@ from app.services import video_job_admin_service, video_job_service
 router = APIRouter(prefix="/ai/video-jobs", tags=["AI"])
 
 AI_USE = require_permission("ai", "use")
+AI_JOB_RETRY = require_permission("ai_job", "retry")
 PERM = "Quyền: `ai:use`; chỉ thao tác trên hiệp tập và video của chính mình."
 
 
@@ -65,3 +67,29 @@ async def list_jobs(
 ) -> Page[VideoJobResponse] | Page[AdminVideoJobResponse]:
     """Danh sách job video theo `scope` (`own` của user; `all` quản trị), phân trang cursor."""
     return await video_job_admin_service.list_jobs_by_scope(db, current.id, query)
+
+
+@router.post(
+    "/{job_id}/retry",
+    response_model=AdminVideoJobResponse,
+    status_code=200,
+    responses=ERROR_RESPONSES,
+    summary="Chạy lại job phân tích video đang lỗi",
+    description=(
+        "Quyền: `ai_job:retry`. Chỉ chạy lại job đang ở trạng thái `failed` của buổi tập và người dùng "
+        "chưa xoá mềm: đặt `status='queued'`, xoá `started_at`/`finished_at`/`worker_id`/`error_message`, "
+        "tăng `max_attempts` thêm 1 nếu đã chạm `attempt_count`, ghi audit `video_job.retry` trong cùng "
+        "transaction và trả `AdminVideoJobResponse` (không kèm media/URL). Thiếu/sai token → 401 "
+        "`token_invalid`; thiếu quyền → 403 `permission_denied`; không tìm thấy hoặc buổi/user đã xoá mềm "
+        "→ 404 `not_found`; job không ở trạng thái `failed` hoặc chạm trần số lần thử → 409 `conflict`; "
+        "`job_id` không phải UUID → 422 `validation_error`."
+    ),
+)
+async def retry_job(
+    job_id: uuid.UUID,
+    request: Request,
+    current: CurrentUser = Depends(AI_JOB_RETRY),
+    db: AsyncSession = Depends(get_db),
+) -> AdminVideoJobResponse:
+    """Chạy lại một job phân tích video đang `failed` (quyền `ai_job:retry`)."""
+    return await video_job_admin_service.retry_job(db, job_id, current.id, request)
