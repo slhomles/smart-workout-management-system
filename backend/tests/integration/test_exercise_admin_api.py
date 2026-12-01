@@ -1,6 +1,7 @@
 """Integration test module biên tập bài tập (be-admin-exercises) trên PostgreSQL thật, rollback sau mỗi test."""
 
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
@@ -8,6 +9,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import permission_service
 from tests.conftest import persona_id
 
 EXERCISES_URL = "/api/v1/exercises"
@@ -553,3 +555,266 @@ async def test_update_exercise_demo_missing_permission_returns_403(
     )
     _err(res, 403, "permission_denied")
     assert await _count_audit(db, action="exercise.update", resource_id=str(draft_id)) == audit_before
+
+
+# --- DELETE /api/v1/exercises/{exercise_id} + publish + archive ---
+async def _exercise_status_and_published_at(db: AsyncSession, exercise_id: int) -> tuple[str, datetime | None]:
+    row = (
+        await db.execute(
+            text("SELECT status::text AS status, published_at FROM catalog.exercises WHERE id = :id"),
+            {"id": exercise_id},
+        )
+    ).mappings().one()
+    return str(row["status"]), row["published_at"]
+
+
+async def _search_slugs(client: AsyncClient, query: str, headers: dict[str, str]) -> list[str]:
+    res = await client.get(EXERCISES_URL, params={"q": query}, headers=headers)
+    assert res.status_code == 200, res.text
+    return [item["slug"] for item in res.json()["data"]]
+
+
+_NOT_FOUND_CASES: list[tuple[str, str, dict[str, Any] | None, str]] = [
+    ("PATCH", "", {"name": "x"}, "missing"),
+    ("DELETE", "", None, "missing"),
+    ("POST", "/publish", None, "missing"),
+    ("POST", "/archive", None, "missing"),
+    ("PATCH", "", {"name": "x"}, "deleted"),
+    ("DELETE", "", None, "deleted"),
+    ("POST", "/publish", None, "deleted"),
+    ("POST", "/archive", None, "deleted"),
+]
+
+
+@pytest.mark.tc("ADEX-09")
+@pytest.mark.parametrize(
+    "case",
+    _NOT_FOUND_CASES,
+    ids=[f"{t}-{m.lower()}{s.replace('/', '_')}" for m, s, _, t in _NOT_FOUND_CASES],
+)
+async def test_write_exercise_not_found_or_deleted_returns_404(
+    client: AsyncClient,
+    db: AsyncSession,
+    auth_headers,
+    case: tuple[str, str, dict[str, Any] | None, str],
+):
+    method, suffix, body, target_kind = case
+    target_id = 999999 if target_kind == "missing" else await _exercise_id(db, "test-deleted-exercise")
+    res = await client.request(
+        method,
+        f"{EXERCISES_URL}/{target_id}{suffix}",
+        json=body,
+        headers=await auth_headers("editor"),
+    )
+    _err(res, 404, "exercise_not_found")
+
+
+@pytest.mark.tc("ADEX-09")
+@pytest.mark.parametrize("raw_id", ["abc", "3000000000"])
+async def test_patch_exercise_invalid_path_id_returns_422(
+    client: AsyncClient, auth_headers, raw_id: str
+):
+    res = await client.patch(
+        f"{EXERCISES_URL}/{raw_id}",
+        json={"name": "x"},
+        headers=await auth_headers("editor"),
+    )
+    err = _err(res, 422, "validation_error")
+    fields = [detail["field"] for detail in err["details"]]
+    assert "exercise_id" in fields, f"mong đợi field 'exercise_id' trong {fields}"
+
+
+@pytest.mark.tc("ADEX-10")
+async def test_delete_exercise_soft_deletes_records_audit_and_blocks_subsequent_access(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    draft_id = await _exercise_id(db, "test-draft-exercise")
+    audit_before = await _count_audit(db, action="exercise.delete", resource_id=str(draft_id))
+    headers = await auth_headers("editor")
+
+    res = await client.delete(f"{EXERCISES_URL}/{draft_id}", headers=headers)
+    assert (res.status_code, res.content) == (204, b"")
+
+    row = (
+        await db.execute(
+            text("SELECT deleted_at, updated_by FROM catalog.exercises WHERE id = :id"),
+            {"id": draft_id},
+        )
+    ).mappings().one()
+    assert (row["deleted_at"] is not None, row["updated_by"]) == (True, EDITOR_UUID)
+
+    assert await _count_audit(db, action="exercise.delete", resource_id=str(draft_id)) == audit_before + 1
+    audit = await _latest_audit(db, str(draft_id))
+    assert (
+        audit["action"],
+        audit["actor_user_id"],
+        audit["changes"]["before"]["deleted_at"],
+        isinstance(audit["changes"]["after"]["deleted_at"], str),
+    ) == ("exercise.delete", EDITOR_UUID, None, True)
+
+    _err(await client.get(f"{EXERCISES_URL}/{draft_id}", headers=headers), 404, "exercise_not_found")
+    _err(await client.delete(f"{EXERCISES_URL}/{draft_id}", headers=headers), 404, "exercise_not_found")
+    assert await _count_audit(db, action="exercise.delete", resource_id=str(draft_id)) == audit_before + 1
+
+
+@pytest.mark.tc("ADEX-11")
+async def test_publish_draft_exercise_sets_published_records_audit_and_exposes_to_demo(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    draft_id = await _exercise_id(db, "test-draft-exercise")
+    audit_before = await _count_audit(db, action="exercise.publish", resource_id=str(draft_id))
+
+    res = await client.post(f"{EXERCISES_URL}/{draft_id}/publish", headers=await auth_headers("editor"))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["status"], isinstance(body["published_at"], str), body["published_at"].endswith("Z")) == (
+        "published",
+        True,
+        True,
+    )
+
+    assert await _count_audit(db, action="exercise.publish", resource_id=str(draft_id)) == audit_before + 1
+    audit = await _latest_audit(db, str(draft_id))
+    assert (
+        audit["action"],
+        audit["actor_user_id"],
+        audit["changes"]["before"]["status"],
+        audit["changes"]["after"]["status"],
+    ) == ("exercise.publish", EDITOR_UUID, "draft", "published")
+
+    demo_headers = await auth_headers("demo")
+    detail_res = await client.get(f"{EXERCISES_URL}/test-draft-exercise", headers=demo_headers)
+    assert detail_res.status_code == 200, detail_res.text
+    assert "test-draft-exercise" in await _search_slugs(client, "test", demo_headers)
+
+
+@pytest.mark.tc("ADEX-12")
+@pytest.mark.parametrize(
+    "case",
+    [("test-archived-exercise", "archived"), ("dumbbell-row", "published")],
+    ids=["archived_to_published", "published_idempotent"],
+)
+async def test_publish_existing_published_at_preserves_first_timestamp(
+    client: AsyncClient, db: AsyncSession, auth_headers, case: tuple[str, str]
+):
+    slug, expected_before = case
+    exercise_id = await _exercise_id(db, slug)
+    _, old_published_at = await _exercise_status_and_published_at(db, exercise_id)
+    assert old_published_at is not None
+    audit_before = await _count_audit(db, action="exercise.publish", resource_id=str(exercise_id))
+
+    res = await client.post(f"{EXERCISES_URL}/{exercise_id}/publish", headers=await auth_headers("editor"))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["status"], body["published_at"].endswith("Z")) == ("published", True)
+    assert datetime.fromisoformat(body["published_at"]) == old_published_at.astimezone(timezone.utc)
+
+    assert await _count_audit(db, action="exercise.publish", resource_id=str(exercise_id)) == audit_before + 1
+    audit = await _latest_audit(db, str(exercise_id))
+    assert (
+        audit["action"],
+        audit["changes"]["before"]["status"],
+        audit["changes"]["after"]["status"],
+    ) == ("exercise.publish", expected_before, "published")
+
+
+@pytest.mark.tc("ADEX-13")
+async def test_publish_incomplete_exercise_returns_422_without_changing_db_or_audit(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    beginner_id = await _difficulty_id(db, "beginner")
+    headers = await auth_headers("editor")
+    create_res = await client.post(EXERCISES_URL, json=_valid_create_payload(beginner_id), headers=headers)
+    assert create_res.status_code == 201, create_res.text
+    new_id = create_res.json()["id"]
+    audit_before = await _count_audit(db, action="exercise.publish", resource_id=str(new_id))
+
+    res = await client.post(f"{EXERCISES_URL}/{new_id}/publish", headers=headers)
+    err = _err(res, 422, "validation_error")
+    fields = {detail["field"] for detail in err["details"]}
+    assert {"muscles", "instructions"}.issubset(fields)
+
+    status, published_at = await _exercise_status_and_published_at(db, new_id)
+    assert (status, published_at) == ("draft", None)
+    assert await _count_audit(db, action="exercise.publish", resource_id=str(new_id)) == audit_before
+
+
+@pytest.mark.tc("ADEX-14")
+async def test_archive_published_exercise_hides_from_demo_and_preserves_published_at(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    row_id = await _exercise_id(db, "dumbbell-row")
+    _, old_published_at = await _exercise_status_and_published_at(db, row_id)
+    assert old_published_at is not None
+    audit_before = await _count_audit(db, action="exercise.archive", resource_id=str(row_id))
+
+    res = await client.post(f"{EXERCISES_URL}/{row_id}/archive", headers=await auth_headers("editor"))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["status"], body["published_at"].endswith("Z")) == ("archived", True)
+    assert datetime.fromisoformat(body["published_at"]) == old_published_at.astimezone(timezone.utc)
+
+    assert await _count_audit(db, action="exercise.archive", resource_id=str(row_id)) == audit_before + 1
+    audit = await _latest_audit(db, str(row_id))
+    assert (
+        audit["action"],
+        audit["actor_user_id"],
+        audit["changes"]["before"]["status"],
+        audit["changes"]["after"]["status"],
+    ) == ("exercise.archive", EDITOR_UUID, "published", "archived")
+
+    demo_headers = await auth_headers("demo")
+    _err(await client.get(f"{EXERCISES_URL}/dumbbell-row", headers=demo_headers), 404, "exercise_not_found")
+    assert "dumbbell-row" not in await _search_slugs(client, "lung xo", demo_headers)
+
+
+@pytest.mark.tc("ADEX-15")
+async def test_publish_and_archive_without_publish_permission_return_403(
+    client: AsyncClient, db: AsyncSession, auth_headers, monkeypatch: pytest.MonkeyPatch
+):
+    draft_id = await _exercise_id(db, "test-draft-exercise")
+    row_id = await _exercise_id(db, "dumbbell-row")
+    pub_audit_before = await _count_audit(db, action="exercise.publish", resource_id=str(draft_id))
+    arch_audit_before = await _count_audit(db, action="exercise.archive", resource_id=str(row_id))
+
+    async def _without_publish(_db: AsyncSession, _user_id: uuid.UUID) -> set[str]:
+        return {"exercise:read", "exercise:update"}
+
+    headers = await auth_headers("editor")
+    monkeypatch.setattr(permission_service, "get_permissions", _without_publish)
+
+    _err(await client.post(f"{EXERCISES_URL}/{draft_id}/publish", headers=headers), 403, "permission_denied")
+    _err(await client.post(f"{EXERCISES_URL}/{row_id}/archive", headers=headers), 403, "permission_denied")
+
+    draft_status, _ = await _exercise_status_and_published_at(db, draft_id)
+    row_status, _ = await _exercise_status_and_published_at(db, row_id)
+    assert (draft_status, row_status) == ("draft", "published")
+    assert await _count_audit(db, action="exercise.publish", resource_id=str(draft_id)) == pub_audit_before
+    assert await _count_audit(db, action="exercise.archive", resource_id=str(row_id)) == arch_audit_before
+
+
+_STATUS_ENDPOINTS: list[tuple[str, str]] = [("DELETE", ""), ("POST", "/publish"), ("POST", "/archive")]
+
+
+@pytest.mark.parametrize("endpoint", _STATUS_ENDPOINTS, ids=["delete", "publish", "archive"])
+async def test_delete_publish_archive_unauthenticated_returns_401(
+    client: AsyncClient, db: AsyncSession, endpoint: tuple[str, str]
+):
+    method, suffix = endpoint
+    draft_id = await _exercise_id(db, "test-draft-exercise")
+    res = await client.request(method, f"{EXERCISES_URL}/{draft_id}{suffix}")
+    _err(res, 401, "token_invalid")
+    assert res.headers.get("WWW-Authenticate") == "Bearer"
+
+
+@pytest.mark.parametrize("endpoint", _STATUS_ENDPOINTS, ids=["delete", "publish", "archive"])
+async def test_delete_publish_archive_demo_missing_permission_returns_403(
+    client: AsyncClient, db: AsyncSession, auth_headers, endpoint: tuple[str, str]
+):
+    method, suffix = endpoint
+    draft_id = await _exercise_id(db, "test-draft-exercise")
+    audit_before = await _count_audit(db, resource_id=str(draft_id))
+
+    res = await client.request(method, f"{EXERCISES_URL}/{draft_id}{suffix}", headers=await auth_headers("demo"))
+    _err(res, 403, "permission_denied")
+    assert await _count_audit(db, resource_id=str(draft_id)) == audit_before

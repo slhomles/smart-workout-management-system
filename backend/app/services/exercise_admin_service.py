@@ -186,3 +186,106 @@ async def update_exercise(
     await db.commit()
     logger.info("exercise_update actor_id=%s target_id=%s", ctx.actor_id, exercise_id)
     return await build_admin_response(db, exercise_id)
+
+
+def _iso_utc(dt: datetime | None) -> str | None:
+    if dt is None:
+        return None
+    return _ensure_utc(dt).isoformat().replace("+00:00", "Z")
+
+
+async def _ensure_publish_prerequisites(db: AsyncSession, exercise_id: int) -> None:
+    has_primary_muscle, has_instruction = await crud.has_publish_prerequisites(db, exercise_id)
+    details: list[ErrorDetail] = []
+    if not has_primary_muscle:
+        details.append(
+            ErrorDetail(
+                field="muscles",
+                message="Bài tập cần có ít nhất 1 nhóm cơ chính (primary) trước khi xuất bản",
+                code="publish_requirement",
+            )
+        )
+    if not has_instruction:
+        details.append(
+            ErrorDetail(
+                field="instructions",
+                message="Bài tập cần có ít nhất 1 bước hướng dẫn trước khi xuất bản",
+                code="publish_requirement",
+            )
+        )
+    if details:
+        raise DataValidationError(details)
+
+
+async def delete_exercise(db: AsyncSession, exercise_id: int, ctx: ActionContext) -> None:
+    """Xoá mềm bài tập chưa bị xoá và ghi audit `exercise.delete` trong cùng transaction."""
+    deleted_at = await crud.soft_delete_exercise(db, exercise_id, actor_id=ctx.actor_id)
+    if deleted_at is None:
+        raise NotFoundError("exercise_not_found", "Không tìm thấy bài tập")
+
+    await audit_service.record(
+        db,
+        actor=ctx.actor_id,
+        action="exercise.delete",
+        resource_type="exercise",
+        resource_id=str(exercise_id),
+        changes={"before": {"deleted_at": None}, "after": {"deleted_at": _iso_utc(deleted_at)}},
+        request=ctx.request,
+    )
+    await db.commit()
+    logger.info("exercise_delete actor_id=%s target_id=%s", ctx.actor_id, exercise_id)
+
+
+async def publish_exercise(
+    db: AsyncSession, exercise_id: int, ctx: ActionContext
+) -> ExerciseAdminResponse:
+    """Chuyển bài tập sang `published`, giữ mốc `published_at` lần đầu, ghi audit và trả chi tiết quản trị."""
+    current = await crud.get_exercise_for_admin_by_id(db, exercise_id)
+    if current is None:
+        raise NotFoundError("exercise_not_found", "Không tìm thấy bài tập")
+
+    await _ensure_publish_prerequisites(db, exercise_id)
+    new_published_at = await crud.set_exercise_status(
+        db, exercise_id, ContentStatus.PUBLISHED.value, actor_id=ctx.actor_id
+    )
+    await audit_service.record(
+        db,
+        actor=ctx.actor_id,
+        action="exercise.publish",
+        resource_type="exercise",
+        resource_id=str(exercise_id),
+        changes={
+            "before": {"status": str(current["status"]), "published_at": _iso_utc(current["published_at"])},
+            "after": {"status": ContentStatus.PUBLISHED.value, "published_at": _iso_utc(new_published_at)},
+        },
+        request=ctx.request,
+    )
+    await db.commit()
+    logger.info("exercise_publish actor_id=%s target_id=%s", ctx.actor_id, exercise_id)
+    return await build_admin_response(db, exercise_id)
+
+
+async def archive_exercise(
+    db: AsyncSession, exercise_id: int, ctx: ActionContext
+) -> ExerciseAdminResponse:
+    """Chuyển bài tập sang `archived`, giữ nguyên `published_at`, ghi audit và trả chi tiết quản trị."""
+    current = await crud.get_exercise_for_admin_by_id(db, exercise_id)
+    if current is None:
+        raise NotFoundError("exercise_not_found", "Không tìm thấy bài tập")
+
+    await crud.set_exercise_status(db, exercise_id, ContentStatus.ARCHIVED.value, actor_id=ctx.actor_id)
+    await audit_service.record(
+        db,
+        actor=ctx.actor_id,
+        action="exercise.archive",
+        resource_type="exercise",
+        resource_id=str(exercise_id),
+        changes={
+            "before": {"status": str(current["status"])},
+            "after": {"status": ContentStatus.ARCHIVED.value},
+        },
+        request=ctx.request,
+    )
+    await db.commit()
+    logger.info("exercise_archive actor_id=%s target_id=%s", ctx.actor_id, exercise_id)
+    return await build_admin_response(db, exercise_id)

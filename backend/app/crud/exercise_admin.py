@@ -4,6 +4,7 @@ Dùng `sqlalchemy.text()` đồng nhất với `app/crud/catalog.py`; không com
 """
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -242,3 +243,48 @@ async def sync_exercise_mistakes(
 
     await _update_existing_mistakes(db, to_update)
     await _insert_new_mistakes(db, to_insert)
+
+
+async def soft_delete_exercise(db: AsyncSession, exercise_id: int, *, actor_id: uuid.UUID) -> datetime | None:
+    """Đánh dấu xoá mềm bài tập chưa bị xoá và trả `deleted_at`; `None` nếu không tìm thấy."""
+    sql = """
+    UPDATE catalog.exercises
+    SET deleted_at = now(), updated_by = :actor_id, updated_at = now()
+    WHERE id = :exercise_id AND deleted_at IS NULL
+    RETURNING deleted_at
+    """
+    value = (await db.execute(text(sql), {"exercise_id": exercise_id, "actor_id": actor_id})).scalar_one_or_none()
+    return value if isinstance(value, datetime) else None
+
+
+async def has_publish_prerequisites(db: AsyncSession, exercise_id: int) -> tuple[bool, bool]:
+    """Kiểm tra bài tập có ≥ 1 nhóm cơ `primary` và ≥ 1 bước hướng dẫn trước khi xuất bản."""
+    sql = """
+    SELECT
+        EXISTS(
+            SELECT 1 FROM catalog.exercise_muscles WHERE exercise_id = :exercise_id AND role = 'primary'
+        ) AS has_primary_muscle,
+        EXISTS(
+            SELECT 1 FROM catalog.exercise_instructions WHERE exercise_id = :exercise_id
+        ) AS has_instruction
+    """
+    row = (await db.execute(text(sql), {"exercise_id": exercise_id})).mappings().one()
+    return bool(row["has_primary_muscle"]), bool(row["has_instruction"])
+
+
+async def set_exercise_status(
+    db: AsyncSession, exercise_id: int, status: str, *, actor_id: uuid.UUID
+) -> datetime | None:
+    """Cập nhật trạng thái bài tập (`published`/`archived`); nếu `published` thì điền `published_at` khi đang NULL."""
+    published_clause = "published_at = COALESCE(published_at, now()), " if status == "published" else ""
+    sql = f"""
+    UPDATE catalog.exercises
+    SET status = CAST(:status AS catalog.content_status),
+        {published_clause}updated_by = :actor_id,
+        updated_at = now()
+    WHERE id = :exercise_id AND deleted_at IS NULL
+    RETURNING published_at
+    """
+    params = {"exercise_id": exercise_id, "status": status, "actor_id": actor_id}
+    value = (await db.execute(text(sql), params)).scalar_one_or_none()
+    return value if isinstance(value, datetime) else None
