@@ -69,7 +69,7 @@ function EquipmentFormFields({
   return (
     <>
       <Form.Item name="code" label="Mã" required rules={[{ validator: validateCode }]}>
-        <Input placeholder="Ví dụ: cable_crossover" maxLength={50} />
+        <Input placeholder="Ví dụ: cable_crossover" maxLength={50} autoFocus />
       </Form.Item>
       <Form.Item name="name" label="Tên" required rules={[{ validator: validateName }]}>
         <Input placeholder="Ví dụ: Máy kéo cáp đôi" />
