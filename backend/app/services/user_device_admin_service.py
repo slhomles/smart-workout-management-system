@@ -1,4 +1,4 @@
-"""Nghiệp vụ quản trị thiết bị người dùng cho `/users/{user_id}/devices` (spec be-admin-users §2.1d, e)."""
+"""Nghiệp vụ quản trị thiết bị và lịch sử đăng nhập của user (spec be-admin-users §2.1d, e, f)."""
 
 import logging
 import uuid
@@ -8,9 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.crud import user_admin as admin_crud
+from app.models.auth import LoginAttempt
 from app.models.enums import TokenRevokeReason
 from app.schemas.base import Page, build_page, decode_keyset_cursor
-from app.schemas.user import UserDeviceAdminOut
+from app.schemas.user import LoginAttemptOut, UserDeviceAdminOut
+from app.services.audit_service import decode_int_keyset_cursor, ensure_utc
 from app.services.user_admin_service import (
     AdminContext,
     AuditEntry,
@@ -83,4 +85,42 @@ async def revoke_user_device(
         ctx.actor_id,
         user_id,
         device_id,
+    )
+
+
+def _to_login_attempt_out(row: LoginAttempt) -> LoginAttemptOut:
+    return LoginAttemptOut(
+        id=row.id,
+        email_attempted=row.email_attempted,
+        ip_address=str(row.ip_address) if row.ip_address is not None else None,
+        user_agent=row.user_agent,
+        is_succeeded=row.succeeded,
+        failure_reason=row.failure_reason,
+        attempted_at=ensure_utc(row.attempted_at),
+    )
+
+
+async def list_login_attempts(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    limit: int = 20,
+    cursor: str | None = None,
+) -> Page[LoginAttemptOut]:
+    """
+    Lịch sử đăng nhập của user (`auth.login_attempts`), sắp `(attempted_at DESC, id DESC)`,
+    phân trang keyset cursor bigint (`limit + 1`, không `COUNT(*)`).
+    User không tồn tại hoặc đã xoá mềm → 404 `user_not_found`; cursor hỏng → 422 `validation_error`.
+    """
+    await get_user_row(db, user_id)
+    after = decode_int_keyset_cursor(cursor, "attempted_at")
+    rows = await admin_crud.list_login_attempts(db, user_id, after=after, limit=limit + 1)
+    return build_page(
+        rows,
+        limit,
+        to_item=_to_login_attempt_out,
+        cursor_of=lambda attempt: {
+            "attempted_at": ensure_utc(attempt.attempted_at).isoformat(),
+            "id": attempt.id,
+        },
     )

@@ -3,7 +3,7 @@
 import hashlib
 import uuid
 from collections.abc import AsyncGenerator, Collection
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, NamedTuple
 
 import pytest
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.redis_client import get_redis
 from app.models.auth import (
     AuditLog,
+    LoginAttempt,
     Permission,
     RefreshToken,
     Role,
@@ -25,6 +26,7 @@ from app.models.auth import (
     UserRole,
 )
 from app.models.enums import TokenRevokeReason, UserStatus
+from app.schemas.base import encode_cursor
 from app.services.permission_service import cache_key
 from tests.conftest import SEED_PASSWORD, persona_id
 
@@ -45,6 +47,15 @@ DEVICE_OUT_KEYS = {
     "last_seen_at",
     "revoked_at",
     "created_at",
+}
+LOGIN_ATTEMPT_OUT_KEYS = {
+    "id",
+    "email_attempted",
+    "ip_address",
+    "user_agent",
+    "is_succeeded",
+    "failure_reason",
+    "attempted_at",
 }
 ADMIN_OUT_KEYS = {
     "id",
@@ -1155,3 +1166,207 @@ async def test_revoke_user_device_without_permission_returns_permission_denied(
     _assert_error(res, 403, "permission_denied")
     assert (await _device_by_name(db, power, "iPhone 15 Pro")).revoked_at is None
     assert await _new_audit_logs(db, max_id, action="user.device_revoke") == []
+
+
+# --- GET /users/{user_id}/login-attempts (AUSR-15, AUSR-16) ---
+def _assert_page_login_attempts(body: dict[str, Any]) -> list[dict[str, Any]]:
+    assert set(body) == {"data", "pagination"}
+    assert set(body["pagination"]) == {"next_cursor", "has_more"}
+    data = body["data"]
+    for item in data:
+        assert set(item) == LOGIN_ATTEMPT_OUT_KEYS
+        assert type(item["id"]) is int
+        assert isinstance(item["is_succeeded"], bool)
+        assert isinstance(item["attempted_at"], str) and item["attempted_at"].endswith("Z")
+    return data
+
+
+async def _get_login_attempts_page(
+    client: AsyncClient,
+    user_id: str,
+    headers: dict[str, str],
+    params: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    res = await client.get(
+        f"{USERS}/{user_id}/login-attempts", params=params, headers=headers
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    return _assert_page_login_attempts(body), body["pagination"]
+
+
+def _assert_attempts_sorted_desc(items: list[dict[str, Any]]) -> None:
+    sort_keys = [
+        (datetime.fromisoformat(item["attempted_at"]), item["id"]) for item in items
+    ]
+    assert sort_keys == sorted(sort_keys, reverse=True)
+
+
+async def _insert_login_attempt(
+    db: AsyncSession, user_id: str, attempted_at: datetime, ip_address: str
+) -> LoginAttempt:
+    row = LoginAttempt(
+        user_id=uuid.UUID(user_id),
+        email_attempted="newbie@smartworkout.local",
+        ip_address=ip_address,
+        user_agent="SmartWorkout/1.0 (ios)",
+        succeeded=True,
+        failure_reason=None,
+        attempted_at=attempted_at,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+@pytest.mark.tc("AUSR-15")
+async def test_list_login_attempts_paginates_all_pages_descending(
+    client: AsyncClient, auth_headers
+):
+    power = persona_id(4)
+    headers = await auth_headers("admin")
+    page_sizes: list[int] = []
+    all_items: list[dict[str, Any]] = []
+    params: dict[str, Any] = {"limit": 5}
+
+    for _ in range(MAX_PAGES):
+        items, pagination = await _get_login_attempts_page(client, power, headers, params)
+        page_sizes.append(len(items))
+        all_items.extend(items)
+        if not pagination["has_more"]:
+            assert pagination == {"next_cursor": None, "has_more": False}
+            break
+        cursor = pagination["next_cursor"]
+        assert isinstance(cursor, str) and cursor
+        params = {"limit": 5, "cursor": cursor}
+    else:
+        raise AssertionError(f"Phân trang không kết thúc sau {MAX_PAGES} trang")
+
+    assert page_sizes == [5, 5, 4]
+    ids = [item["id"] for item in all_items]
+    assert len(ids) == 14
+    assert len(set(ids)) == 14
+    _assert_attempts_sorted_desc(all_items)
+
+
+@pytest.mark.tc("AUSR-15")
+async def test_list_login_attempts_locked_user_shows_failures_and_account_locked(
+    client: AsyncClient, auth_headers
+):
+    locked = persona_id(12)
+    items, pagination = await _get_login_attempts_page(
+        client, locked, await auth_headers("admin")
+    )
+    assert len(items) == 6
+    assert pagination == {"next_cursor": None, "has_more": False}
+    assert all(item["is_succeeded"] is False for item in items)
+    assert items[0]["failure_reason"] == "account_locked"
+    assert items[0]["ip_address"] == "14.161.20.30"
+    _assert_attempts_sorted_desc(items)
+
+
+@pytest.mark.tc("AUSR-15")
+async def test_list_login_attempts_empty_returns_empty_page(
+    client: AsyncClient, auth_headers
+):
+    newbie = persona_id(8)
+    items, pagination = await _get_login_attempts_page(
+        client, newbie, await auth_headers("admin")
+    )
+    assert items == []
+    assert pagination == {"next_cursor": None, "has_more": False}
+
+
+@pytest.mark.tc("AUSR-15")
+async def test_list_login_attempts_same_timestamp_tie_breaks_by_id_desc(
+    client: AsyncClient, db: AsyncSession, auth_headers
+):
+    newbie = persona_id(8)
+    headers = await auth_headers("admin")
+    same_ts = datetime(2026, 11, 1, 12, 0, 0, tzinfo=timezone.utc)
+    first = await _insert_login_attempt(db, newbie, same_ts, "10.0.0.11")
+    second = await _insert_login_attempt(db, newbie, same_ts, "10.0.0.12")
+    assert second.id > first.id
+
+    page1, pag1 = await _get_login_attempts_page(client, newbie, headers, {"limit": 1})
+    assert [item["id"] for item in page1] == [second.id]
+    assert pag1["has_more"] is True
+    assert isinstance(pag1["next_cursor"], str) and pag1["next_cursor"]
+
+    page2, pag2 = await _get_login_attempts_page(
+        client, newbie, headers, {"limit": 1, "cursor": pag1["next_cursor"]}
+    )
+    assert [item["id"] for item in page2] == [first.id]
+    assert pag2 == {"next_cursor": None, "has_more": False}
+
+
+@pytest.mark.tc("AUSR-16")
+@pytest.mark.parametrize(
+    "user_id", [persona_id(14), str(uuid.uuid4())], ids=["soft_deleted", "random_uuid"]
+)
+async def test_list_login_attempts_deleted_or_unknown_returns_not_found(
+    client: AsyncClient, auth_headers, user_id: str
+):
+    res = await client.get(
+        f"{USERS}/{user_id}/login-attempts", headers=await auth_headers("admin")
+    )
+    _assert_error(res, 404, "user_not_found")
+
+
+@pytest.mark.tc("AUSR-16")
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("abc", {}, "user_id"),
+        (persona_id(4), {"limit": 0}, "limit"),
+        (persona_id(4), {"limit": 101}, "limit"),
+        (persona_id(4), {"cursor": "!!!bad"}, "cursor"),
+        (
+            persona_id(4),
+            {"cursor": encode_cursor({"attempted_at": "2026-01-01T00:00:00Z", "id": "abc"})},
+            "cursor",
+        ),
+    ],
+    ids=[
+        "invalid_user_id",
+        "limit_zero",
+        "limit_over_max",
+        "malformed_cursor",
+        "non_int_cursor_id",
+    ],
+)
+async def test_list_login_attempts_invalid_params_returns_validation_error(
+    client: AsyncClient, auth_headers, case: tuple[str, dict[str, Any], str]
+):
+    user_id, params, expected_field = case
+    res = await client.get(
+        f"{USERS}/{user_id}/login-attempts",
+        params=params,
+        headers=await auth_headers("admin"),
+    )
+    error = _assert_error(res, 422, "validation_error")
+    assert expected_field in {detail["field"] for detail in error["details"]}
+    if expected_field == "cursor":
+        assert any(
+            detail["field"] == "cursor" and detail["code"] == "invalid_cursor"
+            for detail in error["details"]
+        )
+
+
+async def test_list_login_attempts_without_token_returns_token_invalid(
+    client: AsyncClient,
+):
+    res = await client.get(f"{USERS}/{persona_id(4)}/login-attempts")
+    _assert_error(res, 401, "token_invalid")
+    assert res.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("persona", ["demo", "editor", "trainer"])
+@pytest.mark.usefixtures("perm_cache")
+async def test_list_login_attempts_without_permission_returns_permission_denied(
+    client: AsyncClient, auth_headers, persona: str
+):
+    res = await client.get(
+        f"{USERS}/{persona_id(4)}/login-attempts", headers=await auth_headers(persona)
+    )
+    _assert_error(res, 403, "permission_denied")

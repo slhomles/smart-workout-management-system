@@ -67,7 +67,8 @@ async def record(
     return await crud.add_audit_log(db, log)
 
 
-def _ensure_utc(dt: datetime) -> datetime:
+def ensure_utc(dt: datetime) -> datetime:
+    """Chuẩn hoá datetime sang múi giờ UTC (gán UTC nếu naive)."""
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
@@ -79,17 +80,20 @@ def _invalid_cursor() -> DataValidationError:
     )
 
 
-def _decode_audit_cursor(cursor: str | None) -> tuple[datetime, int] | None:
+def decode_int_keyset_cursor(
+    cursor: str | None, key: str
+) -> tuple[datetime, int] | None:
+    """Giải mã cursor dạng `{key: <ISO datetime>, "id": <int>}` cho sắp xếp `(key DESC, id DESC)`."""
     if cursor is None:
         return None
     values = decode_cursor(cursor)
-    raw_created_at = values.get("created_at")
+    raw_ts = values.get(key)
     raw_id = values.get("id")
     # bool là subclass của int trong Python nên phải loại trừ tường minh.
-    if not isinstance(raw_created_at, str) or isinstance(raw_id, bool) or not isinstance(raw_id, int):
+    if not isinstance(raw_ts, str) or isinstance(raw_id, bool) or not isinstance(raw_id, int):
         raise _invalid_cursor()
     try:
-        return _ensure_utc(datetime.fromisoformat(raw_created_at)), raw_id
+        return ensure_utc(datetime.fromisoformat(raw_ts)), raw_id
     except ValueError:
         raise _invalid_cursor() from None
 
@@ -114,7 +118,7 @@ def _to_audit_log_out(row: crud.AuditLogRow) -> AuditLogOut:
         changes=log.changes,
         ip_address=str(log.ip_address) if log.ip_address is not None else None,
         request_id=log.request_id,
-        created_at=_ensure_utc(log.created_at),
+        created_at=ensure_utc(log.created_at),
     )
 
 
@@ -125,8 +129,8 @@ async def list_audit_logs(
     Danh sách nhật ký audit sắp xếp `(created_at DESC, id DESC)`, phân trang cursor (`limit + 1`, không `COUNT(*)`).
     `from >= to` → 422 `validation_error` (field `to`); cursor hỏng → 422 `validation_error` (field `cursor`).
     """
-    created_from = _ensure_utc(query.from_) if query.from_ is not None else None
-    created_to = _ensure_utc(query.to) if query.to is not None else None
+    created_from = ensure_utc(query.from_) if query.from_ is not None else None
+    created_to = ensure_utc(query.to) if query.to is not None else None
     if created_from is not None and created_to is not None and created_from >= created_to:
         raise DataValidationError(
             [
@@ -137,7 +141,7 @@ async def list_audit_logs(
                 )
             ]
         )
-    after = _decode_audit_cursor(query.cursor)
+    after = decode_int_keyset_cursor(query.cursor, "created_at")
     filters = crud.AuditLogFilters(
         actor_user_id=query.actor_user_id,
         action=query.action,
@@ -152,7 +156,7 @@ async def list_audit_logs(
         query.limit,
         to_item=_to_audit_log_out,
         cursor_of=lambda row: {
-            "created_at": _ensure_utc(row.log.created_at).isoformat(),
+            "created_at": ensure_utc(row.log.created_at).isoformat(),
             "id": row.log.id,
         },
     )

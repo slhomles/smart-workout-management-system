@@ -7,7 +7,14 @@ from sqlalchemy import exists, func, literal, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud.auth import is_role_active
-from app.models.auth import RefreshToken, Role, User, UserDevice, UserRole
+from app.models.auth import (
+    LoginAttempt,
+    RefreshToken,
+    Role,
+    User,
+    UserDevice,
+    UserRole,
+)
 from app.models.enums import RoleCode, TokenRevokeReason, UserStatus
 
 
@@ -92,3 +99,23 @@ async def revoke_device_tokens(
         .values(revoked_at=func.now(), revoke_reason=reason)
     )
     return result.rowcount
+
+
+async def list_login_attempts(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    after: tuple[datetime, int] | None,
+    limit: int,
+) -> list[LoginAttempt]:
+    """Lịch sử đăng nhập của user, sắp `(attempted_at DESC, id DESC)`, sau vị trí keyset `after`."""
+    stmt = select(LoginAttempt).where(LoginAttempt.user_id == user_id)
+    if after is not None:
+        stmt = stmt.where(
+            tuple_(LoginAttempt.attempted_at, LoginAttempt.id)
+            < tuple_(literal(after[0]), literal(after[1]))
+        )
+    stmt = stmt.order_by(
+        LoginAttempt.attempted_at.desc(), LoginAttempt.id.desc()
+    ).limit(limit)
+    return list(await db.scalars(stmt))

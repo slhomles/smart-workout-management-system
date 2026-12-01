@@ -6,7 +6,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.enums import DevicePlatform, RoleCode, UnitSystem, UserStatus
+from app.models.enums import (
+    DevicePlatform,
+    LoginFailureReason,
+    RoleCode,
+    UnitSystem,
+    UserStatus,
+)
 from app.schemas.auth import DisplayName
 
 
@@ -182,4 +188,33 @@ class UserDeviceAdminOut(BaseModel):
                 "created_at": "2026-08-01T08:00:00Z",
             }
         },
+    )
+
+
+class LoginAttemptOut(BaseModel):
+    """
+    Lịch sử thử đăng nhập của người dùng (`GET /users/{user_id}/login-attempts`, spec be-admin-users §2.1f).
+    `id` là số nguyên (`bigint` theo DB); `is_succeeded` ánh xạ từ cột `succeeded`.
+    """
+
+    id: int
+    email_attempted: str
+    ip_address: str | None
+    user_agent: str | None
+    is_succeeded: bool
+    failure_reason: LoginFailureReason | None
+    attempted_at: datetime
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "id": 1024,
+                "email_attempted": "power@smartworkout.local",
+                "ip_address": "27.72.88.10",
+                "user_agent": "SmartWorkout/1.0 (ios)",
+                "is_succeeded": True,
+                "failure_reason": None,
+                "attempted_at": "2026-11-30T07:00:00Z",
+            }
+        }
     )

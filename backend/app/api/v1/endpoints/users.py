@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.endpoints.users_responses import (
     DELETE_USER_RESPONSES,
     GET_USER_RESPONSES,
+    LIST_LOGIN_ATTEMPTS_RESPONSES,
     LIST_USER_DEVICES_RESPONSES,
     LIST_USERS_RESPONSES,
     LOCK_USER_RESPONSES,
@@ -20,6 +21,7 @@ from app.core.database import get_db
 from app.core.dependencies import CurrentUser, require_permission
 from app.schemas.base import Page
 from app.schemas.user import (
+    LoginAttemptOut,
     UpdateUserAdminRequest,
     UpdateUserRolesRequest,
     UserAdminOut,
@@ -249,3 +251,27 @@ async def revoke_user_device(
     ctx = user_admin_service.AdminContext(actor_id=current.id, request=request)
     await user_device_admin_service.revoke_user_device(db, user_id, device_id, ctx)
     return Response(status_code=204)
+
+
+@router.get(
+    "/{user_id}/login-attempts",
+    response_model=Page[LoginAttemptOut],
+    status_code=200,
+    responses=LIST_LOGIN_ATTEMPTS_RESPONSES,
+    summary="Lịch sử đăng nhập của người dùng (quản trị)",
+    description=(
+        "Quyền: permission **`user:read`**. Trả lịch sử thử đăng nhập từ `auth.login_attempts`, "
+        "sắp xếp `(attempted_at DESC, id DESC)`, phân trang cursor (`limit` 1–100, mặc định 20). "
+        "User không tồn tại hoặc đã xoá mềm → 404 `user_not_found`."
+    ),
+)
+async def list_login_attempts(
+    user_id: uuid.UUID,
+    limit: int = Query(20, ge=1, le=100, description="Số phần tử mỗi trang (1–100)"),
+    cursor: str | None = Query(None, description="`next_cursor` của trang trước"),
+    _: CurrentUser = Depends(READ_USERS),
+    db: AsyncSession = Depends(get_db),
+) -> Page[LoginAttemptOut]:
+    return await user_device_admin_service.list_login_attempts(
+        db, user_id, limit=limit, cursor=cursor
+    )
