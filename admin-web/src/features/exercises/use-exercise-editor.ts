@@ -1,6 +1,6 @@
 /** Hook quản lý trạng thái biểu mẫu tạo/sửa bài tập, submit, ánh xạ lỗi 422/409 và cảnh báo rời trang. */
 import { useQueryClient } from '@tanstack/react-query';
-import { Form, message, type FormInstance } from 'antd';
+import { App, Form, type FormInstance } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type BlockerFunction, useBlocker, useNavigate } from 'react-router';
 import { getErrorCode, getErrorDetails, getErrorMessage } from '@/services/api/errors';
@@ -246,6 +246,7 @@ export function useExerciseEditor({
   onSuccessMessage,
 }: UseExerciseEditorOptions) {
   const [form] = Form.useForm<ExerciseFormValues>();
+  const { message: appMessage } = App.useApp();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<ExerciseEditorTabKey>(EXERCISE_EDITOR_TABS.GENERAL);
   const [formError, setFormError] = useState<string | null>(null);
@@ -287,11 +288,11 @@ export function useExerciseEditor({
   const handleDeleteSuccess = useCallback(
     (messageText: string) => {
       markDirty(false);
-      // Dùng message toàn cục để toast không bị huỷ ngay khi ExerciseEditorPage unmount lúc điều hướng.
-      void message.success(messageText);
+      // Dùng message từ Antd App context (bọc trên router) để toast giữ được khi rời trang mà vẫn unmount sạch.
+      void appMessage.success(messageText);
       navigate('/exercises');
     },
-    [markDirty, navigate],
+    [appMessage, markDirty, navigate],
   );
 
   return {

@@ -1,7 +1,6 @@
 /** Kiểm thử tab Media và các thao tác Xuất bản / Lưu trữ / Xoá trên trang sửa (ADME-14..ADME-17). */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
-import { message } from 'antd';
 import { HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, EDITOR_ME, renderRouterWithProviders, server } from '@/test';
@@ -113,7 +112,6 @@ describe('ExerciseEditorPage — Tab Media & hành động Xuất bản / Lưu t
   });
 
   afterEach(() => {
-    message.destroy();
     URL.createObjectURL = originalCreateObjectURL;
     URL.revokeObjectURL = originalRevokeObjectURL;
   });

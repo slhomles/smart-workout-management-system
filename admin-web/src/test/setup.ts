@@ -1,7 +1,6 @@
 // Thiết lập chung cho Vitest (admin-web-standards.md §7). File core.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
-import { message } from 'antd';
 import axios from 'axios';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { clearSession } from '@/services/api/session';
@@ -83,7 +82,6 @@ beforeAll(() => {
 });
 
 afterEach(async () => {
-  message.destroy();
   cleanup();
   server.resetHandlers();
   clearSession();
@@ -93,7 +91,6 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  message.destroy();
   cleanup();
   server.close();
   await flushTeardownQueues();
