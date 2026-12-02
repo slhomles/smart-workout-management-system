@@ -766,6 +766,20 @@
         "ai-pose-rules-v2"
       ],
       "notes": "Spec viết sẵn: docs/features/fe-pose-rules-v2.md. Đồng bộ engine v2 (segment_tilt, x_alignment, knee_valgus, mode='isometric') sang frontend/src/utils/pose/ và fe-ai-trainer, đồng thời mở rộng shared/constants/pose-rules.json từ 6 lên 15 bài tập (phủ 100% bài supports_ai_tracking=true trong 03_exercises.sql + walking-lunge) với mistake_code khớp đúng DB seed. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-ai-trainer-hub": {
+      "title": "FE lối tắt & màn hình chọn bài tập AI Chỉnh tư thế (/ai-trainer)",
+      "target": "frontend",
+      "feature": 5,
+      "routes": [
+        "/ai-trainer"
+      ],
+      "db_schemas": [],
+      "owner": "phuc",
+      "depends_on": [
+        "fe-pose-rules-v2"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-ai-trainer-hub.md. Thêm thẻ lối tắt 'AI Chỉnh tư thế' trên tab Tập luyện (HomeSections.tsx) và tab Khám phá (ExerciseFilters.tsx, không gọi thêm /auth/me khi mount), cùng màn hình chọn bài AI chuyên biệt /ai-trainer (AiTrainerHubScreen) lọc các bài có luật trong shared/constants/pose-rules.json qua phân trang searchExercises, hỗ trợ tìm kiếm không dấu, lọc chip Đếm rep/Giữ tĩnh/Quay ngang/Chính diện, banner hướng dẫn riêng trên web và điều hướng thẳng vào /ai-trainer/<slug>. allow_core_changes: no, allow_new_dependencies: no."
     }
   }
 }
