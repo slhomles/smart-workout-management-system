@@ -1,6 +1,6 @@
 /**
- * Bộ sinh chuỗi khung hình squat 30fps tất định cho stress test `createPoseSession`
- * (spec fe-pose-stabilizer §5: FPST-12, FPST-13). Dùng PRNG có seed, không gọi `Math.random`.
+ * Bộ sinh chuỗi khung hình squat 30fps tất định cho stress test `createPoseSession` và `createTrainerEngine`
+ * (spec fe-pose-stabilizer §5: FPST-12, FPST-13, FPST-14). Dùng PRNG có seed, không gọi `Math.random`.
  */
 import type { PoseFrame } from '@/types/ai-trainer';
 
@@ -158,5 +158,53 @@ export function buildDropoutSquatSequence(seed = 20261213): DropoutSquatSequence
     droppedCount,
     roundingRepNo,
     roundingDurationMs: (roundingEnd - roundingStart) * STEP_30FPS_MS,
+  };
+}
+
+/** Số khung 30fps cần để vượt ngưỡng căn chỉnh 3 giây (91 * 33ms = 3003ms). */
+const ALIGN_30FPS_FRAMES = 92;
+
+export type EngineSpikeSequence = {
+  alignFrames: PoseFrame[];
+  trackingFrames: PoseFrame[];
+  repCount: number;
+  stoppedAtMs: number;
+  spikeIndices: readonly number[];
+  fakeBackRoundingIndex: number;
+};
+
+/**
+ * Chuỗi 30fps cho `createTrainerEngine` (FPST-14): căn chỉnh >= 3 giây, sau đó 3 rep squat sạch
+ * cài xen các spike gối ±50° đơn khung và đúng 1 khung gù lưng giả (hông = 30°).
+ */
+export function buildEngineSpikeSequence(): EngineSpikeSequence {
+  const repCount = 3;
+  const alignFrames = Array.from({ length: ALIGN_30FPS_FRAMES }, (_, idx) =>
+    sq(idx * STEP_30FPS_MS, TOP_KNEE_DEG, TOP_HIP_DEG),
+  );
+  const profile = baseSquatProfile(repCount);
+  const spikes = new Map<number, number>([
+    [4, -50],
+    [STAND_FRAMES + 11, 50],
+    [FRAMES_PER_REP + STAND_FRAMES + DESCENT_FRAMES + BOTTOM_FRAMES + 5, 50],
+    [2 * FRAMES_PER_REP + 4, -50],
+  ]);
+  const fakeBackRoundingIndex = FRAMES_PER_REP + STAND_FRAMES + DESCENT_FRAMES + 1;
+
+  const trackingFrames = profile.map((sample, idx) => {
+    const tMs = (ALIGN_30FPS_FRAMES + idx) * STEP_30FPS_MS;
+    const spike = spikes.get(idx) ?? 0;
+    const knee = clamp(sample.knee + spike, 5, 179);
+    const hip = idx === fakeBackRoundingIndex ? 30 : sample.hip;
+    return sq(tMs, knee, hip);
+  });
+
+  return {
+    alignFrames,
+    trackingFrames,
+    repCount,
+    stoppedAtMs: (ALIGN_30FPS_FRAMES + trackingFrames.length) * STEP_30FPS_MS,
+    spikeIndices: [...spikes.keys()],
+    fakeBackRoundingIndex,
   };
 }

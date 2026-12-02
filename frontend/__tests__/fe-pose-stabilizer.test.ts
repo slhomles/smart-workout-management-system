@@ -1,4 +1,6 @@
+import { REP_VIBRATION_MS, WARNING_VIBRATION_MS } from '@/screens/ai-trainer/constants';
 import { createPoseSession } from '@/screens/ai-trainer/pose-session';
+import { createTrainerEngine, type EngineStep, type TrainerEngine } from '@/screens/ai-trainer/trainer-engine';
 import type { PoseFrame } from '@/types/ai-trainer';
 import {
   angleDeg,
@@ -15,35 +17,23 @@ import {
   type RepEvent,
   type Side,
 } from '@/utils/pose';
-import { px, sq, TR, withVisibility } from '../test-utils/fe-ai-trainer-pose-data';
-import { buildDropoutSquatSequence, buildNoisySquatSequence } from '../test-utils/fe-pose-stabilizer-data';
+import { px, SEQ, sq, TR, withVisibility } from '../test-utils/fe-ai-trainer-pose-data';
+import {
+  buildDropoutSquatSequence,
+  buildEngineSpikeSequence,
+  buildNoisySquatSequence,
+  createSeededRng,
+  nextGaussian,
+  STEP_30FPS_MS,
+} from '../test-utils/fe-pose-stabilizer-data';
 
 const LEG: JointTriple = ['hip', 'knee', 'ankle'];
 const MIN_VISIBILITY = 0.5;
-const STEP_30FPS_MS = 33;
 const SEGMENT_LENGTH = 200;
 const RAD_PER_DEG = Math.PI / 180;
 
 function hasAtMost2Decimals(value: number): boolean {
   return Math.round(value * 100) / 100 === value;
-}
-
-/** PRNG tất định mulberry32 (tránh Math.random trong test nhiễu Gaussian). */
-function createSeededRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Mẫu phân phối chuẩn N(0, 1) tất định bằng biến đổi Box–Muller. */
-function nextGaussian(rng: () => number): number {
-  const u1 = Math.max(1e-12, rng());
-  const u2 = rng();
-  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
 function stdDev(values: readonly number[]): number {
@@ -794,5 +784,84 @@ describe('createPoseSession tích hợp stabilizer & use3d (spec fe-pose-stabili
     expect(session3d.processFrame(make3dFrame(600, 0.4)).state).toBe('moving_out');
     // Thiếu z (khung sq chỉ có x, y) vẫn fallback 2D bình thường.
     expect(session3d.processFrame(sq(1200, 170, 170)).is_body_visible).toBe(true);
+  });
+});
+
+function runTrainerEngine(engine: TrainerEngine, frames: readonly PoseFrame[], stoppedAtMs: number) {
+  const steps: EngineStep[] = frames.map((frame) => engine.feed(frame));
+  return { steps, result: engine.finish(stoppedAtMs) };
+}
+
+describe('createTrainerEngine mặc định bật stabilizer & tương thích ngược (spec fe-pose-stabilizer §2.3, §5)', () => {
+  it('FPST-14 createTrainerEngine mặc định lọc sạch spike ±50° và nháy lỗi 1 khung ở 30fps', () => {
+    const seq = buildEngineSpikeSequence();
+    const allFrames = [...seq.alignFrames, ...seq.trackingFrames];
+
+    const stabilized = runTrainerEngine(createTrainerEngine(TR), allFrames, seq.stoppedAtMs);
+    const alignLastStep = stabilized.steps[seq.alignFrames.length - 1];
+    expect(stabilized.steps[0]?.stage).toBe('aligning');
+    expect(alignLastStep?.stage).toBe('tracking');
+
+    const trackingSteps = stabilized.steps.filter(
+      (step): step is Extract<EngineStep, { stage: 'tracking' }> => step.stage === 'tracking',
+    );
+    expect(trackingSteps).toHaveLength(seq.trackingFrames.length + 1);
+    expect(stabilized.result.rep_count).toBe(seq.repCount);
+    expect(stabilized.result.correct_form_pct).toBe(100);
+    expect(stabilized.result.issues.map((issue) => issue.mistake_code)).not.toContain('SQUAT_BACK_ROUNDING');
+    expect(stabilized.result.issues).toEqual([]);
+
+    trackingSteps.forEach((step) => {
+      expect(step.snapshot.frame.violations).toEqual([]);
+      expect(step.snapshot.frame.new_violation_codes).toEqual([]);
+    });
+    const allVibrations = stabilized.steps.flatMap((step) => step.vibrations);
+    expect(allVibrations.filter((ms) => ms === REP_VIBRATION_MS)).toHaveLength(seq.repCount);
+    expect(allVibrations.filter((ms) => ms === WARNING_VIBRATION_MS)).toHaveLength(0);
+
+    // Đối chứng stabilizer: false chứng minh chuỗi thật sự có spike và nháy lỗi 1 khung.
+    const raw = runTrainerEngine(createTrainerEngine(TR, { stabilizer: false }), allFrames, seq.stoppedAtMs);
+    const rawTrackingSteps = raw.steps.filter(
+      (step): step is Extract<EngineStep, { stage: 'tracking' }> => step.stage === 'tracking',
+    );
+    expect(raw.result.rep_count).not.toBe(seq.repCount);
+    expect(raw.result.correct_form_pct).toBeLessThan(100);
+    expect(raw.result.issues.map((issue) => issue.mistake_code)).toContain('SQUAT_BACK_ROUNDING');
+    expect(
+      rawTrackingSteps.some((step) =>
+        step.snapshot.frame.violations.some((violation) => violation.mistake_code === 'SQUAT_BACK_ROUNDING'),
+      ),
+    ).toBe(true);
+    expect(raw.steps.flatMap((step) => step.vibrations)).toContain(WARNING_VIBRATION_MS);
+  });
+
+  it('FPST-14 tương thích ngược luồng thưa (>= 500ms) và finish khi chưa vào tracking trả 0 rep', () => {
+    const sparseFrames: PoseFrame[] = [
+      sq(6000, 170, 170),
+      sq(7000, 170, 170),
+      sq(8000, 170, 170),
+      sq(9000, 170, 170),
+      ...SEQ,
+    ];
+    const defaultRun = runTrainerEngine(createTrainerEngine(TR), sparseFrames, 20000);
+    const rawRun = runTrainerEngine(createTrainerEngine(TR, { stabilizer: false }), sparseFrames, 20000);
+
+    expect(defaultRun.steps[3]?.stage).toBe('tracking');
+    expect(defaultRun.result.rep_count).toBe(3);
+    expect(defaultRun.result).toEqual(rawRun.result);
+
+    // Dừng trước khi căn chỉnh xong vẫn trả kết quả 0 rep.
+    const earlyEngine = createTrainerEngine(TR);
+    expect(earlyEngine.feed(sq(0, 170, 170)).stage).toBe('aligning');
+    expect(earlyEngine.finish(1000)).toEqual({
+      rep_count: 0,
+      rep_events: [],
+      tempo: null,
+      evaluated_frames: 0,
+      violating_frames: 0,
+      correct_form_pct: null,
+      issues: [],
+      stopped_at_ms: 1000,
+    });
   });
 });

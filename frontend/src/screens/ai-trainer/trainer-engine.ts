@@ -1,14 +1,15 @@
 /**
- * Bộ xử lý khung hình của màn AI (spec fe-ai-trainer §2.2 "Giai đoạn aligning", "Giai đoạn tracking").
+ * Bộ xử lý khung hình của màn AI (spec fe-ai-trainer §2.2, fe-pose-stabilizer §2.3).
  * Chưa căn chỉnh xong thì mỗi khung đi qua `nextAlignment`; khung có `is_done` là khung đầu tiên đưa vào
- * `createPoseSession`, từ đó mọi khung đi vào phiên. Không phụ thuộc React để màn chỉ giữ state hiển thị.
+ * `createPoseSession` (mặc định bật `stabilizer` cho camera live), từ đó mọi khung đi vào phiên.
+ * Không phụ thuộc React để màn chỉ giữ state hiển thị.
  */
 import type { FrameResult, PoseFrame, PoseSessionResult } from '@/types/ai-trainer';
 import { POSE_RULES, toPixelLandmarks, type ExerciseRule, type Landmark } from '@/utils/pose';
 
 import { isBodyInFrame, nextAlignment, type AlignmentState } from './alignment';
 import { REP_VIBRATION_MS, WARNING_VIBRATION_MS } from './constants';
-import { createPoseSession, type PoseSession } from './pose-session';
+import { createPoseSession, type PoseSession, type PoseSessionOptions } from './pose-session';
 
 export const INITIAL_ALIGNMENT: AlignmentState = { ready_since_ms: null, seconds_left: null, is_done: false };
 
@@ -26,6 +27,8 @@ export type EngineStep =
   | { stage: 'aligning'; alignment: AlignmentState; vibrations: number[] }
   | { stage: 'tracking'; snapshot: TrackingSnapshot; vibrations: number[] };
 
+export type TrainerEngineOptions = Omit<PoseSessionOptions, 'rule'>;
+
 export type TrainerEngine = {
   feed(frame: PoseFrame): EngineStep;
   finish(stoppedAtMs: number): PoseSessionResult;
@@ -33,6 +36,7 @@ export type TrainerEngine = {
 
 type EngineContext = {
   rule: ExerciseRule;
+  sessionOptions: PoseSessionOptions;
   alignment: AlignmentState;
   session: PoseSession | null;
   partialCode: string | null;
@@ -72,19 +76,27 @@ function feed(ctx: EngineContext, frame: PoseFrame): EngineStep {
     const isReady = isBodyInFrame(ctx.rule, px, POSE_RULES.min_visibility);
     ctx.alignment = nextAlignment(ctx.alignment, isReady, frame.t_ms);
     if (!ctx.alignment.is_done) return { stage: 'aligning', alignment: ctx.alignment, vibrations: [] };
-    ctx.session = createPoseSession({ rule: ctx.rule });
+    ctx.session = createPoseSession(ctx.sessionOptions);
   }
   return track(ctx, ctx.session, frame, px);
 }
 
 /** Dừng khi chưa vào tracking vẫn trả kết quả rỗng (0 rep) để màn tổng kết xử lý một kiểu. */
 function finish(ctx: EngineContext, stoppedAtMs: number): PoseSessionResult {
-  const session = ctx.session ?? createPoseSession({ rule: ctx.rule });
+  const session = ctx.session ?? createPoseSession(ctx.sessionOptions);
   return session.finish(stoppedAtMs);
 }
 
-export function createTrainerEngine(rule: ExerciseRule): TrainerEngine {
-  const ctx: EngineContext = { rule, alignment: INITIAL_ALIGNMENT, session: null, partialCode: null };
+/** Tạo bộ xử lý khung hình cho camera AI; mặc định bật `stabilizer` (cho phép tắt hoặc tuỳ chỉnh qua `options`). */
+export function createTrainerEngine(rule: ExerciseRule, options: TrainerEngineOptions = {}): TrainerEngine {
+  const sessionOptions: PoseSessionOptions = { rule, ...options, stabilizer: options.stabilizer ?? true };
+  const ctx: EngineContext = {
+    rule,
+    sessionOptions,
+    alignment: INITIAL_ALIGNMENT,
+    session: null,
+    partialCode: null,
+  };
   return {
     feed: (frame) => feed(ctx, frame),
     finish: (stoppedAtMs) => finish(ctx, stoppedAtMs),
