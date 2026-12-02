@@ -4,8 +4,9 @@ Chỉ tính toán toạ độ; việc vẽ do `VideoCodec.draw` lo, để phần
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 
 import numpy as np
 
@@ -27,6 +28,10 @@ COCO_SKELETON_EDGES: tuple[tuple[int, int], ...] = (
     (12, 14),
     (14, 16),
 )
+
+# Chuỗi khớp một bên theo đúng đồ thị nối của COCO-17 (từ cổ tay đến cổ chân).
+SIDE_JOINT_CHAIN: tuple[str, ...] = ("wrist", "elbow", "shoulder", "hip", "knee", "ankle")
+SIDE_JOINT_ORDER: Mapping[str, int] = MappingProxyType({name: idx for idx, name in enumerate(SIDE_JOINT_CHAIN)})
 
 
 @dataclass(frozen=True)
@@ -50,11 +55,19 @@ def _visible_point(pose: np.ndarray, index: int, min_visibility: float) -> tuple
     return int(round_half_up(x)), int(round_half_up(y))
 
 
+def _single_violation_keypoints(violation: PoseViolation) -> frozenset[int]:
+    if violation.side not in ("left", "right"):
+        return frozenset()
+    positions = [SIDE_JOINT_ORDER[name] for name in violation.joint if name in SIDE_JOINT_ORDER]
+    if not positions:
+        return frozenset()
+    chain = SIDE_JOINT_CHAIN[min(positions) : max(positions) + 1]
+    return frozenset(COCO_KEYPOINT_INDEX[name][violation.side] for name in chain)
+
+
 def _violation_keypoints(violations: Sequence[PoseViolation]) -> list[frozenset[int]]:
-    """Tập chỉ số 3 điểm của từng vi phạm, ở đúng bên đã đo."""
-    return [
-        frozenset(COCO_KEYPOINT_INDEX[name][violation.side] for name in violation.joint) for violation in violations
-    ]
+    """Tập chỉ số điểm dọc chuỗi khớp một bên của từng vi phạm, bỏ qua an toàn khi bên hoặc khớp lạ."""
+    return [_single_violation_keypoints(violation) for violation in violations]
 
 
 def skeleton_segments(

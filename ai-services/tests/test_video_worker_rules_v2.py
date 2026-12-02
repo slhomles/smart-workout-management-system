@@ -12,9 +12,12 @@ from typing import Any
 import numpy as np
 import pytest
 
+from app.video_worker.analyzer import PoseAnalyzer
+from app.video_worker.form_check import PoseFrame, PoseViolation, check_pose, evaluate_checks
 from app.video_worker.geometry import (
     COCO_KEYPOINT_INDEX,
     JointMeasure,
+    measure_joint,
     measure_knee_valgus,
     measure_segment_tilt,
     measure_x_alignment,
@@ -28,6 +31,8 @@ from app.video_worker.rules import (
     load_pose_rules,
     validate_pose_rules,
 )
+from app.video_worker.skeleton import COCO_SKELETON_EDGES, skeleton_segments
+from app.video_worker.stabilizer import PoseStabilizer, StabilizerConfig
 from tests.test_video_worker_rules import VALID_FIXTURE
 
 Mutation = Callable[[dict[str, Any]], object]
@@ -708,3 +713,376 @@ def test_measure_knee_valgus_zero_hip_width_or_invalid_pose_returns_none(
     build_pose: Callable[[], np.ndarray | None],
 ) -> None:
     assert measure_knee_valgus(build_pose(), 0.5) is None
+
+
+# --- APRV-09: evaluate_checks & check_pose đủ 4 kiểu check ------------------------------------------------------
+
+
+ALL_FOUR_CHECKS: tuple[FormCheck, ...] = (
+    FormCheck(
+        mistake_code="TEST_JOINT_ANGLE",
+        joint=("shoulder", "elbow", "wrist"),
+        min_deg=100.0,
+        max_deg=None,
+        phases=("bottom",),
+        severity="info",
+    ),
+    FormCheck(
+        mistake_code="TEST_SEGMENT_TILT",
+        joint=("shoulder", "hip", "hip"),
+        min_deg=None,
+        max_deg=30.0,
+        phases=("bottom",),
+        severity="warning",
+        check_type="segment_tilt",
+        segment=("shoulder", "hip"),
+        axis="vertical",
+    ),
+    FormCheck(
+        mistake_code="TEST_X_ALIGNMENT",
+        joint=("wrist", "shoulder", "shoulder"),
+        min_deg=None,
+        max_deg=None,
+        phases=("bottom",),
+        severity="warning",
+        check_type="x_alignment",
+        points=("wrist", "shoulder"),
+        max_ratio=0.3,
+    ),
+    FormCheck(
+        mistake_code="TEST_KNEE_VALGUS",
+        joint=("hip", "knee", "knee"),
+        min_deg=None,
+        max_deg=None,
+        phases=("bottom",),
+        severity="critical",
+        check_type="knee_valgus",
+        min_ratio=0.7,
+    ),
+)
+
+ALL_FOUR_RULE = ExerciseRule(
+    source="dữ liệu test v2",
+    view="front",
+    rep=RepRule(("hip", "knee", "ankle"), "extended", "eccentric", 160, 90, 120, None),
+    checks=ALL_FOUR_CHECKS,
+)
+
+
+def _all_four_pose(conf: float = 0.9) -> np.ndarray:
+    """Pose thỏa cả 4 phép đo: khuỷu trái 90°, thân nghiêng dọc 36.87° (torso 100px), cổ tay lệch 0.5, valgus 0.5."""
+    return _make_pose({
+        ("shoulder", "left"): (100.0, 0.0, conf),
+        ("elbow", "left"): (100.0, 100.0, conf),
+        ("wrist", "left"): (150.0, 100.0, conf),
+        ("hip", "left"): (160.0, 80.0, conf),
+        ("hip", "right"): (260.0, 80.0, conf),
+        ("knee", "left"): (185.0, 200.0, conf),
+        ("knee", "right"): (235.0, 200.0, conf),
+    })
+
+
+EXPECTED_ALL_FOUR_VIOLATIONS = [
+    PoseViolation("TEST_JOINT_ANGLE", "info", ("shoulder", "elbow", "wrist"), "left", 90.0),
+    PoseViolation("TEST_SEGMENT_TILT", "warning", ("shoulder", "hip", "hip"), "left", 36.87),
+    PoseViolation("TEST_X_ALIGNMENT", "warning", ("wrist", "shoulder", "shoulder"), "left", 0.5),
+    PoseViolation("TEST_KNEE_VALGUS", "critical", ("hip", "knee", "knee"), "left", 0.5),
+]
+
+
+@pytest.mark.tc("APRV-09")
+def test_check_pose_all_four_types_in_phase_returns_all_violations_in_order() -> None:
+    result = check_pose(ALL_FOUR_RULE, _all_four_pose(), "bottom", 0.5)
+
+    assert result == EXPECTED_ALL_FOUR_VIOLATIONS
+
+
+@pytest.mark.tc("APRV-09")
+def test_evaluate_checks_all_four_types_with_pose_frame_returns_all_violations_in_order() -> None:
+    pose = _all_four_pose()
+    result = evaluate_checks(
+        ALL_FOUR_CHECKS,
+        "bottom",
+        lambda joint: measure_joint(pose, joint, 0.5),
+        PoseFrame(pose, 0.5),
+    )
+
+    assert result == EXPECTED_ALL_FOUR_VIOLATIONS
+
+
+BOUNDARY_CHECKS: tuple[FormCheck, ...] = (
+    FormCheck("JA_MIN", ("shoulder", "elbow", "wrist"), 90.0, None, ("bottom",), "info"),
+    FormCheck("JA_MAX", ("shoulder", "elbow", "wrist"), None, 90.0, ("bottom",), "info"),
+    FormCheck(
+        "TILT_MIN",
+        ("shoulder", "hip", "hip"),
+        36.87,
+        None,
+        ("bottom",),
+        "warning",
+        check_type="segment_tilt",
+        segment=("shoulder", "hip"),
+        axis="vertical",
+    ),
+    FormCheck(
+        "TILT_MAX",
+        ("shoulder", "hip", "hip"),
+        None,
+        36.87,
+        ("bottom",),
+        "warning",
+        check_type="segment_tilt",
+        segment=("shoulder", "hip"),
+        axis="vertical",
+    ),
+    FormCheck(
+        "ALIGN_MAX",
+        ("wrist", "shoulder", "shoulder"),
+        None,
+        None,
+        ("bottom",),
+        "warning",
+        check_type="x_alignment",
+        points=("wrist", "shoulder"),
+        max_ratio=0.5,
+    ),
+    FormCheck(
+        "VALGUS_MIN",
+        ("hip", "knee", "knee"),
+        None,
+        None,
+        ("bottom",),
+        "critical",
+        check_type="knee_valgus",
+        min_ratio=0.5,
+    ),
+)
+
+
+@pytest.mark.tc("APRV-09")
+def test_evaluate_checks_exact_threshold_boundaries_returns_empty() -> None:
+    rule = ExerciseRule(source="test", view="front", rep=ALL_FOUR_RULE.rep, checks=BOUNDARY_CHECKS)
+
+    assert check_pose(rule, _all_four_pose(), "bottom", 0.5) == []
+
+
+@pytest.mark.tc("APRV-09")
+def test_check_pose_segment_tilt_below_min_deg_reports_violation() -> None:
+    tilt_min_check = FormCheck(
+        mistake_code="TEST_TILT_TOO_VERTICAL",
+        joint=("shoulder", "hip", "hip"),
+        min_deg=45.0,
+        max_deg=None,
+        phases=("bottom",),
+        severity="warning",
+        check_type="segment_tilt",
+        segment=("shoulder", "hip"),
+        axis="vertical",
+    )
+    rule = ExerciseRule(source="test", view="side", rep=ALL_FOUR_RULE.rep, checks=(tilt_min_check,))
+
+    result = check_pose(rule, _all_four_pose(), "bottom", 0.5)
+
+    assert result == [PoseViolation("TEST_TILT_TOO_VERTICAL", "warning", ("shoulder", "hip", "hip"), "left", 36.87)]
+
+
+@pytest.mark.tc("APRV-09")
+@pytest.mark.parametrize("phase", ["top", "eccentric", None], ids=["ngoai-pha-top", "ngoai-pha-ecc", "phase-none"])
+def test_check_pose_outside_phases_or_none_returns_empty(phase: str | None) -> None:
+    assert check_pose(ALL_FOUR_RULE, _all_four_pose(), phase, 0.5) == []
+
+
+@pytest.mark.tc("APRV-09")
+def test_evaluate_checks_without_frame_evaluates_joint_angle_and_skips_v2() -> None:
+    pose = _all_four_pose()
+
+    result = evaluate_checks(ALL_FOUR_CHECKS, "bottom", lambda joint: measure_joint(pose, joint, 0.5))
+
+    assert result == [PoseViolation("TEST_JOINT_ANGLE", "info", ("shoulder", "elbow", "wrist"), "left", 90.0)]
+
+
+@pytest.mark.tc("APRV-09")
+def test_check_pose_low_visibility_returns_empty() -> None:
+    assert check_pose(ALL_FOUR_RULE, _all_four_pose(conf=0.49), "bottom", 0.5) == []
+
+
+@pytest.mark.tc("APRV-09")
+def test_evaluate_checks_unknown_check_type_raises_value_error() -> None:
+    unknown_check = FormCheck(
+        mistake_code="UNKNOWN_CODE",
+        joint=("shoulder", "hip", "knee"),
+        min_deg=10.0,
+        max_deg=None,
+        phases=("bottom",),
+        severity="info",
+        check_type="unsupported_type",
+    )
+    pose = _all_four_pose()
+
+    with pytest.raises(ValueError, match="check_type"):
+        evaluate_checks((unknown_check,), "bottom", lambda _: None, PoseFrame(pose, 0.5))
+    with pytest.raises(ValueError, match="check_type"):
+        evaluate_checks((unknown_check,), "bottom", lambda _: None)
+
+
+@pytest.mark.tc("APRV-09")
+def test_pose_analyzer_with_stabilizer_evaluates_and_debounces_v2_checks() -> None:
+    ohp_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["overhead-press"]
+    stabilizer = PoseStabilizer(fps=10.0, config=StabilizerConfig(min_violation_ms=150))
+    analyzer = PoseAnalyzer(ohp_rule, 0.5, fps=10.0, stabilizer=stabilizer)
+    # Khung 0 ở tư thế gập (bottom); khung 1..3 ở pha top với cổ tay lệch ngang 0.8 > max_ratio (0.3).
+    flexed_pose = _make_pose({
+        ("shoulder", "left"): (100.0, 100.0, 0.9),
+        ("elbow", "left"): (100.0, 200.0, 0.9),
+        ("wrist", "left"): (100.0, 100.0, 0.9),
+        ("hip", "left"): (100.0, 200.0, 0.9),
+    })
+    top_forward_pose = _make_pose({
+        ("shoulder", "left"): (100.0, 100.0, 0.9),
+        ("elbow", "left"): (140.0, 50.0, 0.9),
+        ("wrist", "left"): (180.0, 0.0, 0.9),
+        ("hip", "left"): (100.0, 200.0, 0.9),
+    })
+
+    marks = [analyzer.add_frame(frame) for frame in (flexed_pose, top_forward_pose, top_forward_pose, top_forward_pose)]
+    summary = analyzer.finish()
+
+    # Frame 1 (vi phạm lần 1) bị debounce; frame 2 & 3 (liên tiếp >= 2 frame) tô đỏ cạnh vi phạm.
+    assert not any(segment.is_violation for segment in marks[1].segments)
+    assert any(segment.is_violation for segment in marks[2].segments)
+    assert any(segment.is_violation for segment in marks[3].segments)
+    assert summary.correct_form_pct is not None and summary.correct_form_pct < 100.0
+
+
+# --- APRV-13: skeleton_segments với vi phạm v2 ------------------------------------------------------------------
+
+
+def _full_body_pose(overrides: Mapping[tuple[str, str], tuple[float, float, float]] | None = None) -> np.ndarray:
+    """Pose đủ 17 điểm rõ (conf 0.6) để mọi cạnh COCO-17 đều xuất hiện, rồi ghi đè các điểm cần thiết."""
+    pose = np.zeros((17, 3), dtype=np.float64)
+    for index in range(17):
+        pose[index] = [20.0 + 15.0 * index, 30.0 + 10.0 * index, 0.6]
+    if overrides is not None:
+        for (joint, side), coords in overrides.items():
+            pose[COCO_KEYPOINT_INDEX[joint][side]] = coords
+    return pose
+
+
+def _flagged_edges(pose: np.ndarray, violations: list[PoseViolation]) -> list[tuple[int, int]]:
+    segments = skeleton_segments(pose, 0.5, violations)
+    assert len(segments) == len(COCO_SKELETON_EDGES)
+    return [edge for edge, segment in zip(COCO_SKELETON_EDGES, segments, strict=True) if segment.is_violation]
+
+
+@pytest.mark.tc("APRV-13")
+def test_skeleton_segments_segment_tilt_adjacent_pair_flags_torso_edge() -> None:
+    check = FormCheck(
+        mistake_code="TILT_TORSO",
+        joint=("shoulder", "hip", "hip"),
+        min_deg=None,
+        max_deg=20.0,
+        phases=("hold",),
+        severity="warning",
+        check_type="segment_tilt",
+        segment=("shoulder", "hip"),
+        axis="vertical",
+    )
+    rule = ExerciseRule(source="test", view="side", rep=None, checks=(check,), mode="isometric", hold_joint=("shoulder", "hip", "ankle"))
+    pose = _full_body_pose({
+        ("shoulder", "left"): (100.0, 0.0, 0.95),
+        ("hip", "left"): (200.0, 100.0, 0.95),
+    })
+
+    violations = check_pose(rule, pose, "hold", 0.5)
+
+    assert len(violations) == 1
+    assert _flagged_edges(pose, violations) == [(5, 11)]
+
+
+@pytest.mark.tc("APRV-13")
+def test_skeleton_segments_segment_tilt_non_adjacent_pair_flags_full_chain() -> None:
+    check = FormCheck(
+        mistake_code="TILT_BODY",
+        joint=("shoulder", "ankle", "ankle"),
+        min_deg=None,
+        max_deg=20.0,
+        phases=("hold",),
+        severity="warning",
+        check_type="segment_tilt",
+        segment=("shoulder", "ankle"),
+        axis="vertical",
+    )
+    rule = ExerciseRule(source="test", view="side", rep=None, checks=(check,), mode="isometric", hold_joint=("shoulder", "hip", "ankle"))
+    pose = _full_body_pose({
+        ("shoulder", "right"): (100.0, 0.0, 0.95),
+        ("ankle", "right"): (200.0, 100.0, 0.95),
+    })
+
+    violations = check_pose(rule, pose, "hold", 0.5)
+
+    assert len(violations) == 1
+    assert violations[0].side == "right"
+    assert _flagged_edges(pose, violations) == [(6, 12), (12, 14), (14, 16)]
+
+
+@pytest.mark.tc("APRV-13")
+def test_skeleton_segments_x_alignment_flags_arm_chain() -> None:
+    ohp_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["overhead-press"]
+    pose = _full_body_pose({
+        ("wrist", "left"): (160.0, 0.0, 0.95),
+        ("shoulder", "left"): (100.0, 0.0, 0.95),
+        ("hip", "left"): (100.0, 100.0, 0.95),
+    })
+
+    violations = check_pose(ohp_rule, pose, "top", 0.5)
+
+    assert len(violations) == 1
+    assert _flagged_edges(pose, violations) == [(5, 7), (7, 9)]
+
+
+@pytest.mark.tc("APRV-13")
+def test_skeleton_segments_knee_valgus_flags_left_thigh_edge() -> None:
+    squat_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["goblet-squat"]
+    pose = _full_body_pose({
+        ("hip", "left"): (100.0, 100.0, 0.95),
+        ("hip", "right"): (200.0, 100.0, 0.95),
+        ("knee", "left"): (125.0, 200.0, 0.95),
+        ("knee", "right"): (175.0, 200.0, 0.95),
+    })
+
+    violations = check_pose(squat_rule, pose, "bottom", 0.5)
+
+    assert len(violations) == 1
+    assert violations[0].side == "left"
+    assert _flagged_edges(pose, violations) == [(11, 13)]
+
+
+@pytest.mark.tc("APRV-13")
+def test_skeleton_segments_multiple_v2_violations_flags_union_of_edges() -> None:
+    pose = _full_body_pose()
+    violations = [
+        PoseViolation("OHP_BAR_FORWARD", "warning", ("wrist", "shoulder", "shoulder"), "left", 0.6),
+        PoseViolation("SQUAT_KNEE_VALGUS", "critical", ("hip", "knee", "knee"), "left", 0.5),
+        PoseViolation("TILT_BODY", "warning", ("shoulder", "ankle", "ankle"), "right", 45.0),
+    ]
+
+    assert _flagged_edges(pose, violations) == [(5, 7), (7, 9), (6, 12), (11, 13), (12, 14), (14, 16)]
+
+
+@pytest.mark.tc("APRV-13")
+def test_skeleton_segments_missing_points_or_unknown_violation_does_not_crash() -> None:
+    pose_missing_elbow = _full_body_pose({("elbow", "left"): (100.0, 100.0, 0.2)})
+    alignment_violation = PoseViolation("OHP_BAR_FORWARD", "warning", ("wrist", "shoulder", "shoulder"), "left", 0.6)
+    unknown_violations = [
+        PoseViolation("BAD_SIDE", "info", ("shoulder", "hip", "hip"), "both", 10.0),
+        PoseViolation("BAD_JOINT", "info", ("head", "neck", "nose"), "left", 10.0),
+    ]
+
+    segments_missing = skeleton_segments(pose_missing_elbow, 0.5, [alignment_violation])
+    segments_unknown = skeleton_segments(_full_body_pose(), 0.5, unknown_violations)
+
+    assert len(segments_missing) == 10
+    assert not any(segment.is_violation for segment in segments_missing)
+    assert len(segments_unknown) == 12
+    assert not any(segment.is_violation for segment in segments_unknown)
+    assert skeleton_segments(None, 0.5, [alignment_violation]) == []

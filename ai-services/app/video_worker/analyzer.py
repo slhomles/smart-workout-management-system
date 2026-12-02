@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from app.video_worker.feedback import build_feedback
-from app.video_worker.form_check import PoseViolation, check_pose, evaluate_checks
+from app.video_worker.form_check import PoseFrame, PoseViolation, check_pose, evaluate_checks
 from app.video_worker.geometry import JointMeasure, measure_joint, round_half_up
 from app.video_worker.rep_counter import RepCounter
 from app.video_worker.rep_events import RepEvent
@@ -117,13 +117,15 @@ class PoseAnalyzer:
 
     def _grade_frame(self, pose: np.ndarray | None, phase: str, t_ms: float) -> list[PoseViolation]:
         """Chấm frame theo luật tư thế; mỗi `mistake_code` tính tối đa một lần mỗi frame."""
-        if self._stabilizer is not None:
+        stabilizer = self._stabilizer
+        if stabilizer is not None:
             raw = evaluate_checks(
                 self._rule.checks,
                 phase,
-                lambda joint: self._stabilizer.measure_joint(pose, joint, t_ms, self._min_visibility),  # type: ignore[union-attr]
+                lambda joint: stabilizer.measure_joint(pose, joint, t_ms, self._min_visibility),
+                PoseFrame(pose, self._min_visibility),
             )
-            violations = self._stabilizer.debounce_violations(raw)
+            violations = stabilizer.debounce_violations(raw)
         else:
             violations = check_pose(self._rule, pose, phase, self._min_visibility)
         self._evaluated_frames += 1
