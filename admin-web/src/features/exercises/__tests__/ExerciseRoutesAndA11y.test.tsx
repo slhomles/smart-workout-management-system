@@ -1,7 +1,6 @@
 /** Kiểm thử registry feature exercises, RBAC route/nút, chặn rời trang chưa lưu và trợ năng (ADME-02, 03, 13, 18). */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
-import { message } from 'antd';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { features } from '@/app/features';
@@ -171,10 +170,6 @@ async function assertDialogFocusAndEscapeClose(
 }
 
 describe('Feature exercises — registry, sidebar, điều hướng / và RBAC (ADME-02, ADME-03)', () => {
-  afterEach(() => {
-    message.destroy();
-  });
-
   it('ADME-02 (a) EDITOR_ME truy cập / tự chuyển tới /exercises, sidebar hiện Danh mục › Bài tập và ẩn Tổng quan', async () => {
     setupExerciseSession(EDITOR_ME);
     setupReferenceAndListHandlers();
@@ -292,10 +287,6 @@ describe('Feature exercises — registry, sidebar, điều hướng / và RBAC (
 });
 
 describe('ExerciseEditorPage — chặn rời trang khi còn thay đổi chưa lưu (ADME-13)', () => {
-  afterEach(() => {
-    message.destroy();
-  });
-
   it('ADME-13 (a) chưa chỉnh sửa gì: bấm điều hướng sang /exercises chuyển thẳng và không hiện modal xác nhận', async () => {
     setupExerciseSession(EDITOR_ME);
     setupReferenceAndListHandlers();
@@ -418,7 +409,6 @@ describe('Trợ năng kiểm được bằng máy cho /exercises và /exercises/
   });
 
   afterEach(() => {
-    message.destroy();
     URL.createObjectURL = originalCreateObjectURL;
     URL.revokeObjectURL = originalRevokeObjectURL;
   });

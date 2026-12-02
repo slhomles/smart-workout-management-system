@@ -1,5 +1,5 @@
-/** Provider quản lý chế độ sáng/tối và bọc Ant Design ConfigProvider (locale vi_VN). */
-import { ConfigProvider } from 'antd';
+/** Provider quản lý chế độ sáng/tối và bọc Ant Design ConfigProvider (locale vi_VN) + App. */
+import { App as AntdApp, ConfigProvider } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import {
   createContext,
@@ -63,7 +63,7 @@ export function ThemeModeProvider({ children, initialMode }: ThemeModeProviderPr
   return (
     <ThemeModeContext.Provider value={contextValue}>
       <ConfigProvider locale={viVN} theme={themeConfig}>
-        {children}
+        <AntdApp component={false}>{children}</AntdApp>
       </ConfigProvider>
     </ThemeModeContext.Provider>
   );
