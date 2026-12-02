@@ -6,6 +6,8 @@ import {
   measureJoint,
   type JointTriple,
   type Landmark,
+  type PoseViolation,
+  type RepEvent,
   type Side,
 } from '@/utils/pose';
 import { px, sq, withVisibility } from '../test-utils/fe-ai-trainer-pose-data';
@@ -375,6 +377,215 @@ describe('createPoseStabilizer: cấu hình mặc định và biên lỗi', () =
     expect(stabilizer.measureJoint(rightLead, LEG, { tMs: 0, minVisibility: MIN_VISIBILITY })).toEqual({
       side: 'right',
       angle_deg: 100,
+    });
+  });
+});
+
+function makeViolation(overrides: Partial<PoseViolation> = {}): PoseViolation {
+  return {
+    mistake_code: 'SQUAT_BACK_ROUNDING',
+    severity: 'warning',
+    joint: ['shoulder', 'hip', 'knee'],
+    side: 'left',
+    measured_angle_deg: 65,
+    ...overrides,
+  };
+}
+
+function makeRepEvent(opts: {
+  rep_no: number;
+  eccentric_ms: number;
+  pause_bottom_ms: number;
+  concentric_ms: number;
+  start_offset_ms?: number;
+}): RepEvent {
+  return {
+    rep_no: opts.rep_no,
+    start_offset_ms: opts.start_offset_ms ?? opts.rep_no * 1000,
+    eccentric_ms: opts.eccentric_ms,
+    pause_bottom_ms: opts.pause_bottom_ms,
+    concentric_ms: opts.concentric_ms,
+    pause_top_ms: 200,
+    min_joint_angle_deg: 85,
+    max_joint_angle_deg: 170,
+    is_full_rom: true,
+  };
+}
+
+describe('PoseStabilizer.debounceViolations, filterReps, reset (spec fe-pose-stabilizer §2.2, §5)', () => {
+  it('FPST-07 lọc nháy 3 khung (~66ms < 150ms) và chỉ trả vi phạm khi kéo dài >= 150ms', () => {
+    const stabilizer = createPoseStabilizer();
+    const violation = makeViolation();
+
+    // Pha 1: 3 khung liên tiếp (t=0, 33, 66ms → kéo dài 66ms < 150ms) rồi tắt ở t=99ms.
+    for (const tMs of [0, 33, 66]) {
+      expect(stabilizer.debounceViolations([violation], tMs)).toEqual([]);
+    }
+    expect(stabilizer.debounceViolations([], 99)).toEqual([]);
+
+    // Pha 2: 7 khung liên tiếp từ t=132..330ms; bắt đầu từ t=132 nên mốc đạt >= 150ms là t=297 (165ms).
+    const phase2Times = [132, 165, 198, 231, 264, 297, 330];
+    phase2Times.forEach((tMs) => {
+      const input = [violation];
+      const output = stabilizer.debounceViolations(input, tMs);
+      expect(output).not.toBe(input);
+      if (tMs - 132 < 150) {
+        expect(output).toEqual([]);
+      } else {
+        expect(output).toEqual([violation]);
+      }
+    });
+
+    // Ca biên đúng 150ms với bước 50ms (0, 50, 100, 150).
+    const boundaryStabilizer = createPoseStabilizer();
+    expect(boundaryStabilizer.debounceViolations([violation], 0)).toEqual([]);
+    expect(boundaryStabilizer.debounceViolations([violation], 50)).toEqual([]);
+    expect(boundaryStabilizer.debounceViolations([violation], 100)).toEqual([]);
+    expect(boundaryStabilizer.debounceViolations([violation], 150)).toEqual([violation]);
+
+    // Hai mã khác nhau trong cùng khung có mốc bắt đầu khác nhau: chỉ mã đủ >= 150ms mới được trả.
+    const multiStabilizer = createPoseStabilizer();
+    const vBack = makeViolation({ mistake_code: 'SQUAT_BACK_ROUNDING' });
+    const vDepth = makeViolation({
+      mistake_code: 'SQUAT_SHALLOW_DEPTH',
+      severity: 'info',
+      joint: LEG,
+      measured_angle_deg: 115,
+    });
+    expect(multiStabilizer.debounceViolations([vBack], 0)).toEqual([]);
+    expect(multiStabilizer.debounceViolations([vBack], 50)).toEqual([]);
+    expect(multiStabilizer.debounceViolations([vBack, vDepth], 100)).toEqual([]);
+    expect(multiStabilizer.debounceViolations([vBack, vDepth], 150)).toEqual([vBack]);
+    expect(multiStabilizer.debounceViolations([vBack, vDepth], 200)).toEqual([vBack]);
+    expect(multiStabilizer.debounceViolations([vBack, vDepth], 250)).toEqual([vBack, vDepth]);
+  });
+
+  it('FPST-08 trả vi phạm ngay trên luồng khung thưa khi dt >= maxGapMs (500ms)', () => {
+    const violation = makeViolation();
+
+    // Luồng thưa dt = 600ms > 500ms.
+    const sparse = createPoseStabilizer();
+    expect(sparse.debounceViolations([], 0)).toEqual([]);
+    const sparseInput = [violation];
+    const sparseOut = sparse.debounceViolations(sparseInput, 600);
+    expect(sparseOut).toEqual([violation]);
+    expect(sparseOut).not.toBe(sparseInput);
+
+    // Ca biên dt đúng bằng 500ms cũng trả ngay.
+    const exactGap = createPoseStabilizer();
+    expect(exactGap.debounceViolations([], 0)).toEqual([]);
+    expect(exactGap.debounceViolations([violation], 500)).toEqual([violation]);
+
+    // Ca đối chứng dt = 499ms < 500ms với vi phạm mới → không trả ngay.
+    const underGap = createPoseStabilizer();
+    expect(underGap.debounceViolations([], 0)).toEqual([]);
+    expect(underGap.debounceViolations([violation], 499)).toEqual([]);
+  });
+
+  it('FPST-09 lọc bỏ rep nhiễu < minRepMs, đánh lại rep_no thành [1, 2] và không biến đổi đầu vào', () => {
+    const stabilizer = createPoseStabilizer();
+    const reps: RepEvent[] = [
+      makeRepEvent({ rep_no: 1, start_offset_ms: 0, eccentric_ms: 600, pause_bottom_ms: 100, concentric_ms: 500 }),
+      makeRepEvent({ rep_no: 2, start_offset_ms: 1500, eccentric_ms: 40, pause_bottom_ms: 20, concentric_ms: 40 }),
+      makeRepEvent({ rep_no: 3, start_offset_ms: 2000, eccentric_ms: 450, pause_bottom_ms: 50, concentric_ms: 450 }),
+      makeRepEvent({ rep_no: 4, start_offset_ms: 3500, eccentric_ms: 150, pause_bottom_ms: 50, concentric_ms: 150 }),
+    ];
+    const snapshot = reps.map((rep) => ({ ...rep }));
+
+    const filtered = stabilizer.filterReps(reps);
+
+    expect(filtered).toEqual([
+      { ...snapshot[0], rep_no: 1 },
+      { ...snapshot[2], rep_no: 2 },
+    ]);
+    expect(filtered.map((rep) => rep.rep_no)).toEqual([1, 2]);
+    // Mảng và object đầu vào giữ nguyên, không bị biến đổi; object trả về là bản sao mới.
+    expect(reps).toEqual(snapshot);
+    expect(reps[2]?.rep_no).toBe(3);
+    expect(filtered[0]).not.toBe(reps[0]);
+    expect(filtered[1]).not.toBe(reps[2]);
+
+    // Ca biên đúng 400ms được giữ lại, 399ms bị loại.
+    const boundaryReps: RepEvent[] = [
+      makeRepEvent({ rep_no: 1, eccentric_ms: 199, pause_bottom_ms: 0, concentric_ms: 200 }),
+      makeRepEvent({ rep_no: 2, eccentric_ms: 200, pause_bottom_ms: 0, concentric_ms: 200 }),
+    ];
+    expect(stabilizer.filterReps(boundaryReps)).toEqual([{ ...boundaryReps[1], rep_no: 1 }]);
+  });
+
+  it('FPST-10 reset xoá sạch bộ lọc, hysteresis, cache và debounce như bộ lọc mới khởi tạo', () => {
+    const stabilizerA = createPoseStabilizer();
+    const violation = makeViolation();
+    const leftLead170 = makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 100, leftVis: 0.85, rightVis: 0.7 });
+    const rightLead170 = makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 100, leftVis: 0.7, rightVis: 0.9 });
+
+    // Tích luỹ trạng thái: bộ lọc (góc 170°), hysteresis (đang left + streak 2 khung bên phải dẫn >= 0.15),
+    // debounce (vi phạm liên tục >= 150ms và prevFrameMs = 165).
+    for (const tMs of [0, 33, 66, 99]) {
+      stabilizerA.measureJoint(leftLead170, LEG, { tMs, minVisibility: MIN_VISIBILITY });
+      stabilizerA.debounceViolations([violation], tMs);
+    }
+    for (const tMs of [132, 165]) {
+      const m = stabilizerA.measureJoint(rightLead170, LEG, { tMs, minVisibility: MIN_VISIBILITY });
+      expect(m?.side).toBe('left');
+    }
+    expect(stabilizerA.debounceViolations([violation], 132)).toEqual([]);
+    expect(stabilizerA.debounceViolations([violation], 165)).toEqual([violation]);
+
+    stabilizerA.reset();
+    const stabilizerB = createPoseStabilizer();
+
+    // Chuỗi mới bắt đầu tại chính tMs = 165 (lộ cache), góc 90° (lộ bộ lọc 170°),
+    // bên phải dẫn ngay khung đầu (lộ hysteresis/streak), cùng mã vi phạm với dt < 500 (lộ debounce).
+    const sequence: { tMs: number; landmarks: Landmark[]; violations: PoseViolation[] }[] = [
+      {
+        tMs: 165,
+        landmarks: makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 90, leftVis: 0.7, rightVis: 0.9 }),
+        violations: [violation],
+      },
+      {
+        tMs: 198,
+        landmarks: makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 110, leftVis: 0.8, rightVis: 0.75 }),
+        violations: [violation],
+      },
+      {
+        tMs: 231,
+        landmarks: makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 120, leftVis: 0.8, rightVis: 0.75 }),
+        violations: [violation],
+      },
+      {
+        tMs: 264,
+        landmarks: makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 125, leftVis: 0.8, rightVis: 0.75 }),
+        violations: [violation],
+      },
+      {
+        tMs: 297,
+        landmarks: makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 130, leftVis: 0.8, rightVis: 0.75 }),
+        violations: [violation],
+      },
+      {
+        tMs: 330,
+        landmarks: makeTwoSideLegLandmarks({ leftDeg: 170, rightDeg: 135, leftVis: 0.8, rightVis: 0.75 }),
+        violations: [violation],
+      },
+    ];
+
+    sequence.forEach((step, idx) => {
+      const mA = stabilizerA.measureJoint(step.landmarks, LEG, { tMs: step.tMs, minVisibility: MIN_VISIBILITY });
+      const mB = stabilizerB.measureJoint(step.landmarks, LEG, { tMs: step.tMs, minVisibility: MIN_VISIBILITY });
+      expect(mA).toEqual(mB);
+
+      const vA = stabilizerA.debounceViolations(step.violations, step.tMs);
+      const vB = stabilizerB.debounceViolations(step.violations, step.tMs);
+      expect(vA).toEqual(vB);
+
+      if (idx === 0) {
+        expect(mA).toEqual({ side: 'right', angle_deg: 90 });
+        expect(vA).toEqual([]);
+      }
+      if (step.tMs === 330) {
+        expect(vA).toEqual([violation]);
+      }
     });
   });
 });

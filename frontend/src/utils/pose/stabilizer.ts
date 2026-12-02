@@ -1,9 +1,10 @@
 /**
  * Bộ ổn định tín hiệu pose phía client (spec fe-pose-stabilizer §2.2):
- * lọc Median + EMA, reset khi mất dấu, giữ bên có hysteresis và cache theo từng khung hình.
+ * lọc Median + EMA, reset khi mất dấu, giữ bên có hysteresis, cache theo từng khung hình,
+ * debounce vi phạm theo thời gian (bỏ qua khi khung thưa) và lọc rep nhiễu.
  * Đồng bộ thuật toán từ `ai-services/app/video_worker/stabilizer.py`, dùng `tMs` tất định.
  */
-import type { JointMeasurement, JointTriple, Landmark, Side } from '@/types/pose';
+import type { JointMeasurement, JointTriple, Landmark, PoseViolation, RepEvent, Side } from '@/types/pose';
 
 import { measureJointOnSide, pickSide, sideVisibilityScore } from './landmarks';
 
@@ -39,6 +40,8 @@ export type PoseStabilizer = {
     joint: JointTriple,
     input: StabilizedMeasureInput,
   ): JointMeasurement | null;
+  debounceViolations(violations: readonly PoseViolation[], tMs: number): PoseViolation[];
+  filterReps(reps: readonly RepEvent[]): RepEvent[];
   reset(): void;
 };
 
@@ -52,6 +55,8 @@ type StabilizerState = {
   sides: Map<string, SideHysteresis>;
   filters: Map<string, AngleFilter>;
   lastMeasured: Map<string, CachedMeasurement>;
+  violationStarts: Map<string, number>;
+  prevFrameMs: number | null;
 };
 
 // Khử sai số dấu phẩy động IEEE-754 ở biên chênh lệch visibility (vd 0.95 - 0.8 = 0.1499999999999999).
@@ -188,6 +193,45 @@ function measureWithState(
   return result;
 }
 
+function debounceViolationsWithState(
+  state: StabilizerState,
+  violations: readonly PoseViolation[],
+  tMs: number,
+): PoseViolation[] {
+  const dt = state.prevFrameMs === null ? 0 : tMs - state.prevFrameMs;
+  const activeCodes = new Set(violations.map((v) => v.mistake_code));
+
+  for (const code of state.violationStarts.keys()) {
+    if (!activeCodes.has(code)) {
+      state.violationStarts.delete(code);
+    }
+  }
+  for (const code of activeCodes) {
+    if (!state.violationStarts.has(code)) {
+      state.violationStarts.set(code, tMs);
+    }
+  }
+  state.prevFrameMs = tMs;
+
+  // Luồng khung thưa (<= 2fps, dt >= maxGapMs) trả ngay vi phạm của khung để tương thích test/luồng thưa (spec §2.2).
+  const isSparseFrame = dt >= state.cfg.maxGapMs;
+  if (isSparseFrame) return [...violations];
+  return violations.filter((v) => {
+    const startedAt = state.violationStarts.get(v.mistake_code);
+    return startedAt !== undefined && tMs - startedAt >= state.cfg.minViolationMs;
+  });
+}
+
+function filterRepsWithState(state: StabilizerState, reps: readonly RepEvent[]): RepEvent[] {
+  const kept: RepEvent[] = [];
+  for (const rep of reps) {
+    const activeMs = rep.eccentric_ms + rep.pause_bottom_ms + rep.concentric_ms;
+    if (activeMs < state.cfg.minRepMs) continue;
+    kept.push({ ...rep, rep_no: kept.length + 1 });
+  }
+  return kept;
+}
+
 /** Tạo bộ ổn định tín hiệu pose tất định theo `tMs` (không dùng đồng hồ hệ thống). */
 export function createPoseStabilizer(config?: Partial<StabilizerConfig>): PoseStabilizer {
   const state: StabilizerState = {
@@ -195,16 +239,26 @@ export function createPoseStabilizer(config?: Partial<StabilizerConfig>): PoseSt
     sides: new Map(),
     filters: new Map(),
     lastMeasured: new Map(),
+    violationStarts: new Map(),
+    prevFrameMs: null,
   };
 
   return {
     measureJoint(landmarks, joint, input) {
       return measureWithState(state, landmarks, joint, input);
     },
+    debounceViolations(violations, tMs) {
+      return debounceViolationsWithState(state, violations, tMs);
+    },
+    filterReps(reps) {
+      return filterRepsWithState(state, reps);
+    },
     reset() {
       state.sides.clear();
       state.filters.clear();
       state.lastMeasured.clear();
+      state.violationStarts.clear();
+      state.prevFrameMs = null;
     },
   };
 }
