@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -81,6 +82,52 @@ def compute_noise_drift(rows: tuple[VideoEvalRow, ...]) -> dict[str, float]:
     }
 
 
+def compute_rep_accuracy(rows: Sequence[VideoEvalRow]) -> dict[str, float]:
+    """Tính MAE và tỷ lệ khớp tuyệt đối số rep so với nhãn `expected_reps`."""
+    raw_abs_err = 0
+    stab_abs_err = 0
+    raw_exact = 0
+    stab_exact = 0
+    labeled = 0
+    for row in rows:
+        expected = row.expected_reps
+        if expected is None:
+            continue
+        labeled += 1
+        raw_abs_err += abs(row.raw.reps - expected)
+        stab_abs_err += abs(row.stabilized.reps - expected)
+        raw_exact += int(row.raw.reps == expected)
+        stab_exact += int(row.stabilized.reps == expected)
+    if labeled == 0:
+        return {
+            "labeled_cases": 0.0,
+            "raw_mae": 0.0,
+            "stabilized_mae": 0.0,
+            "raw_exact_match_pct": 0.0,
+            "stabilized_exact_match_pct": 0.0,
+        }
+    return {
+        "labeled_cases": float(labeled),
+        "raw_mae": round(raw_abs_err / labeled, 2),
+        "stabilized_mae": round(stab_abs_err / labeled, 2),
+        "raw_exact_match_pct": round(100.0 * raw_exact / labeled, 2),
+        "stabilized_exact_match_pct": round(100.0 * stab_exact / labeled, 2),
+    }
+
+
+def _render_accuracy_lines(rows: Sequence[VideoEvalRow]) -> list[str]:
+    accuracy = compute_rep_accuracy(rows)
+    labeled = int(accuracy["labeled_cases"])
+    if labeled == 0:
+        return []
+    return [
+        f"- **Độ chính xác so với expected_reps ({labeled} ca có nhãn):** "
+        f"MAE Raw = `{accuracy['raw_mae']}` -> Stabilized = `{accuracy['stabilized_mae']}`; "
+        f"Exact Match Raw = `{accuracy['raw_exact_match_pct']}%` -> "
+        f"Stabilized = `{accuracy['stabilized_exact_match_pct']}%`",
+    ]
+
+
 def _fmt_pct(value: float | None) -> str:
     return "-" if value is None else f"{value:.1f}%"
 
@@ -107,6 +154,11 @@ def _render_video_table(rows: tuple[VideoEvalRow, ...]) -> list[str]:
             f"Raw = `{drift['raw_mean_rep_drift']}` (tổng lệch `{int(drift['raw_total_rep_drift'])}`) -> "
             f"Stabilized = `{drift['stabilized_mean_rep_drift']}` (tổng lệch `{int(drift['stabilized_total_rep_drift'])}`)",
         ])
+    accuracy_lines = _render_accuracy_lines(rows)
+    if accuracy_lines:
+        if drift["noisy_cases"] == 0:
+            lines.append("")
+        lines.extend(accuracy_lines)
     return lines
 
 
@@ -158,4 +210,5 @@ def to_json_dict(report: BenchmarkReport) -> dict[str, Any]:
     """Chuyển `BenchmarkReport` sang dict tuần tự hoá JSON kèm thống kê tổng hợp."""
     payload = asdict(report)
     payload["summary"] = compute_noise_drift(report.videos)
+    payload["accuracy"] = compute_rep_accuracy(report.videos)
     return payload
