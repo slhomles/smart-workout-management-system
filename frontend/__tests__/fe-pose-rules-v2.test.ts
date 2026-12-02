@@ -1,14 +1,22 @@
+import fs from 'fs';
+import path from 'path';
+
 import { isBodyInFrame } from '@/screens/ai-trainer/alignment';
 import { evaluateFraming, type FrameSize } from '@/screens/ai-trainer/framing';
 import { createPoseSession } from '@/screens/ai-trainer/pose-session';
 import type { PoseFrame } from '@/types/ai-trainer';
 import {
+  AI_RULE_SLUGS,
+  canUseAiTrainer,
   checkPose,
   evaluateChecks,
+  getPoseRules,
+  hasAiRules,
   LANDMARK_INDEX,
   measureKneeValgus,
   measureSegmentTilt,
   measureXAlignment,
+  POSE_RULES,
   PoseRulesError,
   validatePoseRules,
   type ExerciseRule,
@@ -1210,5 +1218,282 @@ describe('createPoseSession cho isometric và các kiểu check v2 (spec fe-pose
         measured_angle_deg: 55,
       },
     ]);
+  });
+});
+
+const SEED_03_PATH = path.resolve(__dirname, '../../database/postgresql/seeds/03_exercises.sql');
+
+const EXPECTED_FIFTEEN_SLUGS = [
+  'barbell-back-squat',
+  'barbell-bench-press',
+  'barbell-curl',
+  'barbell-row',
+  'bulgarian-split-squat',
+  'conventional-deadlift',
+  'dumbbell-bench-press',
+  'dumbbell-row',
+  'goblet-squat',
+  'overhead-press',
+  'plank',
+  'pull-up',
+  'push-up',
+  'romanian-deadlift',
+  'walking-lunge',
+] as const;
+
+const V1_SIX_SLUGS = [
+  'barbell-back-squat',
+  'barbell-curl',
+  'conventional-deadlift',
+  'overhead-press',
+  'push-up',
+  'walking-lunge',
+] as const;
+
+const V2_NINE_SLUGS = [
+  'barbell-bench-press',
+  'barbell-row',
+  'bulgarian-split-squat',
+  'dumbbell-bench-press',
+  'dumbbell-row',
+  'goblet-squat',
+  'plank',
+  'pull-up',
+  'romanian-deadlift',
+] as const;
+
+function readSqlSection(sql: string, tableName: string): string {
+  const start = sql.indexOf(`INSERT INTO ${tableName}`);
+  if (start === -1) throw new Error(`Không tìm thấy khối INSERT INTO ${tableName}`);
+  const end = sql.indexOf(';', start);
+  if (end === -1) throw new Error(`Không tìm thấy dấu ; kết thúc khối ${tableName}`);
+  return sql.slice(start, end);
+}
+
+function parseSeedMistakesBySlug(sql: string): Map<string, Set<string>> {
+  const block = readSqlSection(sql, 'catalog.exercise_mistakes');
+  const pattern = /\('([a-z0-9-]+)',\s*'([A-Z][A-Z0-9_]*)',/g;
+  const map = new Map<string, Set<string>>();
+  for (const match of block.matchAll(pattern)) {
+    const slug = match[1];
+    const code = match[2];
+    if (slug === undefined || code === undefined) continue;
+    const set = map.get(slug) ?? new Set<string>();
+    set.add(code);
+    map.set(slug, set);
+  }
+  return map;
+}
+
+function parseSeedAiTrackedSlugs(sql: string): string[] {
+  const block = readSqlSection(sql, 'catalog.exercises');
+  const slugs: string[] = [];
+  for (const line of block.split(/\r?\n/)) {
+    const match = /^\s*\('([a-z0-9-]+)',.*,\s*(true|false)\s*\),?\s*$/.exec(line);
+    if (match?.[1] !== undefined && match[2] === 'true') slugs.push(match[1]);
+  }
+  return slugs.sort();
+}
+
+function mustGetRule(exercises: Record<string, ExerciseRule>, slug: string): ExerciseRule {
+  const rule = exercises[slug];
+  if (rule === undefined) throw new Error(`Thiếu luật cho bài ${slug}`);
+  return rule;
+}
+
+describe('File thật shared/constants/pose-rules.json & đối chiếu seed (spec fe-pose-rules-v2 §5)', () => {
+  const rawPoseRules: unknown = require('../../shared/constants/pose-rules.json');
+  const seedSql = fs.readFileSync(SEED_03_PATH, 'utf8');
+
+  it('FPRV-01 đọc file pose-rules.json thật qua validatePoseRules: đủ 15 slug, source không rỗng và đúng cấu trúc v2', () => {
+    const validated = validatePoseRules(rawPoseRules);
+    const { exercises } = validated;
+
+    expect(validated).toBe(rawPoseRules);
+    expect(validated.version).toBe(1);
+    expect(validated.min_visibility).toBe(0.5);
+    expect(Object.keys(exercises).sort()).toEqual([...EXPECTED_FIFTEEN_SLUGS]);
+
+    for (const slug of EXPECTED_FIFTEEN_SLUGS) {
+      const rule = mustGetRule(exercises, slug);
+      expect(rule.source.trim().length).toBeGreaterThan(0);
+    }
+
+    // Spec §6: giữ nguyên ngưỡng đã hiệu chỉnh của push-up.
+    expect(mustGetRule(exercises, 'push-up').rep?.extended_deg).toBe(150);
+
+    expect(mustGetRule(exercises, 'plank')).toMatchObject({
+      mode: 'isometric',
+      view: 'side',
+      rep: null,
+      hold_joint: ['shoulder', 'hip', 'ankle'],
+      checks: [
+        {
+          mistake_code: 'PLANK_HIP_SAG',
+          joint: ['shoulder', 'hip', 'ankle'],
+          min_deg: 160,
+          max_deg: null,
+          phases: ['hold'],
+          severity: 'warning',
+        },
+        {
+          type: 'segment_tilt',
+          mistake_code: 'PLANK_HIP_PIKE',
+          segment: ['shoulder', 'hip'],
+          axis: 'horizontal',
+          min_deg: null,
+          max_deg: 25,
+          phases: ['hold'],
+          severity: 'warning',
+        },
+      ],
+    });
+
+    expect(mustGetRule(exercises, 'conventional-deadlift').checks).toEqual([
+      {
+        type: 'x_alignment',
+        mistake_code: 'DEADLIFT_BAR_DRIFT',
+        points: ['wrist', 'ankle'],
+        max_ratio: 0.45,
+        phases: ['concentric', 'top', 'eccentric'],
+        severity: 'warning',
+      },
+    ]);
+
+    expect(mustGetRule(exercises, 'overhead-press').checks).toEqual([
+      {
+        mistake_code: 'OHP_LUMBAR_ARCH',
+        joint: ['shoulder', 'hip', 'knee'],
+        min_deg: 160,
+        max_deg: null,
+        phases: ['concentric', 'top', 'eccentric'],
+        severity: 'warning',
+      },
+      {
+        type: 'x_alignment',
+        mistake_code: 'OHP_BAR_FORWARD',
+        points: ['wrist', 'shoulder'],
+        max_ratio: 0.4,
+        phases: ['concentric', 'top'],
+        severity: 'warning',
+      },
+    ]);
+
+    expect(mustGetRule(exercises, 'goblet-squat').checks).toEqual([
+      {
+        type: 'segment_tilt',
+        mistake_code: 'GOBLET_TORSO_LEAN',
+        segment: ['hip', 'shoulder'],
+        axis: 'vertical',
+        min_deg: null,
+        max_deg: 45,
+        phases: ['eccentric', 'bottom', 'concentric'],
+        severity: 'warning',
+      },
+    ]);
+
+    expect(mustGetRule(exercises, 'romanian-deadlift').checks).toEqual([
+      {
+        mistake_code: 'RDL_KNEE_BEND',
+        joint: ['hip', 'knee', 'ankle'],
+        min_deg: 140,
+        max_deg: null,
+        phases: ['eccentric', 'bottom', 'concentric'],
+        severity: 'warning',
+      },
+    ]);
+
+    expect(mustGetRule(exercises, 'dumbbell-row').checks).toEqual([
+      {
+        type: 'segment_tilt',
+        mistake_code: 'DB_ROW_ROUNDED_BACK',
+        segment: ['hip', 'shoulder'],
+        axis: 'horizontal',
+        min_deg: null,
+        max_deg: 55,
+        phases: ['concentric', 'top', 'eccentric'],
+        severity: 'warning',
+      },
+    ]);
+
+    expect(mustGetRule(exercises, 'barbell-row').checks).toEqual([
+      {
+        type: 'segment_tilt',
+        mistake_code: 'BB_ROW_BODY_ENGLISH',
+        segment: ['hip', 'shoulder'],
+        axis: 'horizontal',
+        min_deg: null,
+        max_deg: 60,
+        phases: ['concentric', 'top', 'eccentric'],
+        severity: 'warning',
+      },
+    ]);
+
+    const pullUpRule = mustGetRule(exercises, 'pull-up');
+    expect(pullUpRule.rep?.partial_mistake_code).toBe('PULLUP_PARTIAL_ROM');
+    expect(pullUpRule.checks).toEqual([
+      {
+        mistake_code: 'PULLUP_KIPPING',
+        joint: ['shoulder', 'hip', 'knee'],
+        min_deg: 150,
+        max_deg: null,
+        phases: ['concentric', 'top', 'eccentric'],
+        severity: 'warning',
+      },
+    ]);
+  });
+
+  it('FPRV-02 100% mistake_code và partial_mistake_code của 15 bài khớp catalog.exercise_mistakes trong 03_exercises.sql', () => {
+    const mistakesBySlug = parseSeedMistakesBySlug(seedSql);
+    expect(mistakesBySlug.size).toBeGreaterThan(0);
+
+    let checkedCodesCount = 0;
+    for (const [slug, rule] of Object.entries(POSE_RULES.exercises)) {
+      const codes = rule.checks.map((check) => check.mistake_code);
+      if (rule.rep?.partial_mistake_code != null) codes.push(rule.rep.partial_mistake_code);
+      if (codes.length === 0) continue;
+
+      const seedCodes = mistakesBySlug.get(slug);
+      expect(seedCodes).toBeDefined();
+      expect(seedCodes?.size ?? 0).toBeGreaterThan(0);
+      for (const code of codes) {
+        expect(seedCodes?.has(code)).toBe(true);
+        checkedCodesCount += 1;
+      }
+    }
+    expect(checkedCodesCount).toBeGreaterThanOrEqual(16);
+  });
+
+  it('FPRV-03 mọi bài supports_ai_tracking = true (14 bài) trong 03_exercises.sql đều trả true qua canUseAiTrainer', () => {
+    const aiTrackedSlugs = parseSeedAiTrackedSlugs(seedSql);
+    expect(aiTrackedSlugs).toHaveLength(14);
+
+    for (const slug of aiTrackedSlugs) {
+      expect(hasAiRules(slug)).toBe(true);
+      expect(canUseAiTrainer({ slug, supports_ai_tracking: true })).toBe(true);
+    }
+
+    expect(canUseAiTrainer({ slug: 'incline-dumbbell-press', supports_ai_tracking: true })).toBe(false);
+    expect(canUseAiTrainer({ slug: 'leg-press', supports_ai_tracking: true })).toBe(false);
+  });
+
+  it('FPRV-15 tương thích ngược API công khai @/utils/pose trên danh mục thật 15 bài', () => {
+    expect(POSE_RULES).toEqual(rawPoseRules);
+    expect(AI_RULE_SLUGS).toEqual([...EXPECTED_FIFTEEN_SLUGS]);
+    expect(AI_RULE_SLUGS).toHaveLength(15);
+    expect(Object.isFrozen(AI_RULE_SLUGS)).toBe(true);
+
+    for (const slug of [...V1_SIX_SLUGS, ...V2_NINE_SLUGS]) {
+      const rule = getPoseRules(slug);
+      expect(rule).not.toBeNull();
+      expect(rule?.view).toBe('side');
+    }
+
+    expect(getPoseRules('incline-dumbbell-press')).toBeNull();
+    expect(getPoseRules('__proto__')).toBeNull();
+
+    expect(canUseAiTrainer({ slug: 'walking-lunge', supports_ai_tracking: false })).toBe(false);
+    expect(canUseAiTrainer({ slug: 'barbell-back-squat', supports_ai_tracking: false })).toBe(false);
+    expect(canUseAiTrainer({ slug: 'plank', supports_ai_tracking: false })).toBe(false);
   });
 });
