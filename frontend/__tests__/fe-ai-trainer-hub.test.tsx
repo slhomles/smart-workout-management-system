@@ -1,3 +1,6 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+
 import {
   AI_CATALOG_PAGE_LIMIT,
   filterAiHubItems,
@@ -8,10 +11,80 @@ import {
   toAiHubItems,
   type AiHubExerciseItem,
 } from '@/screens/ai-trainer/hub-logic';
+import ExploreScreen from '@/screens/exercise-wiki/ExploreScreen';
+import HomeScreen from '@/screens/home/HomeScreen';
+import { getMe } from '@/services/auth';
+import { getMedia, listEquipment, listMuscleGroups, searchExercises } from '@/services/exercise-wiki';
+import {
+  listMuscleRecovery,
+  listPlanTemplates,
+  listSchedules,
+  listSessions,
+  listWorkoutPlans,
+} from '@/services/workout';
 import type { ExerciseSummary } from '@/types/exercise-wiki';
 import { getPoseRules } from '@/utils/pose';
 
-import { exerciseSummary } from '../test-utils/exercise-wiki-fixtures';
+import {
+  exerciseSummary,
+  mediaById,
+  MUSCLE_GROUPS,
+  RESULT_PAGE_1,
+} from '../test-utils/exercise-wiki-fixtures';
+import { EMPTY_PAGE, ME_DEMO, ME_NOAI } from '../test-utils/fe-scan-fixtures';
+import {
+  cleanupClients,
+  DEMO_ME,
+  fakeDateOnly,
+  meWithout,
+  NOW,
+  page,
+  PLAN_PPL,
+  RECOVERY_DEMO,
+  renderWithClient,
+  resetWorkoutState,
+  T1,
+  T2,
+  WEEK_SCHEDULES,
+} from '../test-utils/fe-workout-fixtures';
+
+jest.mock('@/services/auth');
+jest.mock('@/services/workout');
+jest.mock('@/services/exercise-wiki');
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({})),
+  Redirect: () => null,
+  Stack: () => null,
+}));
+jest.mock('react-native-body-highlighter', () => ({ __esModule: true, default: jest.fn(() => null) }));
+jest.mock('expo-image', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    Image: ({ source }: { source: { uri: string } }) => createElement(View, { testID: 'image:' + source.uri }),
+  };
+});
+
+jest.setTimeout(20_000);
+
+const mockedGetMe = jest.mocked(getMe);
+const mockedListSessions = jest.mocked(listSessions);
+const mockedListSchedules = jest.mocked(listSchedules);
+const mockedListWorkoutPlans = jest.mocked(listWorkoutPlans);
+const mockedListPlanTemplates = jest.mocked(listPlanTemplates);
+const mockedListMuscleRecovery = jest.mocked(listMuscleRecovery);
+const mockedSearch = jest.mocked(searchExercises);
+const mockedListMuscleGroups = jest.mocked(listMuscleGroups);
+const mockedListEquipment = jest.mocked(listEquipment);
+const mockedGetMedia = jest.mocked(getMedia);
+
+const AI_CARD_LABEL = 'AI Chỉnh tư thế';
+const AI_CARD_DESCRIPTION = 'Chọn bài tập để camera AI đếm rep và chỉnh form';
+const SCAN_TILE_LABEL = 'Quét thiết bị';
+const AI_TRAINER_ROUTE = '/ai-trainer';
+const LOADING_LABEL = 'Đang tải...';
+const WAIT = { timeout: 5000 };
 
 const SQUAT_SUMMARY: ExerciseSummary = {
   ...exerciseSummary({
@@ -190,5 +263,110 @@ describe('hub-logic (spec fe-ai-trainer-hub §2.2)', () => {
     expect(formatAiMeta(squatItem)).toBe('Trung bình · Quay ngang');
     expect(formatAiMeta(frontItem)).toBe('Trung bình · Chính diện');
     expect(formatAiMeta(plankItem)).toBe('Cơ bản · Quay ngang');
+  });
+});
+
+async function waitForHomeLoaded(): Promise<void> {
+  await screen.findByText('Mục tiêu tuần', {}, WAIT);
+  await waitFor(() => expect(screen.queryAllByLabelText(LOADING_LABEL)).toHaveLength(0), WAIT);
+}
+
+describe('AiTrainerEntryCard trên HomeScreen (spec fe-ai-trainer-hub §2.4)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fakeDateOnly(NOW);
+    resetWorkoutState();
+    mockedGetMe.mockResolvedValue(DEMO_ME);
+    mockedListSessions.mockResolvedValue(page([]));
+    mockedListSchedules.mockResolvedValue(WEEK_SCHEDULES);
+    mockedListWorkoutPlans.mockResolvedValue(page([PLAN_PPL]));
+    mockedListPlanTemplates.mockResolvedValue(page([T1, T2]));
+    mockedListMuscleRecovery.mockResolvedValue(RECOVERY_DEMO);
+  });
+
+  afterEach(async () => {
+    await cleanupClients();
+    jest.useRealTimers();
+  });
+
+  it('AIHUB-05 đủ quyền hiện thẻ AI Chỉnh tư thế trước Mục tiêu tuần, bấm mở /ai-trainer và không tăng lượt gọi getMe', async () => {
+    await renderWithClient(<HomeScreen />);
+    await waitForHomeLoaded();
+
+    const card = await screen.findByRole('button', { name: AI_CARD_LABEL });
+    expect(screen.getByText(AI_CARD_DESCRIPTION)).toBeTruthy();
+
+    const renderedTree = JSON.stringify(screen.toJSON());
+    expect(renderedTree.indexOf(AI_CARD_LABEL)).toBeGreaterThan(-1);
+    expect(renderedTree.indexOf('Mục tiêu tuần')).toBeGreaterThan(renderedTree.indexOf(AI_CARD_LABEL));
+
+    await fireEvent.press(card);
+
+    expect(jest.mocked(router.push).mock.calls).toEqual([[AI_TRAINER_ROUTE]]);
+    expect(mockedGetMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('AIHUB-06 (a) thiếu ai:use không render nút AI Chỉnh tư thế trên HomeScreen', async () => {
+    mockedGetMe.mockResolvedValue(meWithout('ai:use'));
+    await renderWithClient(<HomeScreen />);
+    await waitForHomeLoaded();
+
+    expect(screen.queryByRole('button', { name: AI_CARD_LABEL })).toBeNull();
+    expect(screen.queryByText(AI_CARD_DESCRIPTION)).toBeNull();
+  });
+
+  it('AIHUB-06 (b) thiếu exercise:read không render nút AI Chỉnh tư thế trên HomeScreen', async () => {
+    mockedGetMe.mockResolvedValue(meWithout('exercise:read'));
+    await renderWithClient(<HomeScreen />);
+    await waitForHomeLoaded();
+
+    expect(screen.queryByRole('button', { name: AI_CARD_LABEL })).toBeNull();
+    expect(screen.queryByText(AI_CARD_DESCRIPTION)).toBeNull();
+  });
+});
+
+describe('AiTrainerEntryCard trên ExploreScreen (spec fe-ai-trainer-hub §2.4)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetWorkoutState();
+    mockedSearch.mockResolvedValue(RESULT_PAGE_1);
+    mockedListMuscleGroups.mockResolvedValue(MUSCLE_GROUPS);
+    mockedListEquipment.mockResolvedValue(EMPTY_PAGE);
+    mockedGetMedia.mockImplementation(mediaById);
+  });
+
+  afterEach(async () => {
+    await cleanupClients();
+  });
+
+  it('AIHUB-07 (a) đủ ai:use và exercise:read hiện cả Quét thiết bị và AI Chỉnh tư thế, bấm mở /ai-trainer', async () => {
+    mockedGetMe.mockResolvedValue(ME_DEMO);
+    await renderWithClient(<ExploreScreen />);
+
+    expect(await screen.findByText('Chèo tạ đơn một tay', {}, WAIT)).toBeTruthy();
+    expect(screen.getByRole('button', { name: SCAN_TILE_LABEL })).toBeTruthy();
+
+    const aiCard = screen.getByRole('button', { name: AI_CARD_LABEL });
+    expect(screen.getByText(AI_CARD_DESCRIPTION)).toBeTruthy();
+
+    await fireEvent.press(aiCard);
+
+    expect(jest.mocked(router.push).mock.calls).toEqual([[AI_TRAINER_ROUTE]]);
+    expect(mockedSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('AIHUB-07 (b) thiếu ai:use ẩn cả Quét thiết bị và AI Chỉnh tư thế, searchExercises vẫn gọi 1 lần', async () => {
+    mockedGetMe.mockResolvedValue(ME_NOAI);
+    await renderWithClient(<ExploreScreen />);
+
+    expect(await screen.findByText('Chèo tạ đơn một tay', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: SCAN_TILE_LABEL })).toBeNull();
+    expect(screen.queryByRole('button', { name: AI_CARD_LABEL })).toBeNull();
+    expect(screen.queryByLabelText(SCAN_TILE_LABEL)).toBeNull();
+    expect(screen.queryByLabelText(AI_CARD_LABEL)).toBeNull();
+    expect(screen.queryByText(AI_CARD_DESCRIPTION)).toBeNull();
+    expect(mockedSearch).toHaveBeenCalledTimes(1);
+    expect(mockedGetMe).toHaveBeenCalledTimes(1);
   });
 });
