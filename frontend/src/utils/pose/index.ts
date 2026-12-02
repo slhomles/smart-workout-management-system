@@ -2,6 +2,9 @@
 export { angleDeg } from './angle';
 export type { AngleOptions } from './angle';
 export { LANDMARK_INDEX, measureJoint, pickSide, toPixelLandmarks } from './landmarks';
+export type { MeasureOptions } from './landmarks';
+export { createPoseStabilizer, DEFAULT_STABILIZER_CONFIG } from './stabilizer';
+export type { PoseStabilizer, StabilizedMeasureInput, StabilizerConfig } from './stabilizer';
 export {
   AI_RULE_SLUGS,
   canUseAiTrainer,
