@@ -2,7 +2,16 @@
  * Bước căn chỉnh trước khi đếm rep (spec fe-ai-trainer §2.3, §6 ý 8): đủ điều kiện liên tục 3 giây thì bắt đầu.
  * Thời gian lấy theo `t_ms` của khung hình, không dùng `Date.now()`, để test tất định (spec §6 ý 5).
  */
-import { measureJoint, type ExerciseRule, type Landmark } from '@/utils/pose';
+import {
+  measureJoint,
+  measureKneeValgus,
+  measureSegmentTilt,
+  measureXAlignment,
+  type CheckType,
+  type ExerciseRule,
+  type FormCheck,
+  type Landmark,
+} from '@/utils/pose';
 
 import { ALIGN_COUNTDOWN_SECONDS } from './constants';
 import type { FramingIssue } from './framing';
@@ -35,10 +44,33 @@ export function nextAlignment(
   };
 }
 
-/** Đủ điều kiện khi đo được khớp của rep và khớp của mọi luật kiểm tra. */
+function hasPrimaryJoint(rule: ExerciseRule, pxLandmarks: readonly Landmark[], minVisibility: number): boolean {
+  const primaryJoint = (rule.mode ?? 'reps') === 'isometric' ? rule.hold_joint : rule.rep?.joint;
+  return primaryJoint != null && measureJoint(pxLandmarks, primaryJoint, minVisibility) !== null;
+}
+
+function isSegmentTiltMeasurable(check: FormCheck, pxLandmarks: readonly Landmark[], minVisibility: number): boolean {
+  if (check.segment === undefined || check.axis === undefined) return false;
+  return measureSegmentTilt(pxLandmarks, check.segment, check.axis, minVisibility) !== null;
+}
+
+function isXAlignmentMeasurable(check: FormCheck, pxLandmarks: readonly Landmark[], minVisibility: number): boolean {
+  if (check.points === undefined) return false;
+  return measureXAlignment(pxLandmarks, check.points, minVisibility) !== null;
+}
+
+function isCheckMeasurable(check: FormCheck, pxLandmarks: readonly Landmark[], minVisibility: number): boolean {
+  const checkType: CheckType = check.type ?? 'joint_angle';
+  if (checkType === 'joint_angle') {
+    return check.joint === undefined || measureJoint(pxLandmarks, check.joint, minVisibility) !== null;
+  }
+  if (checkType === 'segment_tilt') return isSegmentTiltMeasurable(check, pxLandmarks, minVisibility);
+  if (checkType === 'x_alignment') return isXAlignmentMeasurable(check, pxLandmarks, minVisibility);
+  return measureKneeValgus(pxLandmarks, minVisibility) !== null;
+}
+
+/** Đủ điều kiện khi đo được khớp chính (`rep` hoặc `hold_joint`) và mọi luật kiểm tra v1/v2. */
 export function isBodyInFrame(rule: ExerciseRule, pxLandmarks: readonly Landmark[], minVisibility: number): boolean {
-  if (!rule.rep || measureJoint(pxLandmarks, rule.rep.joint, minVisibility) === null) return false;
-  return rule.checks.every(
-    (check) => check.joint === undefined || measureJoint(pxLandmarks, check.joint, minVisibility) !== null,
-  );
+  if (!hasPrimaryJoint(rule, pxLandmarks, minVisibility)) return false;
+  return rule.checks.every((check) => isCheckMeasurable(check, pxLandmarks, minVisibility));
 }

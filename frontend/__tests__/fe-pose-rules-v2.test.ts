@@ -1,3 +1,7 @@
+import { isBodyInFrame } from '@/screens/ai-trainer/alignment';
+import { evaluateFraming, type FrameSize } from '@/screens/ai-trainer/framing';
+import { createPoseSession } from '@/screens/ai-trainer/pose-session';
+import type { PoseFrame } from '@/types/ai-trainer';
 import {
   checkPose,
   evaluateChecks,
@@ -782,6 +786,429 @@ describe('checkPose & evaluateChecks với đủ 4 kiểu check (spec fe-pose-ru
       'CHECK_TILT',
       'CHECK_X_ALIGN',
       'CHECK_VALGUS',
+    ]);
+  });
+});
+
+const SESSION_SIZE: FrameSize = { width: 1000, height: 1000 };
+const DEG_TO_RAD = Math.PI / 180;
+
+const PLANK_RULE: ExerciseRule = {
+  source: 'dữ liệu test plank isometric',
+  view: 'side',
+  mode: 'isometric',
+  rep: null,
+  hold_joint: ['shoulder', 'hip', 'ankle'],
+  checks: [
+    {
+      mistake_code: 'PLANK_HIP_SAG',
+      joint: ['shoulder', 'hip', 'ankle'],
+      min_deg: 160,
+      max_deg: null,
+      phases: ['hold'],
+      severity: 'warning',
+    },
+    {
+      type: 'segment_tilt',
+      mistake_code: 'PLANK_HIP_PIKE',
+      segment: ['shoulder', 'hip'],
+      axis: 'horizontal',
+      min_deg: null,
+      max_deg: 25,
+      phases: ['hold'],
+      severity: 'warning',
+    },
+  ],
+};
+
+const OHP_RULE: ExerciseRule = {
+  source: 'dữ liệu test overhead-press v2',
+  view: 'side',
+  mode: 'reps',
+  rep: {
+    joint: ['shoulder', 'elbow', 'wrist'],
+    start: 'flexed',
+    first_phase: 'concentric',
+    extended_deg: 165,
+    flexed_deg: 80,
+    partial_deg: 135,
+    partial_mistake_code: null,
+  },
+  checks: [
+    {
+      mistake_code: 'OHP_LUMBAR_ARCH',
+      joint: ['shoulder', 'hip', 'knee'],
+      min_deg: 160,
+      max_deg: null,
+      phases: ['concentric', 'top', 'eccentric'],
+      severity: 'warning',
+    },
+    {
+      type: 'x_alignment',
+      mistake_code: 'OHP_BAR_FORWARD',
+      points: ['wrist', 'shoulder'],
+      max_ratio: 0.4,
+      phases: ['concentric', 'top'],
+      severity: 'warning',
+    },
+  ],
+};
+
+const GOBLET_RULE: ExerciseRule = {
+  source: 'dữ liệu test goblet-squat v2',
+  view: 'side',
+  mode: 'reps',
+  rep: {
+    joint: ['hip', 'knee', 'ankle'],
+    start: 'extended',
+    first_phase: 'eccentric',
+    extended_deg: 160,
+    flexed_deg: 90,
+    partial_deg: 130,
+    partial_mistake_code: null,
+  },
+  checks: [
+    {
+      type: 'segment_tilt',
+      mistake_code: 'GOBLET_TORSO_LEAN',
+      segment: ['hip', 'shoulder'],
+      axis: 'vertical',
+      min_deg: null,
+      max_deg: 45,
+      phases: ['eccentric', 'bottom', 'concentric'],
+      severity: 'warning',
+    },
+  ],
+};
+
+function makePoseFrame(t_ms: number, landmarks: Landmark[]): PoseFrame {
+  return { t_ms, landmarks, width: SESSION_SIZE.width, height: SESSION_SIZE.height };
+}
+
+function plankNormLandmarks(hipY: number, ankleY = 0.5): Landmark[] {
+  const landmarks = makeLandmarks(0.1);
+  setJoint(landmarks, 'left', 'shoulder', { x: 0.25, y: 0.5 });
+  setJoint(landmarks, 'left', 'hip', { x: 0.5, y: hipY });
+  setJoint(landmarks, 'left', 'ankle', { x: 0.75, y: ankleY });
+  return landmarks;
+}
+
+function ohpNormLandmarks(elbowDeg: number, wristOffsetRatio: number): Landmark[] {
+  const landmarks = makeLandmarks(0.1);
+  const torsoLen = 0.2;
+  const shoulder = { x: 0.5, y: 0.4 };
+  const wrist = { x: shoulder.x + wristOffsetRatio * torsoLen, y: 0.2 };
+  const dx = wrist.x - shoulder.x;
+  const dy = wrist.y - shoulder.y;
+  const dist = Math.hypot(dx, dy);
+  const halfDist = dist / 2;
+  const height = halfDist / Math.tan((elbowDeg / 2) * DEG_TO_RAD);
+  const midX = (shoulder.x + wrist.x) / 2;
+  const midY = (shoulder.y + wrist.y) / 2;
+  const elbow = { x: midX - (dy / dist) * height, y: midY + (dx / dist) * height };
+
+  setJoint(landmarks, 'left', 'shoulder', shoulder);
+  setJoint(landmarks, 'left', 'hip', { x: shoulder.x, y: shoulder.y + torsoLen });
+  setJoint(landmarks, 'left', 'knee', { x: shoulder.x, y: shoulder.y + torsoLen * 2 });
+  setJoint(landmarks, 'left', 'elbow', elbow);
+  setJoint(landmarks, 'left', 'wrist', wrist);
+  return landmarks;
+}
+
+function gobletNormLandmarks(kneeDeg: number, torsoLeanDeg: number): Landmark[] {
+  const landmarks = makeLandmarks(0.1);
+  const hip = { x: 0.5, y: 0.5 };
+  const len = 0.2;
+  const leanRad = torsoLeanDeg * DEG_TO_RAD;
+  const ankleRad = (180 - kneeDeg) * DEG_TO_RAD;
+  const knee = { x: hip.x + len, y: hip.y };
+  setJoint(landmarks, 'left', 'shoulder', {
+    x: hip.x + len * Math.sin(leanRad),
+    y: hip.y - len * Math.cos(leanRad),
+  });
+  setJoint(landmarks, 'left', 'hip', hip);
+  setJoint(landmarks, 'left', 'knee', knee);
+  setJoint(landmarks, 'left', 'ankle', {
+    x: knee.x + len * Math.cos(ankleRad),
+    y: knee.y + len * Math.sin(ankleRad),
+  });
+  return landmarks;
+}
+
+describe('isBodyInFrame & evaluateFraming cho isometric và check v2 (spec fe-pose-rules-v2 §5 FPRV-10)', () => {
+  function plankPxLandmarks(ankleVisibility = 0.9, ankleX = 750): Landmark[] {
+    const landmarks = makeLandmarks(0.1);
+    setJoint(landmarks, 'left', 'shoulder', { x: 250, y: 500 });
+    setJoint(landmarks, 'left', 'hip', { x: 500, y: 500 });
+    setJoint(landmarks, 'left', 'ankle', { x: ankleX, y: 500, visibility: ankleVisibility });
+    return landmarks;
+  }
+
+  it('FPRV-10 rule plank đủ khớp trả true / is_ready: true; thiếu mắt cá trả false / low_visibility', () => {
+    const readyPx = plankPxLandmarks(0.9, 750);
+    expect(isBodyInFrame(PLANK_RULE, readyPx, MIN_VISIBILITY)).toBe(true);
+    expect(evaluateFraming(PLANK_RULE, readyPx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: true,
+      issue: null,
+    });
+
+    const missingAnklePx = plankPxLandmarks(0.2, 750);
+    expect(isBodyInFrame(PLANK_RULE, missingAnklePx, MIN_VISIBILITY)).toBe(false);
+    expect(evaluateFraming(PLANK_RULE, missingAnklePx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: false,
+      issue: 'low_visibility',
+    });
+
+    // Kiểm tra cắt biên trên hold_joint khi mắt cá sát mép khung hình
+    const clippedAnklePx = plankPxLandmarks(0.9, 990);
+    expect(evaluateFraming(PLANK_RULE, clippedAnklePx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: false,
+      issue: 'body_clipped',
+    });
+  });
+
+  it('FPRV-10 kiểm tra độ hiện diện và cắt biên cho các check v2 (x_alignment, knee_valgus)', () => {
+    // x_alignment (OHP_BAR_FORWARD) yêu cầu wrist, shoulder, hip
+    const ohpPx = makeLandmarks(0.1);
+    setJoint(ohpPx, 'left', 'shoulder', { x: 500, y: 300 });
+    setJoint(ohpPx, 'left', 'elbow', { x: 420, y: 400 });
+    setJoint(ohpPx, 'left', 'wrist', { x: 500, y: 200 });
+    setJoint(ohpPx, 'left', 'hip', { x: 500, y: 550 });
+    setJoint(ohpPx, 'left', 'knee', { x: 500, y: 800 });
+    expect(isBodyInFrame(OHP_RULE, ohpPx, MIN_VISIBILITY)).toBe(true);
+    expect(evaluateFraming(OHP_RULE, ohpPx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: true,
+      issue: null,
+    });
+
+    const clippedWristPx = [...ohpPx];
+    setJoint(clippedWristPx, 'left', 'wrist', { x: 500, y: 10 });
+    expect(evaluateFraming(OHP_RULE, clippedWristPx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: false,
+      issue: 'body_clipped',
+    });
+
+    // knee_valgus yêu cầu đủ 4 khớp trái/phải của gối và hông
+    const valgusRule: ExerciseRule = {
+      source: 'dữ liệu test knee_valgus framing',
+      view: 'front',
+      mode: 'reps',
+      rep: {
+        joint: ['hip', 'knee', 'ankle'],
+        start: 'extended',
+        first_phase: 'eccentric',
+        extended_deg: 160,
+        flexed_deg: 90,
+        partial_deg: 130,
+        partial_mistake_code: null,
+      },
+      checks: [
+        {
+          type: 'knee_valgus',
+          mistake_code: 'SQUAT_KNEE_VALGUS',
+          min_ratio: 0.7,
+          phases: ['eccentric', 'bottom', 'concentric'],
+          severity: 'critical',
+        },
+      ],
+    };
+    const valgusPx = makeLandmarks(0.1);
+    setJoint(valgusPx, 'left', 'hip', { x: 400, y: 450 });
+    setJoint(valgusPx, 'right', 'hip', { x: 600, y: 450 });
+    setJoint(valgusPx, 'left', 'knee', { x: 400, y: 650 });
+    setJoint(valgusPx, 'right', 'knee', { x: 600, y: 650 });
+    setJoint(valgusPx, 'left', 'ankle', { x: 400, y: 850 });
+    expect(isBodyInFrame(valgusRule, valgusPx, MIN_VISIBILITY)).toBe(true);
+    expect(evaluateFraming(valgusRule, valgusPx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: true,
+      issue: null,
+    });
+
+    const missingRightKneePx = [...valgusPx];
+    setJoint(missingRightKneePx, 'right', 'knee', { x: 600, y: 650, visibility: 0.2 });
+    expect(isBodyInFrame(valgusRule, missingRightKneePx, MIN_VISIBILITY)).toBe(false);
+    expect(evaluateFraming(valgusRule, missingRightKneePx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: false,
+      issue: 'low_visibility',
+    });
+
+    const clippedRightKneePx = [...valgusPx];
+    setJoint(clippedRightKneePx, 'right', 'knee', { x: 990, y: 650 });
+    expect(evaluateFraming(valgusRule, clippedRightKneePx, SESSION_SIZE, MIN_VISIBILITY)).toEqual({
+      is_ready: false,
+      issue: 'body_clipped',
+    });
+  });
+});
+
+describe('createPoseSession cho isometric và các kiểu check v2 (spec fe-pose-rules-v2 §5 FPRV-11..14)', () => {
+  it('FPRV-11 chuỗi 10 khung Plank (8 thẳng + 2 võng hông) trả đúng correct_form_pct 80 và 1 issue rep_no null', () => {
+    const session = createPoseSession({ rule: PLANK_RULE, minVisibility: MIN_VISIBILITY });
+    // Khung không thấy người ở đầu không đặt t0 và không tăng evaluated_frames.
+    const hidden = session.processFrame(makePoseFrame(500, []));
+    expect(hidden.is_body_visible).toBe(false);
+
+    // 4 thẳng (1000..4000), 2 võng hông (5000..6000: góc vai-hông-mắt cá ≈ 144.51° < 160°, nghiêng 17.74° <= 25°), 4 thẳng (7000..10000)
+    const sagTimes = new Set([5000, 6000]);
+    const results = Array.from({ length: 10 }, (_, idx) => {
+      const tMs = (idx + 1) * 1000;
+      const hipY = sagTimes.has(tMs) ? 0.58 : 0.5;
+      return session.processFrame(makePoseFrame(tMs, plankNormLandmarks(hipY)));
+    });
+
+    expect(results[0]).toMatchObject({
+      is_body_visible: true,
+      state: 'idle',
+      phase: 'hold',
+      rep_count: 0,
+      completed_rep: null,
+      last_rep: null,
+      partial_mistake_code: null,
+      violations: [],
+      new_violation_codes: [],
+    });
+    expect(results[4]?.violations.map((v) => v.mistake_code)).toEqual(['PLANK_HIP_SAG']);
+    expect(results[4]?.new_violation_codes).toEqual(['PLANK_HIP_SAG']);
+    expect(results[5]?.violations.map((v) => v.mistake_code)).toEqual(['PLANK_HIP_SAG']);
+    expect(results[5]?.new_violation_codes).toEqual([]);
+
+    const summary = session.finish(11000);
+    expect(summary).toEqual({
+      rep_count: 0,
+      rep_events: [],
+      tempo: null,
+      evaluated_frames: 10,
+      violating_frames: 2,
+      correct_form_pct: 80,
+      issues: [
+        {
+          mistake_code: 'PLANK_HIP_SAG',
+          rep_no: null,
+          offset_ms: 4000,
+          severity: 'warning',
+          measured_angle_deg: expect.closeTo(144.51, 1),
+        },
+      ],
+      stopped_at_ms: 11000,
+    });
+
+    // Rule isometric thiếu hold_joint phải ném RangeError.
+    const invalidIsometric: ExerciseRule = { ...PLANK_RULE, hold_joint: null };
+    expect(() => createPoseSession({ rule: invalidIsometric })).toThrow(RangeError);
+  });
+
+  it('FPRV-12 khung Plank đẩy hông cao làm đoạn shoulder-hip nghiêng 35° > 25° báo đúng PLANK_HIP_PIKE', () => {
+    const session = createPoseSession({ rule: PLANK_RULE, minVisibility: MIN_VISIBILITY });
+    const dx = 0.2;
+    const dy = dx * Math.tan(35 * DEG_TO_RAD);
+    const pikeLandmarks = makeLandmarks(0.1);
+    setJoint(pikeLandmarks, 'left', 'shoulder', { x: 0.25, y: 0.5 });
+    setJoint(pikeLandmarks, 'left', 'hip', { x: 0.25 + dx, y: 0.5 - dy });
+    // Giữ cổ chân thẳng hàng với vai-hông để góc shoulder-hip-ankle = 180°, cô lập đúng lỗi PLANK_HIP_PIKE.
+    setJoint(pikeLandmarks, 'left', 'ankle', { x: 0.25 + dx * 2, y: 0.5 - dy * 2 });
+
+    const frameResult = session.processFrame(makePoseFrame(1000, pikeLandmarks));
+    expect(frameResult.phase).toBe('hold');
+    expect(frameResult.rep_count).toBe(0);
+    expect(frameResult.violations).toEqual([
+      {
+        mistake_code: 'PLANK_HIP_PIKE',
+        severity: 'warning',
+        joint: ['shoulder', 'hip', 'hip'],
+        side: 'left',
+        measured_angle_deg: 35,
+      },
+    ]);
+    expect(frameResult.new_violation_codes).toEqual(['PLANK_HIP_PIKE']);
+
+    const summary = session.finish(2000);
+    expect(summary.rep_count).toBe(0);
+    expect(summary.rep_events).toEqual([]);
+    expect(summary.evaluated_frames).toBe(1);
+    expect(summary.violating_frames).toBe(1);
+    expect(summary.correct_form_pct).toBe(0);
+    expect(summary.issues).toEqual([
+      {
+        mistake_code: 'PLANK_HIP_PIKE',
+        rep_no: null,
+        offset_ms: 0,
+        severity: 'warning',
+        measured_angle_deg: 35,
+      },
+    ]);
+  });
+
+  it('FPRV-13 chuỗi 1 rep overhead-press có cổ tay đẩy lệch ra trước ratio 0.55 > 0.40 ở pha concentric', () => {
+    const session = createPoseSession({ rule: OHP_RULE, minVisibility: MIN_VISIBILITY });
+    const frames = [
+      makePoseFrame(1000, ohpNormLandmarks(70, 0)),
+      makePoseFrame(2000, ohpNormLandmarks(120, 0.55)),
+      makePoseFrame(3000, ohpNormLandmarks(170, 0)),
+      makePoseFrame(4000, ohpNormLandmarks(120, 0)),
+      makePoseFrame(5000, ohpNormLandmarks(70, 0)),
+    ];
+
+    const results = frames.map((frame) => session.processFrame(frame));
+    expect(results[1]?.phase).toBe('concentric');
+    expect(results[1]?.violations).toEqual([
+      {
+        mistake_code: 'OHP_BAR_FORWARD',
+        severity: 'warning',
+        joint: ['wrist', 'shoulder', 'shoulder'],
+        side: 'left',
+        measured_angle_deg: 0.55,
+      },
+    ]);
+    expect(results[4]?.rep_count).toBe(1);
+
+    const summary = session.finish(6000);
+    expect(summary.rep_count).toBe(1);
+    expect(summary.rep_events).toHaveLength(1);
+    expect(summary.issues).toEqual([
+      {
+        mistake_code: 'OHP_BAR_FORWARD',
+        rep_no: 1,
+        offset_ms: 1000,
+        severity: 'warning',
+        measured_angle_deg: 0.55,
+      },
+    ]);
+  });
+
+  it('FPRV-14 chuỗi 1 rep goblet-squat có thân nghiêng 55° > 45° so với phương đứng ở pha bottom', () => {
+    const session = createPoseSession({ rule: GOBLET_RULE, minVisibility: MIN_VISIBILITY });
+    const frames = [
+      makePoseFrame(1000, gobletNormLandmarks(170, 10)),
+      makePoseFrame(2000, gobletNormLandmarks(130, 20)),
+      makePoseFrame(3000, gobletNormLandmarks(85, 55)),
+      makePoseFrame(4000, gobletNormLandmarks(130, 20)),
+      makePoseFrame(5000, gobletNormLandmarks(170, 10)),
+    ];
+
+    const results = frames.map((frame) => session.processFrame(frame));
+    expect(results[2]?.phase).toBe('bottom');
+    expect(results[2]?.violations).toEqual([
+      {
+        mistake_code: 'GOBLET_TORSO_LEAN',
+        severity: 'warning',
+        joint: ['hip', 'shoulder', 'shoulder'],
+        side: 'left',
+        measured_angle_deg: 55,
+      },
+    ]);
+    expect(results[4]?.rep_count).toBe(1);
+
+    const summary = session.finish(6000);
+    expect(summary.rep_count).toBe(1);
+    expect(summary.rep_events).toHaveLength(1);
+    expect(summary.issues).toEqual([
+      {
+        mistake_code: 'GOBLET_TORSO_LEAN',
+        rep_no: 1,
+        offset_ms: 2000,
+        severity: 'warning',
+        measured_angle_deg: 55,
+      },
     ]);
   });
 });
