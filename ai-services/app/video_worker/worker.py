@@ -21,6 +21,7 @@ from app.video_worker.backend_client import BackendClient, BackendUnavailableErr
 from app.video_worker.pose_model import MODEL_NAME, MODEL_VERSION, PoseEstimator
 from app.video_worker.rules import ExerciseRule, PoseRules
 from app.video_worker.schemas import ClaimedJob, RepEventInput, VideoJobWorkerResult
+from app.video_worker.stabilizer import PoseStabilizer, StabilizerConfig
 from app.video_worker.video_io import VideoCodec, VideoDecodeError
 
 logger = logging.getLogger(__name__)
@@ -55,6 +56,7 @@ class WorkerDeps:
     codec: VideoCodec
     worker_id: str
     tmp_root: Path | None = None
+    stabilizer_config: StabilizerConfig | None = None
 
 
 class _AnalysisFailed(Exception):
@@ -140,6 +142,9 @@ def _analyze_video(deps: WorkerDeps, job_id: uuid.UUID, rule: ExerciseRule, tmp:
 
 def _render_video(deps: WorkerDeps, rule: ExerciseRule, tmp: Path) -> tuple[AnalysisSummary, int]:
     """Đọc từng frame, chạy pose + phân tích, vẽ và ghi `result.mp4`; trả tóm tắt và số frame đã đọc."""
+    reset_fn = getattr(deps.estimator, "reset", None)
+    if callable(reset_fn):
+        reset_fn()
     source = deps.codec.open_source(tmp / SOURCE_FILENAME)
     with ExitStack() as cleanup:
         frames = source.frames()
@@ -148,7 +153,10 @@ def _render_video(deps: WorkerDeps, rule: ExerciseRule, tmp: Path) -> tuple[Anal
             cleanup.callback(frames.close)
         sink = deps.codec.open_sink(tmp / RESULT_FILENAME, source.fps, (source.width, source.height))
         cleanup.callback(sink.close)
-        analyzer = PoseAnalyzer(rule, deps.rules.min_visibility, source.fps)
+        stabilizer = (
+            PoseStabilizer(source.fps, deps.stabilizer_config) if deps.stabilizer_config is not None else None
+        )
+        analyzer = PoseAnalyzer(rule, deps.rules.min_visibility, source.fps, stabilizer=stabilizer)
         frame_count = 0
         for frame in frames:
             mark = analyzer.add_frame(deps.estimator.predict(frame))
