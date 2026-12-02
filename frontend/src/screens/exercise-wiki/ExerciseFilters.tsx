@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { Chip, SearchBar } from '@/components/common';
 import { useEquipmentList } from '@/hooks/exercise-wiki/useEquipmentList';
 import { useMuscleGroups } from '@/hooks/exercise-wiki/useMuscleGroups';
+import { AiTrainerEntryCard } from '@/screens/ai-trainer/AiTrainerEntryCard';
 import { ScanEntryTile } from '@/screens/equipment-scanner/ScanEntryTile';
 import { spacing } from '@/styles/theme';
 
@@ -25,6 +26,7 @@ export function ExerciseFilters({ explore, access }: Props) {
   return (
     <View style={styles.header}>
       <ScanEntryTile />
+      <AiTrainerEntryCard />
       <SearchBar
         value={filters.q}
         onChangeText={explore.setQuery}
