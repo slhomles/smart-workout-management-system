@@ -24,6 +24,24 @@ const MAX_SAFE_RATIO = 1 - EDGE_MARGIN_RATIO;
 export const SIDE_VIEW_MAX_RATIO = 0.55;
 export const FRONT_VIEW_MIN_RATIO = 0.25;
 
+// Chuỗi hướng dẫn ở giai đoạn aligning (spec fe-camera-framing §2.3).
+export const FRAMING_GUIDANCE = {
+  not_ready: 'Lùi lại để toàn thân lọt vào khung hình',
+  body_clipped: 'Lùi lại một bước để không bị cắt người ở mép khung hình',
+  wrong_angle_side: 'Hãy quay ngang người so với camera',
+  wrong_angle_front: 'Hãy quay thẳng mặt về phía camera',
+  ready: 'Đã thấy toàn thân',
+} as const;
+
+/** Chọn câu hướng dẫn tiếng Việt khi chưa sẵn sàng ở giai đoạn aligning (spec fe-camera-framing §2.3). */
+export function framingHint(issue: FramingIssue | null | undefined, view: ExerciseRule['view']): string {
+  if (issue === 'body_clipped') return FRAMING_GUIDANCE.body_clipped;
+  if (issue === 'wrong_angle') {
+    return view === 'side' ? FRAMING_GUIDANCE.wrong_angle_side : FRAMING_GUIDANCE.wrong_angle_front;
+  }
+  return FRAMING_GUIDANCE.not_ready;
+}
+
 // Thiếu `visibility` coi là thấy rõ (cùng quy ước `DEFAULT_VISIBILITY = 1` trong `utils/pose/landmarks.ts`).
 const DEFAULT_VISIBILITY = 1;
 

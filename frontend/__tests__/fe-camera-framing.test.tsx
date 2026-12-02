@@ -1,11 +1,37 @@
+import { render, screen } from '@testing-library/react-native';
+
+import { AligningOverlay } from '@/screens/ai-trainer/AligningOverlay';
 import { isBodyInFrame, nextAlignment, type AlignmentState } from '@/screens/ai-trainer/alignment';
 import { ALIGN_COUNTDOWN_SECONDS } from '@/screens/ai-trainer/constants';
-import { evaluateFraming, type FrameSize } from '@/screens/ai-trainer/framing';
+import { evaluateFraming, framingHint, type FrameSize } from '@/screens/ai-trainer/framing';
 import { createTrainerEngine, INITIAL_ALIGNMENT, type EngineStep } from '@/screens/ai-trainer/trainer-engine';
 import type { PoseFrame } from '@/types/ai-trainer';
 import { LANDMARK_INDEX, type ExerciseRule, type JointName, type Side } from '@/utils/pose';
 
 import { NOBODY, px, sq, TR, TR0, withVisibility } from '../test-utils/fe-ai-trainer-pose-data';
+import { mockTrainerApi, pressStart, renderTrainer, sendFrame } from '../test-utils/fe-ai-trainer-screen';
+import { cleanupClients, resetWorkoutState } from '../test-utils/fe-workout-fixtures';
+
+jest.mock('@/services/ai-trainer');
+jest.mock('@/services/exercise-wiki');
+jest.mock('@/services/workout');
+jest.mock('@/services/auth');
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({})),
+  Redirect: () => null,
+  Stack: () => null,
+}));
+jest.mock('@/screens/ai-trainer/camera', () => ({ PoseCamera: jest.fn(() => null), useCameraAccess: jest.fn() }));
+jest.mock('@/utils/pose', () => ({ ...jest.requireActual('@/utils/pose'), getPoseRules: jest.fn() }));
+
+jest.setTimeout(20_000);
+
+const NOT_READY_HINT = 'Lùi lại để toàn thân lọt vào khung hình';
+const BODY_CLIPPED_HINT = 'Lùi lại một bước để không bị cắt người ở mép khung hình';
+const WRONG_ANGLE_SIDE_HINT = 'Hãy quay ngang người so với camera';
+const WRONG_ANGLE_FRONT_HINT = 'Hãy quay thẳng mặt về phía camera';
+const READY_HINT = 'Đã thấy toàn thân';
 
 const MIN_VISIBILITY = 0.5;
 const NON_SQUARE_SIZE: FrameSize = { width: 720, height: 1280 };
@@ -418,5 +444,151 @@ describe('createTrainerEngine ở giai đoạn aligning (spec fe-camera-framing 
     expect(isBodyInFrame(TR, px(sq(0, 170, 170)), MIN_VISIBILITY)).toBe(true);
     expect(isBodyInFrame(TR, px(NOBODY(0)), MIN_VISIBILITY)).toBe(false);
     expect(isBodyInFrame(TR, [], MIN_VISIBILITY)).toBe(false);
+  });
+});
+
+function queryRing() {
+  return screen.queryByLabelText(/^Còn \d+ giây$/);
+}
+
+describe('AligningOverlay hiện hướng dẫn khung hình (spec fe-camera-framing §2.3)', () => {
+  it('FCAF-10 hiện hướng dẫn quay ngang cho bài side và gắn accessibilityLiveRegion polite', async () => {
+    const alignment: AlignmentState = {
+      ready_since_ms: null,
+      seconds_left: null,
+      is_done: false,
+      framing_issue: 'wrong_angle',
+    };
+    await render(<AligningOverlay alignment={alignment} view="side" />);
+
+    const hint = screen.getByText(WRONG_ANGLE_SIDE_HINT);
+    expect(hint).toBeTruthy();
+    expect(hint.props.accessibilityLiveRegion).toBe('polite');
+    expect(screen.queryByText(WRONG_ANGLE_FRONT_HINT)).toBeNull();
+    expect(screen.queryByText(NOT_READY_HINT)).toBeNull();
+    expect(screen.queryByText(READY_HINT)).toBeNull();
+    expect(queryRing()).toBeNull();
+  });
+
+  it('FCAF-10 hiện hướng dẫn quay thẳng mặt cho bài front', async () => {
+    const alignment: AlignmentState = {
+      ready_since_ms: null,
+      seconds_left: null,
+      is_done: false,
+      framing_issue: 'wrong_angle',
+    };
+    await render(<AligningOverlay alignment={alignment} view="front" />);
+
+    const hint = screen.getByText(WRONG_ANGLE_FRONT_HINT);
+    expect(hint).toBeTruthy();
+    expect(hint.props.accessibilityLiveRegion).toBe('polite');
+    expect(screen.queryByText(WRONG_ANGLE_SIDE_HINT)).toBeNull();
+    expect(screen.queryByText(NOT_READY_HINT)).toBeNull();
+    expect(screen.queryByText(READY_HINT)).toBeNull();
+    expect(queryRing()).toBeNull();
+  });
+
+  it('FCAF-11 hiện hướng dẫn lùi lại một bước khi body_clipped', async () => {
+    const alignment: AlignmentState = {
+      ready_since_ms: null,
+      seconds_left: null,
+      is_done: false,
+      framing_issue: 'body_clipped',
+    };
+    await render(<AligningOverlay alignment={alignment} view="side" />);
+
+    expect(screen.getByText(BODY_CLIPPED_HINT)).toBeTruthy();
+    expect(screen.queryByText(NOT_READY_HINT)).toBeNull();
+    expect(screen.queryByText(READY_HINT)).toBeNull();
+    expect(queryRing()).toBeNull();
+  });
+
+  it('FCAF-11 giữ nguyên câu lùi lại toàn thân khi no_person', async () => {
+    const alignment: AlignmentState = {
+      ready_since_ms: null,
+      seconds_left: null,
+      is_done: false,
+      framing_issue: 'no_person',
+    };
+    await render(<AligningOverlay alignment={alignment} view="side" />);
+
+    expect(screen.getByText(NOT_READY_HINT)).toBeTruthy();
+    expect(screen.queryByText(BODY_CLIPPED_HINT)).toBeNull();
+    expect(screen.queryByText(READY_HINT)).toBeNull();
+    expect(queryRing()).toBeNull();
+  });
+
+  it.each<{ label: string; alignment: AlignmentState }>([
+    {
+      label: 'low_visibility',
+      alignment: { ready_since_ms: null, seconds_left: null, is_done: false, framing_issue: 'low_visibility' },
+    },
+    {
+      label: 'null',
+      alignment: { ready_since_ms: null, seconds_left: null, is_done: false, framing_issue: null },
+    },
+    {
+      label: 'INITIAL_ALIGNMENT thiếu key framing_issue',
+      alignment: INITIAL_ALIGNMENT,
+    },
+  ])('FCAF-11 giữ câu tương thích AITR-12/13 khi framing_issue là $label', async ({ alignment }) => {
+    await render(<AligningOverlay alignment={alignment} view="front" />);
+
+    expect(screen.getByText(NOT_READY_HINT)).toBeTruthy();
+    expect(screen.queryByText(BODY_CLIPPED_HINT)).toBeNull();
+    expect(screen.queryByText(READY_HINT)).toBeNull();
+    expect(queryRing()).toBeNull();
+  });
+
+  it('FCAF-11 hiện Đã thấy toàn thân và vòng đếm ngược khi sẵn sàng', async () => {
+    const alignment: AlignmentState = {
+      ready_since_ms: 0,
+      seconds_left: 3,
+      is_done: false,
+      framing_issue: null,
+    };
+    await render(<AligningOverlay alignment={alignment} view="side" />);
+
+    expect(screen.getByText(READY_HINT)).toBeTruthy();
+    expect(screen.getByLabelText('Còn 3 giây')).toBeTruthy();
+    expect(screen.queryByText(NOT_READY_HINT)).toBeNull();
+    expect(screen.queryByText(BODY_CLIPPED_HINT)).toBeNull();
+  });
+
+  it('FCAF-11 framingHint ánh xạ đủ mọi framing_issue và view theo spec §2.3', () => {
+    expect(framingHint('body_clipped', 'front')).toBe(BODY_CLIPPED_HINT);
+    expect(framingHint('wrong_angle', 'side')).toBe(WRONG_ANGLE_SIDE_HINT);
+    expect(framingHint('wrong_angle', 'front')).toBe(WRONG_ANGLE_FRONT_HINT);
+    expect(framingHint('no_person', 'side')).toBe(NOT_READY_HINT);
+    expect(framingHint('low_visibility', 'front')).toBe(NOT_READY_HINT);
+    expect(framingHint(null, 'side')).toBe(NOT_READY_HINT);
+    expect(framingHint(undefined, 'front')).toBe(NOT_READY_HINT);
+  });
+});
+
+describe('Nối dây màn AiTrainerScreen truyền view tới AligningOverlay (spec fe-camera-framing §2.3)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetWorkoutState();
+    mockTrainerApi();
+  });
+
+  afterEach(async () => {
+    await cleanupClients();
+  });
+
+  it('FCAF-10 màn AI Trainer bài side hiện hướng dẫn quay ngang khi xoay chính diện rồi đếm ngược khi quay ngang', async () => {
+    await renderTrainer();
+    await pressStart();
+
+    await sendFrame(facingCameraAt(5000));
+    expect(screen.getByText(WRONG_ANGLE_SIDE_HINT)).toBeTruthy();
+    expect(screen.queryByText(NOT_READY_HINT)).toBeNull();
+    expect(screen.queryByText(READY_HINT)).toBeNull();
+
+    await sendFrame(sq(6000, 170, 170));
+    expect(screen.getByText(READY_HINT)).toBeTruthy();
+    expect(screen.getByText('3')).toBeTruthy();
+    expect(screen.queryByText(WRONG_ANGLE_SIDE_HINT)).toBeNull();
   });
 });
