@@ -26,7 +26,7 @@
       ]
     },
     "conventional-deadlift": {
-      "source": "Kỹ thuật theo ExRx Barbell Deadlift https://exrx.net/WeightExercises/GluteusMaximus/BBDeadlift và bước 2-4 của seed 03_exercises.sql (gập hông nắm thanh, kéo lên tới khi đứng thẳng hoàn toàn). Góc hông vai-hông-gối: tư thế bắt đầu gập hông <= 100, đứng thẳng khoá hông >= 165, partial_deg 140 là đã kéo quá nửa đường. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "source": "Kỹ thuật theo ExRx Barbell Deadlift https://exrx.net/WeightExercises/GluteusMaximus/BBDeadlift và bước 2-4 của seed 03_exercises.sql (gập hông nắm thanh, kéo tạ sát ống chân/đùi lên tới khi đứng thẳng hoàn toàn). Góc hông vai-hông-gối: tư thế bắt đầu gập hông <= 100, đứng thẳng khoá hông >= 165, partial_deg 140 là đã kéo quá nửa đường. Lỗi DEADLIFT_BAR_DRIFT dùng x_alignment đo độ lệch ngang giữa cổ tay và cổ chân chuẩn hoá theo chiều dài thân trên ở các pha concentric/top/eccentric; vượt 0.45 coi là tạ rời xa ống chân/đùi. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
       "view": "side",
       "rep": {
         "joint": ["shoulder", "hip", "knee"],
@@ -37,7 +37,16 @@
         "partial_deg": 140,
         "partial_mistake_code": null
       },
-      "checks": []
+      "checks": [
+        {
+          "type": "x_alignment",
+          "mistake_code": "DEADLIFT_BAR_DRIFT",
+          "points": ["wrist", "ankle"],
+          "max_ratio": 0.45,
+          "phases": ["concentric", "top", "eccentric"],
+          "severity": "warning"
+        }
+      ]
     },
     "push-up": {
       "source": "Kỹ thuật theo ExRx Push-up https://exrx.net/WeightExercises/PectoralSternal/BWPushup và bước 1-3 của seed 03_exercises.sql (thân thẳng từ đầu đến gót, gập khuỷu hạ ngực gần chạm sàn, giữ hông không võng). Góc khuỷu vai-khuỷu-cổ tay: tay duỗi >= 150 (hiệu chỉnh từ 160 sau kiểm chứng video thật nơi góc khuỷu duỗi đạt 152-158° do phối cảnh), ngực gần sàn cho khuỷu <= 90, partial_deg 120 là mới hạ được một phần. Thân thẳng cho góc vai-hông-cổ chân gần 180; dưới 160 coi là võng hông. min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
@@ -94,7 +103,7 @@
       ]
     },
     "overhead-press": {
-      "source": "Kỹ thuật theo ExRx Barbell Military Press https://exrx.net/WeightExercises/DeltoidAnterior/BBMilitaryPress và bước 1-3 của seed 03_exercises.sql (tạ đặt trên vai trước, đẩy thẳng lên qua đầu, hạ về vai có kiểm soát). Góc khuỷu vai-khuỷu-cổ tay: tạ ở vai cho khuỷu <= 80, khoá tay trên đầu >= 160, partial_deg 120 là đẩy được khoảng nửa đường. Thân đứng thẳng cho góc vai-hông-gối gần 180; dưới 160 coi là ưỡn lưng dưới ngả người ra sau. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "source": "Kỹ thuật theo ExRx Barbell Military Press https://exrx.net/WeightExercises/DeltoidAnterior/BBMilitaryPress và bước 1-3 của seed 03_exercises.sql (tạ đặt trên vai trước, đẩy thẳng lên qua đầu trên giữa bàn chân, hạ về vai có kiểm soát). Góc khuỷu vai-khuỷu-cổ tay: tạ ở vai cho khuỷu <= 80, khoá tay trên đầu >= 160, partial_deg 120 là đẩy được khoảng nửa đường. Thân đứng thẳng cho góc vai-hông-gối gần 180; dưới 160 coi là ưỡn lưng dưới ngả người ra sau (OHP_LUMBAR_ARCH). Lỗi OHP_BAR_FORWARD dùng x_alignment đo độ lệch ngang giữa cổ tay và vai chuẩn hoá theo chiều dài thân trên ở pha concentric/top; vượt 0.4 coi là thanh tạ đẩy lệch về phía trước mặt. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
       "view": "side",
       "rep": {
         "joint": ["shoulder", "elbow", "wrist"],
@@ -113,6 +122,14 @@
           "max_deg": null,
           "phases": ["concentric", "top", "eccentric"],
           "severity": "warning"
+        },
+        {
+          "type": "x_alignment",
+          "mistake_code": "OHP_BAR_FORWARD",
+          "points": ["wrist", "shoulder"],
+          "max_ratio": 0.4,
+          "phases": ["concentric", "top"],
+          "severity": "warning"
         }
       ]
     },
@@ -129,6 +146,196 @@
         "partial_mistake_code": null
       },
       "checks": []
+    },
+    "goblet-squat": {
+      "source": "Kỹ thuật theo ExRx Dumbbell Goblet Squat https://exrx.net/WeightExercises/Quadriceps/DBGobletSquat và bước 1-3 của seed 03_exercises.sql (ôm tạ đơn sát ngực, đẩy hông ra sau hạ người giữa hai gối, ngực mở lưng thẳng, đẩy gót đứng dậy). Góc gối hông-gối-cổ chân: đứng thẳng >= 160, đùi song song sàn cho góc gối <= 90, partial_deg 130 là mới hạ một phần. Lỗi GOBLET_TORSO_LEAN dùng segment_tilt đo góc nghiêng đoạn hông-vai so với phương đứng ở pha eccentric/bottom/concentric; vượt 45° coi là đổ thân về trước quá mức. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["hip", "knee", "ankle"],
+        "start": "extended",
+        "first_phase": "eccentric",
+        "extended_deg": 160,
+        "flexed_deg": 90,
+        "partial_deg": 130,
+        "partial_mistake_code": null
+      },
+      "checks": [
+        {
+          "type": "segment_tilt",
+          "mistake_code": "GOBLET_TORSO_LEAN",
+          "segment": ["hip", "shoulder"],
+          "axis": "vertical",
+          "min_deg": null,
+          "max_deg": 45,
+          "phases": ["eccentric", "bottom", "concentric"],
+          "severity": "warning"
+        }
+      ]
+    },
+    "bulgarian-split-squat": {
+      "source": "Kỹ thuật theo ExRx Dumbbell Single Leg Split Squat https://exrx.net/WeightExercises/Quadriceps/DBSingleLegSplitSquat và bước 1-3 của seed 03_exercises.sql (đứng trước ghế một bước dài, gác mu bàn chân sau lên ghế, hạ người thẳng xuống đến khi đùi trước song song sàn rồi đẩy chân trước đứng lên). Góc gối hông-gối-cổ chân: đứng thẳng >= 160, đùi trước song song sàn cho góc gối <= 95, partial_deg 130 là mới hạ một phần. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["hip", "knee", "ankle"],
+        "start": "extended",
+        "first_phase": "eccentric",
+        "extended_deg": 160,
+        "flexed_deg": 95,
+        "partial_deg": 130,
+        "partial_mistake_code": null
+      },
+      "checks": []
+    },
+    "romanian-deadlift": {
+      "source": "Kỹ thuật theo ExRx Barbell Romanian Deadlift https://exrx.net/WeightExercises/GluteusMaximus/BBRomanianDeadlift và bước 1-3 của seed 03_exercises.sql (đứng thẳng gối hơi chùng, đẩy hông ra sau hạ tạ sát đùi đến giữa ống chân giữ lưng thẳng, siết mông đẩy hông đứng lên). Góc hông vai-hông-gối: đứng thẳng >= 165, gập hông hạ tạ tới giữa ống chân <= 105, partial_deg 135 là mới gập một phần. Lỗi RDL_KNEE_BEND kiểm góc gối hông-gối-cổ chân ở pha eccentric/bottom/concentric; nhỏ hơn 140° coi là gập gối quá nhiều làm mất bản chất gập hông. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["shoulder", "hip", "knee"],
+        "start": "extended",
+        "first_phase": "eccentric",
+        "extended_deg": 165,
+        "flexed_deg": 105,
+        "partial_deg": 135,
+        "partial_mistake_code": null
+      },
+      "checks": [
+        {
+          "mistake_code": "RDL_KNEE_BEND",
+          "joint": ["hip", "knee", "ankle"],
+          "min_deg": 140,
+          "max_deg": null,
+          "phases": ["eccentric", "bottom", "concentric"],
+          "severity": "warning"
+        }
+      ]
+    },
+    "barbell-bench-press": {
+      "source": "Kỹ thuật theo ExRx Barbell Bench Press https://exrx.net/WeightExercises/PectoralSternal/BBBenchPress và bước 1-4 của seed 03_exercises.sql (nằm trên ghế phẳng, hạ tạ có kiểm soát chạm giữa ngực, đẩy tạ lên đến khi duỗi tay). Góc khuỷu vai-khuỷu-cổ tay: duỗi tay ở điểm cao >= 160, thanh chạm giữa ngực cho góc khuỷu <= 85, partial_deg 125 là mới hạ một phần. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["shoulder", "elbow", "wrist"],
+        "start": "extended",
+        "first_phase": "eccentric",
+        "extended_deg": 160,
+        "flexed_deg": 85,
+        "partial_deg": 125,
+        "partial_mistake_code": null
+      },
+      "checks": []
+    },
+    "dumbbell-bench-press": {
+      "source": "Kỹ thuật theo ExRx Dumbbell Bench Press https://exrx.net/WeightExercises/PectoralSternal/DBBenchPress và bước 1-3 của seed 03_exercises.sql (nằm trên ghế phẳng, đẩy hai tạ đơn lên trên ngực, hạ chậm đến khi cảm thấy ngực giãn). Góc khuỷu vai-khuỷu-cổ tay: duỗi tay ở điểm cao >= 160, hạ tạ ngang ngực cho góc khuỷu <= 85, partial_deg 125 là mới hạ một phần. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["shoulder", "elbow", "wrist"],
+        "start": "extended",
+        "first_phase": "eccentric",
+        "extended_deg": 160,
+        "flexed_deg": 85,
+        "partial_deg": 125,
+        "partial_mistake_code": null
+      },
+      "checks": []
+    },
+    "dumbbell-row": {
+      "source": "Kỹ thuật theo ExRx Dumbbell Bent-over Row https://exrx.net/WeightExercises/BackGeneral/DBBentOverRow và bước 1-3 của seed 03_exercises.sql (tì gối và tay cùng bên lên ghế, lưng song song sàn, kéo tạ về hông rồi hạ chậm đến khi tay duỗi). Góc khuỷu vai-khuỷu-cổ tay: tay duỗi >= 155, kéo sát hông <= 85, partial_deg 120 là mới kéo nửa đường. Lỗi DB_ROW_ROUNDED_BACK dùng segment_tilt đo độ nghiêng đoạn hông-vai so với phương ngang ở pha concentric/top/eccentric; vượt 55° coi là mất tư thế lưng phẳng/cong gù lưng. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["shoulder", "elbow", "wrist"],
+        "start": "extended",
+        "first_phase": "concentric",
+        "extended_deg": 155,
+        "flexed_deg": 85,
+        "partial_deg": 120,
+        "partial_mistake_code": null
+      },
+      "checks": [
+        {
+          "type": "segment_tilt",
+          "mistake_code": "DB_ROW_ROUNDED_BACK",
+          "segment": ["hip", "shoulder"],
+          "axis": "horizontal",
+          "min_deg": null,
+          "max_deg": 55,
+          "phases": ["concentric", "top", "eccentric"],
+          "severity": "warning"
+        }
+      ]
+    },
+    "barbell-row": {
+      "source": "Kỹ thuật theo ExRx Barbell Bent-over Row https://exrx.net/WeightExercises/BackGeneral/BBBentOverRow và bước 1-3 của seed 03_exercises.sql (gập hông khoảng 45°, lưng thẳng, kéo tạ đòn về rốn rồi hạ có kiểm soát không giật người). Góc khuỷu vai-khuỷu-cổ tay: tay duỗi >= 155, kéo tạ về rốn <= 85, partial_deg 120 là mới kéo nửa đường. Lỗi BB_ROW_BODY_ENGLISH dùng segment_tilt đo độ nghiêng đoạn hông-vai so với phương ngang ở pha concentric/top/eccentric; vượt 60° coi là dựng thân giật người lấy đà kéo tạ. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["shoulder", "elbow", "wrist"],
+        "start": "extended",
+        "first_phase": "concentric",
+        "extended_deg": 155,
+        "flexed_deg": 85,
+        "partial_deg": 120,
+        "partial_mistake_code": null
+      },
+      "checks": [
+        {
+          "type": "segment_tilt",
+          "mistake_code": "BB_ROW_BODY_ENGLISH",
+          "segment": ["hip", "shoulder"],
+          "axis": "horizontal",
+          "min_deg": null,
+          "max_deg": 60,
+          "phases": ["concentric", "top", "eccentric"],
+          "severity": "warning"
+        }
+      ]
+    },
+    "pull-up": {
+      "source": "Kỹ thuật theo ExRx Pull-up https://exrx.net/WeightExercises/LatissimusDorsi/BWPullup và bước 1-3 của seed 03_exercises.sql (treo người trên xà tay sấp rộng hơn vai, kéo người lên đến khi cằm qua xà, hạ chậm đến khi tay gần duỗi thẳng). Góc khuỷu vai-khuỷu-cổ tay: treo duỗi tay >= 155, kéo cằm qua xà <= 75, partial_deg 115 là mới kéo một phần (PULLUP_PARTIAL_ROM). Lỗi PULLUP_KIPPING kiểm góc thân vai-hông-gối ở pha concentric/top/eccentric; nhỏ hơn 150° coi là gập hông đung đưa lấy đà. Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "view": "side",
+      "rep": {
+        "joint": ["shoulder", "elbow", "wrist"],
+        "start": "extended",
+        "first_phase": "concentric",
+        "extended_deg": 155,
+        "flexed_deg": 75,
+        "partial_deg": 115,
+        "partial_mistake_code": "PULLUP_PARTIAL_ROM"
+      },
+      "checks": [
+        {
+          "mistake_code": "PULLUP_KIPPING",
+          "joint": ["shoulder", "hip", "knee"],
+          "min_deg": 150,
+          "max_deg": null,
+          "phases": ["concentric", "top", "eccentric"],
+          "severity": "warning"
+        }
+      ]
+    },
+    "plank": {
+      "source": "Kỹ thuật theo ExRx Front Plank https://exrx.net/WeightExercises/RectusAbdominis/BWFrontPlank và bước 1-3 của seed 03_exercises.sql (chống khuỷu tay dưới vai, duỗi thẳng chân, siết bụng và mông giữ thân thành một đường thẳng trong thời gian mục tiêu). Chế độ isometric theo hold_joint vai-hông-cổ chân (rep: null), chấm ở pha hold: PLANK_HIP_SAG kiểm góc vai-hông-cổ chân < 160° (võng hông) và PLANK_HIP_PIKE dùng segment_tilt đo góc nghiêng đoạn vai-hông so với phương ngang > 25° (đẩy hông quá cao). Các ngưỡng là ước lượng từ mô tả kỹ thuật tại các nguồn trên, owner cần kiểm chứng (spec Q2). min_visibility 0.5 theo MediaPipe Pose Landmarker https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker.",
+      "mode": "isometric",
+      "view": "side",
+      "rep": null,
+      "hold_joint": ["shoulder", "hip", "ankle"],
+      "checks": [
+        {
+          "mistake_code": "PLANK_HIP_SAG",
+          "joint": ["shoulder", "hip", "ankle"],
+          "min_deg": 160,
+          "max_deg": null,
+          "phases": ["hold"],
+          "severity": "warning"
+        },
+        {
+          "type": "segment_tilt",
+          "mistake_code": "PLANK_HIP_PIKE",
+          "segment": ["shoulder", "hip"],
+          "axis": "horizontal",
+          "min_deg": null,
+          "max_deg": 25,
+          "phases": ["hold"],
+          "severity": "warning"
+        }
+      ]
     }
   }
 }

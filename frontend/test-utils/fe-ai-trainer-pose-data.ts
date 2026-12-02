@@ -3,9 +3,9 @@
  * khung `sq(t, knee, hip)`, `NOBODY(t)`, chuỗi `SEQ` và một `PoseAnalysis` mẫu. Không phải ngưỡng thật.
  */
 import type { PoseAnalysis, PoseFrame } from '@/types/ai-trainer';
-import { LANDMARK_INDEX, toPixelLandmarks, type ExerciseRule, type JointName, type Landmark } from '@/utils/pose';
+import { LANDMARK_INDEX, toPixelLandmarks, type ExerciseRule, type JointName, type Landmark, type RepRule } from '@/utils/pose';
 
-export const TR: ExerciseRule = {
+export const TR: ExerciseRule & { rep: RepRule } = {
   source: 'test',
   view: 'side',
   rep: {

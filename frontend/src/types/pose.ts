@@ -7,10 +7,19 @@
 /** Sáu khớp có ở cả MediaPipe Pose và COCO-17 (spec §6 ý 5). */
 export type JointName = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle';
 
+/** Hai khớp của một đoạn thẳng hoặc cặp điểm so sánh (spec fe-pose-rules-v2 §2.1). */
+export type JointPair = [JointName, JointName];
+
 /** Ba khớp của một góc; góc đo tại phần tử giữa. */
 export type JointTriple = [JointName, JointName, JointName];
 
-export type Phase = 'eccentric' | 'bottom' | 'concentric' | 'top';
+export type ExerciseMode = 'reps' | 'isometric';
+
+export type CheckType = 'joint_angle' | 'segment_tilt' | 'x_alignment' | 'knee_valgus';
+
+export type TiltAxis = 'vertical' | 'horizontal';
+
+export type Phase = 'eccentric' | 'bottom' | 'concentric' | 'top' | 'hold';
 
 /** Khớp enum `IssueSeverity` của backend. */
 export type Severity = 'info' | 'warning' | 'critical';
@@ -35,10 +44,16 @@ export type RepRule = {
 };
 
 export type FormCheck = {
+  type?: CheckType;
   mistake_code: string;
-  joint: JointTriple;
-  min_deg: number | null;
-  max_deg: number | null;
+  joint?: JointTriple;
+  min_deg?: number | null;
+  max_deg?: number | null;
+  segment?: JointPair;
+  axis?: TiltAxis;
+  points?: JointPair;
+  max_ratio?: number;
+  min_ratio?: number;
   phases: Phase[];
   severity: Severity;
 };
@@ -46,7 +61,9 @@ export type FormCheck = {
 export type ExerciseRule = {
   source: string;
   view: 'side' | 'front';
-  rep: RepRule;
+  mode?: ExerciseMode;
+  rep?: RepRule | null;
+  hold_joint?: JointTriple | null;
   checks: FormCheck[];
 };
 

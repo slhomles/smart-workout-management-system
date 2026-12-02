@@ -3,6 +3,7 @@ export { angleDeg } from './angle';
 export type { AngleOptions } from './angle';
 export { LANDMARK_INDEX, measureJoint, pickSide, toPixelLandmarks } from './landmarks';
 export type { MeasureOptions } from './landmarks';
+export { measureKneeValgus, measureSegmentTilt, measureXAlignment } from './geometry-v2';
 export { createPoseStabilizer, DEFAULT_STABILIZER_CONFIG } from './stabilizer';
 export type { PoseStabilizer, StabilizedMeasureInput, StabilizerConfig } from './stabilizer';
 export {
@@ -16,15 +17,18 @@ export {
 } from './rules';
 export type { AiTrainerCandidate } from './rules';
 export { checkPose, evaluateChecks } from './check';
-export type { MeasureFn } from './check';
+export type { MeasureFn, PoseFrameContext } from './check';
 export { createRepCounter, phaseOf } from './rep-counter';
 export type { RepCounter } from './rep-counter';
 export { correctFormPct, summarizeTempo } from './tempo';
 export type {
+  CheckType,
+  ExerciseMode,
   ExerciseRule,
   FormCheck,
   JointMeasurement,
   JointName,
+  JointPair,
   JointTriple,
   Landmark,
   Phase,
@@ -39,4 +43,5 @@ export type {
   Severity,
   Side,
   TempoSummary,
+  TiltAxis,
 } from '@/types/pose';

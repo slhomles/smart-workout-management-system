@@ -1,8 +1,9 @@
 /**
- * Kiểm `shared/constants/pose-rules.json` theo bảng quy tắc của spec fe-pose-logic §2.3.
- * Lỗi dữ liệu ném `PoseRulesError` có `path` chỉ đúng field sai (spec §6 ý 11).
+ * Kiểm `shared/constants/pose-rules.json` theo bảng quy tắc của spec fe-pose-logic §2.3
+ * và mở rộng v2 tương thích ngược của spec fe-pose-rules-v2 §2.1 / ai-pose-rules-v2 §2.2.
+ * Lỗi dữ liệu ném `PoseRulesError` có `path` chỉ đúng field sai (spec fe-pose-logic §6 ý 11).
  */
-import type { JointName, Phase, PoseRulesFile, Severity } from '@/types/pose';
+import type { CheckType, ExerciseMode, JointName, Phase, PoseRulesFile, Severity, TiltAxis } from '@/types/pose';
 
 export class PoseRulesError extends Error {
   readonly path: string;
@@ -17,18 +18,26 @@ export class PoseRulesError extends Error {
 }
 
 type JsonObject = Record<string, unknown>;
+type CheckValidator = (check: JsonObject, path: string) => void;
 
 // Giống `catalog.exercises.slug` và ràng buộc `ck_exercise_mistakes_code_format` của DB.
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MISTAKE_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 const JOINT_NAMES: readonly JointName[] = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'];
-const PHASES: readonly Phase[] = ['eccentric', 'bottom', 'concentric', 'top'];
+const PHASES: readonly Phase[] = ['eccentric', 'bottom', 'concentric', 'top', 'hold'];
 const SEVERITIES: readonly Severity[] = ['info', 'warning', 'critical'];
 const VIEWS = ['side', 'front'] as const;
+const MODES: readonly ExerciseMode[] = ['reps', 'isometric'];
+const CHECK_TYPES: readonly CheckType[] = ['joint_angle', 'segment_tilt', 'x_alignment', 'knee_valgus'];
+const TILT_AXES: readonly TiltAxis[] = ['vertical', 'horizontal'];
 const REP_STARTS = ['extended', 'flexed'] as const;
 const FIRST_PHASES = ['eccentric', 'concentric'] as const;
 const JOINT_TRIPLE_LENGTH = 3;
+const JOINT_PAIR_LENGTH = 2;
 const MAX_DEGREE = 180;
+const MAX_TILT_DEGREE = 90;
+const MAX_ALIGNMENT_RATIO = 5;
+const MAX_VALGUS_RATIO = 2;
 const SUPPORTED_VERSION = 1;
 
 function fail(path: string, reason: string): never {
@@ -48,28 +57,42 @@ function isOneOf(value: unknown, options: readonly string[]): boolean {
   return typeof value === 'string' && options.includes(value);
 }
 
-function expectOneOf(value: unknown, options: readonly string[], path: string): void {
+function expectOneOf<T extends string>(value: unknown, options: readonly T[], path: string): T {
   if (!isOneOf(value, options)) fail(path, `phải là một trong ${options.join(', ')}`);
+  return value as T;
 }
 
-function isDegree(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_DEGREE;
+function isDegree(value: unknown, maxDegree: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= maxDegree;
 }
 
-function expectDegree(value: unknown, path: string): number {
-  if (!isDegree(value)) fail(path, `phải là số hữu hạn trong [0, ${MAX_DEGREE}]`);
+function expectDegree(value: unknown, path: string, maxDegree: number = MAX_DEGREE): number {
+  if (!isDegree(value, maxDegree)) fail(path, `phải là số hữu hạn trong [0, ${maxDegree}]`);
   return value;
 }
 
-function expectDegreeOrNull(value: unknown, path: string): number | null {
-  return value === null ? null : expectDegree(value, path);
+function expectDegreeOrNull(value: unknown, path: string, maxDegree: number = MAX_DEGREE): number | null {
+  return value === null ? null : expectDegree(value, path, maxDegree);
+}
+
+function expectPositiveRatio(value: unknown, maxRatio: number, path: string): void {
+  const isValid = typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= maxRatio;
+  if (!isValid) fail(path, `phải là số hữu hạn trong (0, ${maxRatio}]`);
+}
+
+function expectJointTuple(value: unknown, length: number, path: string): void {
+  const hasLength = Array.isArray(value) && value.length === length;
+  if (!hasLength || !value.every((name) => isOneOf(name, JOINT_NAMES))) {
+    fail(path, `phải là mảng ${length} khớp thuộc ${JOINT_NAMES.join(', ')}`);
+  }
 }
 
 function expectJoint(value: unknown, path: string): void {
-  const isTriple = Array.isArray(value) && value.length === JOINT_TRIPLE_LENGTH;
-  if (!isTriple || !value.every((name) => isOneOf(name, JOINT_NAMES))) {
-    fail(path, `phải là mảng ${JOINT_TRIPLE_LENGTH} khớp thuộc ${JOINT_NAMES.join(', ')}`);
-  }
+  expectJointTuple(value, JOINT_TRIPLE_LENGTH, path);
+}
+
+function expectJointPair(value: unknown, path: string): void {
+  expectJointTuple(value, JOINT_PAIR_LENGTH, path);
 }
 
 function expectMistakeCode(value: unknown, path: string): void {
@@ -97,9 +120,9 @@ function validateRep(value: unknown, path: string): void {
   if (rep.partial_mistake_code !== null) expectMistakeCode(rep.partial_mistake_code, `${path}.partial_mistake_code`);
 }
 
-function validateBounds(check: JsonObject, path: string): void {
-  const min = expectDegreeOrNull(check.min_deg, `${path}.min_deg`);
-  const max = expectDegreeOrNull(check.max_deg, `${path}.max_deg`);
+function validateBounds(check: JsonObject, path: string, maxDegree: number = MAX_DEGREE): void {
+  const min = expectDegreeOrNull(check.min_deg, `${path}.min_deg`, maxDegree);
+  const max = expectDegreeOrNull(check.max_deg, `${path}.max_deg`, maxDegree);
   if (min === null && max === null) fail(path, 'min_deg và max_deg không được cùng null');
   if (min !== null && max !== null && min > max) fail(`${path}.min_deg`, 'không được lớn hơn max_deg');
 }
@@ -111,18 +134,65 @@ function validatePhases(value: unknown, path: string): void {
   }
 }
 
-function validateCheck(value: unknown, path: string): void {
-  const check = expectObject(value, path);
-  expectJoint(check.joint, `${path}.joint`);
-  expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
-  validateBounds(check, path);
+function validateCheckTail(check: JsonObject, path: string): void {
   validatePhases(check.phases, `${path}.phases`);
   expectOneOf(check.severity, SEVERITIES, `${path}.severity`);
+}
+
+function validateJointAngleCheck(check: JsonObject, path: string): void {
+  expectJoint(check.joint, `${path}.joint`);
+  expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
+  validateBounds(check, path, MAX_DEGREE);
+  validateCheckTail(check, path);
+}
+
+function validateSegmentTiltCheck(check: JsonObject, path: string): void {
+  expectJointPair(check.segment, `${path}.segment`);
+  expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
+  expectOneOf(check.axis, TILT_AXES, `${path}.axis`);
+  validateBounds(check, path, MAX_TILT_DEGREE);
+  validateCheckTail(check, path);
+}
+
+function validateXAlignmentCheck(check: JsonObject, path: string): void {
+  expectJointPair(check.points, `${path}.points`);
+  expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
+  expectPositiveRatio(check.max_ratio, MAX_ALIGNMENT_RATIO, `${path}.max_ratio`);
+  validateCheckTail(check, path);
+}
+
+function validateKneeValgusCheck(check: JsonObject, path: string): void {
+  expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
+  expectPositiveRatio(check.min_ratio, MAX_VALGUS_RATIO, `${path}.min_ratio`);
+  validateCheckTail(check, path);
+}
+
+const CHECK_VALIDATORS: Record<CheckType, CheckValidator> = {
+  joint_angle: validateJointAngleCheck,
+  segment_tilt: validateSegmentTiltCheck,
+  x_alignment: validateXAlignmentCheck,
+  knee_valgus: validateKneeValgusCheck,
+};
+
+function resolveCheckType(check: JsonObject, path: string): CheckType {
+  if (check.type === undefined) return 'joint_angle';
+  return expectOneOf(check.type, CHECK_TYPES, `${path}.type`);
+}
+
+function validateCheck(value: unknown, path: string): void {
+  const check = expectObject(value, path);
+  const checkType = resolveCheckType(check, path);
+  CHECK_VALIDATORS[checkType](check, path);
 }
 
 function validateChecks(value: unknown, path: string): void {
   if (!Array.isArray(value)) fail(path, 'phải là mảng');
   value.forEach((check: unknown, index) => validateCheck(check, `${path}.${index}`));
+}
+
+function resolveMode(exercise: JsonObject, path: string): ExerciseMode {
+  if (exercise.mode === undefined) return 'reps';
+  return expectOneOf(exercise.mode, MODES, `${path}.mode`);
 }
 
 function validateExercise(slug: string, value: unknown): void {
@@ -133,7 +203,12 @@ function validateExercise(slug: string, value: unknown): void {
     fail(`${path}.source`, 'phải là chuỗi ghi nguồn, không rỗng');
   }
   expectOneOf(exercise.view, VIEWS, `${path}.view`);
-  validateRep(exercise.rep, `${path}.rep`);
+  const mode = resolveMode(exercise, path);
+  if (mode === 'isometric') {
+    expectJoint(exercise.hold_joint, `${path}.hold_joint`);
+  } else {
+    validateRep(exercise.rep, `${path}.rep`);
+  }
   validateChecks(exercise.checks, `${path}.checks`);
 }
 

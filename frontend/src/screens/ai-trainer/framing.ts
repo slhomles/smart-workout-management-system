@@ -4,10 +4,12 @@
  */
 import {
   LANDMARK_INDEX,
-  pickSide,
+  type CheckType,
   type ExerciseRule,
-  type JointTriple,
+  type FormCheck,
+  type JointName,
   type Landmark,
+  type Side,
 } from '@/utils/pose';
 
 import { isBodyInFrame } from './alignment';
@@ -45,10 +47,34 @@ export function framingHint(issue: FramingIssue | null | undefined, view: Exerci
 // Thiếu `visibility` coi là thấy rõ (cùng quy ước `DEFAULT_VISIBILITY = 1` trong `utils/pose/landmarks.ts`).
 const DEFAULT_VISIBILITY = 1;
 
+const KNEE_VALGUS_INDICES = [
+  LANDMARK_INDEX.knee.left,
+  LANDMARK_INDEX.knee.right,
+  LANDMARK_INDEX.hip.left,
+  LANDMARK_INDEX.hip.right,
+] as const;
+
 type ShoulderPair = { left: Landmark; right: Landmark };
 
-function usedJoints(rule: ExerciseRule): JointTriple[] {
-  return [rule.rep.joint, ...rule.checks.map((check) => check.joint)];
+function checkJoints(check: FormCheck): readonly JointName[] | null {
+  const checkType: CheckType = check.type ?? 'joint_angle';
+  if (checkType === 'joint_angle') return check.joint ?? null;
+  if (checkType === 'segment_tilt') return check.segment ?? null;
+  if (checkType === 'x_alignment') {
+    return check.points !== undefined ? [check.points[0], check.points[1], 'shoulder', 'hip'] : null;
+  }
+  return null;
+}
+
+function usedJoints(rule: ExerciseRule): (readonly JointName[])[] {
+  const joints: (readonly JointName[])[] = [];
+  const primaryJoint = (rule.mode ?? 'reps') === 'isometric' ? rule.hold_joint : rule.rep?.joint;
+  if (primaryJoint != null) joints.push(primaryJoint);
+  for (const check of rule.checks) {
+    const group = checkJoints(check);
+    if (group !== null) joints.push(group);
+  }
+  return joints;
 }
 
 function isNearEdge(point: Landmark, size: FrameSize): boolean {
@@ -59,16 +85,56 @@ function isNearEdge(point: Landmark, size: FrameSize): boolean {
   return point.x < minX || point.x > maxX || point.y < minY || point.y > maxY;
 }
 
+function sideScoreForJoints(
+  pxLandmarks: readonly Landmark[],
+  joints: readonly JointName[],
+  side: Side,
+): number | null {
+  let minScore = Number.POSITIVE_INFINITY;
+  for (const name of joints) {
+    const point = pxLandmarks[LANDMARK_INDEX[name][side]];
+    if (!isUsableLandmark(point)) return null;
+    minScore = Math.min(minScore, point.visibility ?? DEFAULT_VISIBILITY);
+  }
+  return minScore;
+}
+
+function pickSideForJoints(
+  pxLandmarks: readonly Landmark[],
+  joints: readonly JointName[],
+  minVisibility: number,
+): Side | null {
+  const left = sideScoreForJoints(pxLandmarks, joints, 'left');
+  const right = sideScoreForJoints(pxLandmarks, joints, 'right');
+  if (right !== null && (left === null || right > left)) {
+    return right >= minVisibility ? 'right' : null;
+  }
+  return left !== null && left >= minVisibility ? 'left' : null;
+}
+
 function isJointClipped(
   pxLandmarks: readonly Landmark[],
-  joint: JointTriple,
+  joints: readonly JointName[],
   size: FrameSize,
   minVisibility: number,
 ): boolean {
-  const side = pickSide(pxLandmarks, joint, minVisibility);
+  const side = pickSideForJoints(pxLandmarks, joints, minVisibility);
   if (side === null) return false;
-  return joint.some((name) => {
+  return joints.some((name) => {
     const point = pxLandmarks[LANDMARK_INDEX[name][side]];
+    return point !== undefined && isNearEdge(point, size);
+  });
+}
+
+function isKneeValgusClipped(
+  rule: ExerciseRule,
+  pxLandmarks: readonly Landmark[],
+  size: FrameSize,
+): boolean {
+  const hasKneeValgus = rule.checks.some((check) => check.type === 'knee_valgus');
+  if (!hasKneeValgus) return false;
+  return KNEE_VALGUS_INDICES.some((index) => {
+    const point = pxLandmarks[index];
     return point !== undefined && isNearEdge(point, size);
   });
 }
@@ -79,7 +145,8 @@ function isBodyClipped(
   size: FrameSize,
   minVisibility: number,
 ): boolean {
-  return usedJoints(rule).some((joint) => isJointClipped(pxLandmarks, joint, size, minVisibility));
+  if (isKneeValgusClipped(rule, pxLandmarks, size)) return true;
+  return usedJoints(rule).some((joints) => isJointClipped(pxLandmarks, joints, size, minVisibility));
 }
 
 function isUsableLandmark(landmark: Landmark | undefined): landmark is Landmark {

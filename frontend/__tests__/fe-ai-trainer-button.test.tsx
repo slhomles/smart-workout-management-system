@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import type { WorkoutSession } from '@/types/workout';
 
 import { WS } from '../test-utils/fe-ai-trainer-fixtures';
-import { BENCH, cleanupClients, exerciseSet, meWithout, resetWorkoutState } from '../test-utils/fe-workout-fixtures';
+import { cleanupClients, exerciseSet, INCLINE, meWithout, resetWorkoutState } from '../test-utils/fe-workout-fixtures';
 import { mockSessionApi, renderSessionScreen, sessionWithSets, WAIT } from '../test-utils/fe-workout-session-screen';
 
 jest.mock('@/services/auth');
@@ -24,10 +24,10 @@ jest.setTimeout(20_000);
 const LABEL = 'AI đếm rep và chỉnh tư thế';
 const SQUAT_HREF = '/ai-trainer/barbell-back-squat?session_id=ws-1&session_exercise_id=se-1';
 
-/** `WS` với `se-1` là bench (cờ AI bật nhưng chưa có luật tư thế). */
-const WS_BENCH: WorkoutSession = {
+/** `WS` với `se-1` là bài bật cờ AI nhưng chưa có luật tư thế (`incline-dumbbell-press`). */
+const WS_NO_RULE: WorkoutSession = {
   ...WS,
-  exercises: WS.exercises.map((item) => ({ ...item, exercise: BENCH })),
+  exercises: WS.exercises.map((item) => ({ ...item, exercise: { ...INCLINE, supports_ai_tracking: true } })),
 };
 
 /** Store sạch nên không có mục tiêu: bảng có 3 hàng mặc định; thêm hiệp 3 là ghi đủ mọi hàng. */
@@ -63,7 +63,7 @@ describe('AiTrainerButton trên màn đang tập (spec fe-ai-trainer §2.2)', ()
   });
 
   it.each([
-    ['bài đang chọn là bench (không có luật)', { current: WS_BENCH }],
+    ['bài đang chọn chưa có luật (incline-dumbbell-press)', { current: WS_NO_RULE }],
     ['me thiếu ai:use', { current: WS, me: meWithout('ai:use') }],
     ['mọi hàng của se-1 đã ghi', { current: WS_ALL_LOGGED }],
   ])('AITR-21 %s: không có nút AI, bảng hiệp vẫn hiện', async (_case, api) => {

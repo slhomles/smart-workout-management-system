@@ -13,13 +13,16 @@ import {
   summarizeTempo,
   toPixelLandmarks,
   type ExerciseRule,
+  type JointTriple,
   type Landmark,
   type MeasureFn,
   type Phase,
+  type PoseFrameContext,
   type PoseStabilizer,
   type PoseViolation,
   type RepCounter,
   type RepEvent,
+  type RepRule,
   type RepState,
   type RepUpdate,
 } from '@/utils/pose';
@@ -43,9 +46,11 @@ type CounterSnapshot = { state: RepState; phase: Phase | null; rep_count: number
 
 type SessionContext = {
   rule: ExerciseRule;
+  rep: RepRule | null;
+  holdJoint: JointTriple | null;
   measureConfig: FrameMeasureConfig;
   stabilizer: PoseStabilizer | null;
-  counter: RepCounter;
+  counter: RepCounter | null;
   t0: number | null;
   snapshot: CounterSnapshot;
   /** Mã vi phạm của khung có `m ≠ null` liền trước, để tính `new_violation_codes`. */
@@ -57,14 +62,30 @@ type SessionContext = {
   issueKeys: Set<string>;
 };
 
+type ModeConfig = { rep: RepRule | null; holdJoint: JointTriple | null; counter: RepCounter | null };
+type FrameEvalInput = { tMs: number; phase: Phase | null; measure: MeasureFn; frameCtx: PoseFrameContext };
+type IsometricFrameInput = { tMs: number; measure: MeasureFn; frameCtx: PoseFrameContext };
+type VisibleFrameInput = IsometricFrameInput & { angleDeg: number };
+
+function resolveModeConfig(rule: ExerciseRule): ModeConfig {
+  const mode = rule.mode ?? 'reps';
+  if (mode === 'isometric') {
+    if (rule.hold_joint == null) throw new RangeError('ExerciseRule isometric thiếu hold_joint');
+    return { rep: null, holdJoint: rule.hold_joint, counter: null };
+  }
+  if (rule.rep == null) throw new RangeError('ExerciseRule thiếu rep');
+  return { rep: rule.rep, holdJoint: null, counter: createRepCounter(rule.rep) };
+}
+
 function createContext(options: PoseSessionOptions): SessionContext {
   const { rule, minVisibility = POSE_RULES.min_visibility, use3d = false } = options;
+  const modeConfig = resolveModeConfig(rule);
   const stabilizer = resolveStabilizer(options.stabilizer);
   return {
     rule,
+    ...modeConfig,
     measureConfig: { stabilizer, minVisibility, use3d },
     stabilizer,
-    counter: createRepCounter(rule.rep),
     t0: null,
     snapshot: { state: 'idle', phase: null, rep_count: 0 },
     previousCodes: new Set(),
@@ -82,6 +103,7 @@ function pixelLandmarks(frame: PoseFrame): Landmark[] {
 }
 
 function effectiveReps(ctx: SessionContext): RepEvent[] {
+  if (ctx.counter === null) return [];
   const raw = ctx.counter.getReps();
   return ctx.stabilizer === null ? raw : ctx.stabilizer.filterReps(raw);
 }
@@ -109,9 +131,8 @@ function recordIssue(ctx: SessionContext, issue: DetectedIssue): void {
   ctx.issues.push(issue);
 }
 
-/** Vi phạm thuộc rep đang làm (`repCount + 1`), ghi ở khung đầu tiên gặp cặp đó. */
-function recordViolations(ctx: SessionContext, violations: PoseViolation[], repCount: number, offsetMs: number): void {
-  const repNo = repCount + 1;
+/** Ghi vi phạm gắn với `repNo` (`repCount + 1` ở chế độ reps, `null` ở chế độ isometric). */
+function recordViolations(ctx: SessionContext, violations: PoseViolation[], repNo: number | null, offsetMs: number): void {
   for (const violation of violations) {
     const { mistake_code, severity, measured_angle_deg } = violation;
     recordIssue(ctx, { mistake_code, rep_no: repNo, offset_ms: offsetMs, severity, measured_angle_deg });
@@ -125,8 +146,8 @@ function recordPartialRep(
   partialMistakeCode: string | null,
   offsetMs: number,
 ): void {
-  if (partialMistakeCode === null || completedRep === null) return;
-  const isExtendedStart = ctx.rule.rep.start === 'extended';
+  if (partialMistakeCode === null || completedRep === null || ctx.rep === null) return;
+  const isExtendedStart = ctx.rep.start === 'extended';
   const measured = isExtendedStart ? completedRep.min_joint_angle_deg : completedRep.max_joint_angle_deg;
   recordIssue(ctx, {
     mistake_code: partialMistakeCode,
@@ -162,18 +183,41 @@ function resolveCompletedRep(
   return { completedRep: reps.at(-1) ?? null, partialMistakeCode: update.partial_mistake_code };
 }
 
-function processVisibleFrame(ctx: SessionContext, tMs: number, measure: MeasureFn, angleDeg: number): FrameResult {
-  ctx.t0 ??= tMs;
-  const offsetMs = tMs - ctx.t0;
+function evaluateFrameViolations(ctx: SessionContext, input: FrameEvalInput): PoseViolation[] {
+  const raw = evaluateChecks(ctx.rule.checks, input.phase, input.measure, input.frameCtx);
+  return ctx.stabilizer === null ? raw : ctx.stabilizer.debounceViolations(raw, input.tMs);
+}
+
+function processVisibleIsometricFrame(ctx: SessionContext, input: IsometricFrameInput): FrameResult {
+  ctx.t0 ??= input.tMs;
+  const offsetMs = input.tMs - ctx.t0;
+  const violations = evaluateFrameViolations(ctx, { ...input, phase: 'hold' });
+  ctx.snapshot = { state: 'idle', phase: 'hold', rep_count: 0 };
+  countFrame(ctx, 'hold', violations);
+  recordViolations(ctx, violations, null, offsetMs);
+  return {
+    is_body_visible: true,
+    ...ctx.snapshot,
+    completed_rep: null,
+    last_rep: null,
+    partial_mistake_code: null,
+    violations,
+    new_violation_codes: takeNewCodes(ctx, violations),
+  };
+}
+
+function processVisibleFrame(ctx: SessionContext, input: VisibleFrameInput): FrameResult {
+  if (ctx.counter === null) return hiddenFrameResult(ctx);
+  ctx.t0 ??= input.tMs;
+  const offsetMs = input.tMs - ctx.t0;
   const prevRepCount = ctx.snapshot.rep_count;
-  const update = ctx.counter.update({ t_ms: tMs, angle_deg: angleDeg });
-  const rawViolations = evaluateChecks(ctx.rule.checks, update.phase, measure);
-  const violations = ctx.stabilizer === null ? rawViolations : ctx.stabilizer.debounceViolations(rawViolations, tMs);
+  const update = ctx.counter.update({ t_ms: input.tMs, angle_deg: input.angleDeg });
+  const violations = evaluateFrameViolations(ctx, { ...input, phase: update.phase });
   const reps = effectiveReps(ctx);
   const { completedRep, partialMistakeCode } = resolveCompletedRep(update, reps, prevRepCount);
   ctx.snapshot = { state: update.state, phase: update.phase, rep_count: reps.length };
   countFrame(ctx, update.phase, violations);
-  recordViolations(ctx, violations, reps.length, offsetMs);
+  recordViolations(ctx, violations, reps.length + 1, offsetMs);
   recordPartialRep(ctx, completedRep, partialMistakeCode, offsetMs);
   return {
     is_body_visible: true,
@@ -189,10 +233,16 @@ function processVisibleFrame(ctx: SessionContext, tMs: number, measure: MeasureF
 function processFrame(ctx: SessionContext, frame: PoseFrame): FrameResult {
   const px = pixelLandmarks(frame);
   const measure = createFrameMeasurer(ctx.measureConfig, px, frame.t_ms);
-  const measurement = measure(ctx.rule.rep.joint);
+  const frameCtx: PoseFrameContext = { landmarks: px, minVisibility: ctx.measureConfig.minVisibility };
+  if (ctx.holdJoint !== null) {
+    if (measure(ctx.holdJoint) === null) return hiddenFrameResult(ctx);
+    return processVisibleIsometricFrame(ctx, { tMs: frame.t_ms, measure, frameCtx });
+  }
+  if (ctx.rep === null) return hiddenFrameResult(ctx);
+  const measurement = measure(ctx.rep.joint);
   // Không đo được khớp: không cập nhật FSM, không đặt t0, không đổi mã vi phạm của khung trước.
   if (measurement === null) return hiddenFrameResult(ctx);
-  return processVisibleFrame(ctx, frame.t_ms, measure, measurement.angle_deg);
+  return processVisibleFrame(ctx, { tMs: frame.t_ms, measure, frameCtx, angleDeg: measurement.angle_deg });
 }
 
 /** Lỗi của rep chưa hoàn tất lúc dừng không gắn với rep nào (`rep_no` null). */
