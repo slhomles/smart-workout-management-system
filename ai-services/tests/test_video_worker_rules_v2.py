@@ -7,12 +7,15 @@ import copy
 import json
 import math
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 
-from app.video_worker.analyzer import PoseAnalyzer
+import app.video_worker
+from app.video_worker.analyzer import AnalysisSummary, FrameMark, PoseAnalyzer
+from app.video_worker.feedback import MAX_ISOMETRIC_FEEDBACK_LENGTH, NO_HOLD_MESSAGE, build_isometric_feedback
 from app.video_worker.form_check import PoseFrame, PoseViolation, check_pose, evaluate_checks
 from app.video_worker.geometry import (
     COCO_KEYPOINT_INDEX,
@@ -33,7 +36,9 @@ from app.video_worker.rules import (
 )
 from app.video_worker.skeleton import COCO_SKELETON_EDGES, skeleton_segments
 from app.video_worker.stabilizer import PoseStabilizer, StabilizerConfig
-from tests.test_video_worker_rules import VALID_FIXTURE
+from tests.test_video_worker_adapters import _forbidden_imports
+from tests.test_video_worker_analyzer import SEQ16_REP_1, SEQ16_REP_2, run_seq16
+from tests.test_video_worker_rules import SIX_SLUGS, VALID_FIXTURE
 
 Mutation = Callable[[dict[str, Any]], object]
 
@@ -1086,3 +1091,300 @@ def test_skeleton_segments_missing_points_or_unknown_violation_does_not_crash() 
     assert len(segments_unknown) == 12
     assert not any(segment.is_violation for segment in segments_unknown)
     assert skeleton_segments(None, 0.5, [alignment_violation]) == []
+
+
+# --- APRV-10: PoseAnalyzer mode isometric & build_isometric_feedback --------------------------------------------
+
+
+def _plank_pose(hip_y: float = 100.0, conf: float = 0.9) -> np.ndarray:
+    """Pose Plank nhìn ngang: `hip_y=100` thẳng 180°, `125` võng hông 151.93° (nghiêng 14.04°), `160` võng sâu."""
+    knee_y = (hip_y + 100.0) / 2.0
+    return _make_pose({
+        ("shoulder", "left"): (100.0, 100.0, conf),
+        ("hip", "left"): (200.0, hip_y, conf),
+        ("knee", "left"): (250.0, knee_y, conf),
+        ("ankle", "left"): (300.0, 100.0, conf),
+    })
+
+
+def _run_analyzer(
+    rule: ExerciseRule,
+    frames: list[np.ndarray | None],
+    fps: float = 10.0,
+    stabilizer: PoseStabilizer | None = None,
+) -> tuple[list[FrameMark], AnalysisSummary]:
+    analyzer = PoseAnalyzer(rule, 0.5, fps=fps, stabilizer=stabilizer)
+    marks = [analyzer.add_frame(frame) for frame in frames]
+    return marks, analyzer.finish()
+
+
+def _flagged_frame_indices(marks: list[FrameMark]) -> list[int]:
+    return [index for index, mark in enumerate(marks) if any(segment.is_violation for segment in mark.segments)]
+
+
+def _rep_counts(marks: list[FrameMark]) -> list[int]:
+    return [mark.rep_count for mark in marks]
+
+
+@pytest.mark.tc("APRV-10")
+def test_pose_analyzer_isometric_plank_24_good_6_sag_returns_80_pct_and_feedback() -> None:
+    plank_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["plank"]
+    frames: list[np.ndarray | None] = [_plank_pose(100.0)] * 24 + [_plank_pose(125.0)] * 6
+
+    marks, summary = _run_analyzer(plank_rule, frames, fps=10.0)
+
+    assert summary.rep_events == []
+    assert summary.measured_frames == 30
+    assert summary.correct_form_pct == 80.0
+    assert summary.overall_score == 80.0
+    assert summary.feedback_summary == "Giữ tư thế trong 3,0 giây. Lỗi tư thế: PLANK_HIP_SAG (6 khung hình)."
+    assert _rep_counts(marks) == [0] * 30
+    assert _flagged_frame_indices(marks) == list(range(24, 30))
+
+
+@pytest.mark.tc("APRV-10")
+def test_pose_analyzer_isometric_plank_all_straight_returns_100_pct_and_stable_message() -> None:
+    plank_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["plank"]
+    frames: list[np.ndarray | None] = [_plank_pose(100.0)] * 30
+
+    marks, summary = _run_analyzer(plank_rule, frames, fps=10.0)
+
+    assert summary.rep_events == []
+    assert summary.measured_frames == 30
+    assert summary.correct_form_pct == 100.0
+    assert summary.overall_score == 100.0
+    assert summary.feedback_summary == "Giữ tư thế trong 3,0 giây. Tư thế ổn định."
+    assert _rep_counts(marks) == [0] * 30
+    assert _flagged_frame_indices(marks) == []
+
+
+@pytest.mark.tc("APRV-10")
+def test_pose_analyzer_isometric_skips_none_or_low_visibility_hold_joint() -> None:
+    plank_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["plank"]
+    low_vis_pose = _plank_pose(100.0, conf=0.9)
+    low_vis_pose[COCO_KEYPOINT_INDEX["ankle"]["left"], 2] = 0.2
+    frames: list[np.ndarray | None] = [None, _plank_pose(100.0), low_vis_pose, _plank_pose(125.0), None]
+
+    marks, summary = _run_analyzer(plank_rule, frames, fps=10.0)
+
+    assert marks[0].segments == []
+    assert marks[4].segments == []
+    assert _rep_counts(marks) == [0] * 5
+    assert _flagged_frame_indices(marks) == [3]
+    assert summary.rep_events == []
+    assert summary.measured_frames == 2
+    assert summary.correct_form_pct == 50.0
+    assert summary.overall_score == 50.0
+    assert summary.feedback_summary == "Giữ tư thế trong 0,2 giây. Lỗi tư thế: PLANK_HIP_SAG (1 khung hình)."
+
+
+@pytest.mark.tc("APRV-10")
+def test_pose_analyzer_isometric_all_none_frames_returns_none_scores_and_no_hold_message() -> None:
+    plank_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["plank"]
+
+    marks, summary = _run_analyzer(plank_rule, [None] * 5, fps=10.0)
+
+    assert [(mark.segments, mark.rep_count) for mark in marks] == [([], 0)] * 5
+    assert summary.rep_events == []
+    assert summary.measured_frames == 0
+    assert summary.correct_form_pct is None
+    assert summary.overall_score is None
+    assert summary.feedback_summary == NO_HOLD_MESSAGE
+
+
+@pytest.mark.tc("APRV-10")
+def test_build_isometric_feedback_formats_stable_mistakes_zero_and_truncates_500() -> None:
+    assert build_isometric_feedback(0, {"PLANK_HIP_SAG": 3}) == NO_HOLD_MESSAGE
+    assert build_isometric_feedback(-100, {}) == NO_HOLD_MESSAGE
+    assert build_isometric_feedback(12500, {}) == "Giữ tư thế trong 12,5 giây. Tư thế ổn định."
+    assert (
+        build_isometric_feedback(12500, {"B_CODE": 4, "A_CODE": 4, "C_CODE": 10})
+        == "Giữ tư thế trong 12,5 giây. Lỗi tư thế: C_CODE (10 khung hình), A_CODE (4 khung hình), B_CODE (4 khung hình)."
+    )
+
+    long_mistakes = {f"CODE_{index:03d}_" + "X" * 30: index + 1 for index in range(30)}
+    truncated = build_isometric_feedback(12500, long_mistakes)
+    assert len(truncated) == MAX_ISOMETRIC_FEEDBACK_LENGTH
+    assert truncated.startswith("Giữ tư thế trong 12,5 giây. Lỗi tư thế:")
+
+
+@pytest.mark.tc("APRV-10")
+@pytest.mark.parametrize(
+    ("invalid_rule", "expected_match"),
+    [
+        (ExerciseRule("test", "side", rep=None, checks=(), mode="isometric", hold_joint=None), "hold_joint"),
+        (ExerciseRule("test", "side", rep=None, checks=(), mode="reps", hold_joint=None), "rep"),
+        (ExerciseRule("test", "side", rep=None, checks=(), mode="unknown", hold_joint=("shoulder", "hip", "ankle")), "mode"),
+    ],
+    ids=["isometric-thieu-hold-joint", "reps-thieu-rep", "mode-la"],
+)
+def test_pose_analyzer_invalid_mode_configuration_raises_value_error(
+    invalid_rule: ExerciseRule, expected_match: str
+) -> None:
+    with pytest.raises(ValueError, match=expected_match):
+        PoseAnalyzer(invalid_rule, 0.5, fps=10.0)
+
+
+# --- APRV-11: PoseAnalyzer mode isometric + PoseStabilizer ------------------------------------------------------
+
+
+@pytest.mark.tc("APRV-11")
+def test_pose_analyzer_isometric_with_stabilizer_debounces_single_sag_frame() -> None:
+    plank_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["plank"]
+    # 30 khung chuẩn + 1 khung võng sâu (kích cả PLANK_HIP_SAG & PLANK_TORSO_TILT) + 30 khung chuẩn.
+    frames: list[np.ndarray | None] = [_plank_pose(100.0)] * 30 + [_plank_pose(160.0)] + [_plank_pose(100.0)] * 30
+
+    marks, summary = _run_analyzer(plank_rule, frames, fps=30.0, stabilizer=PoseStabilizer(fps=30.0))
+
+    assert summary.rep_events == []
+    assert summary.measured_frames == 61
+    assert summary.correct_form_pct == 100.0
+    assert summary.overall_score == 100.0
+    assert summary.feedback_summary == "Giữ tư thế trong 2,0 giây. Tư thế ổn định."
+    assert _rep_counts(marks) == [0] * 61
+    assert _flagged_frame_indices(marks) == []
+
+
+@pytest.mark.tc("APRV-11")
+def test_pose_analyzer_isometric_with_stabilizer_keeps_sustained_six_frame_sag() -> None:
+    plank_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["plank"]
+    # 6 khung võng sâu liên tiếp (>= min_violation_frames = 4 ở 30fps) phải bị ghi nhận PLANK_HIP_SAG.
+    frames: list[np.ndarray | None] = [_plank_pose(100.0)] * 10 + [_plank_pose(160.0)] * 6 + [_plank_pose(100.0)] * 10
+
+    marks, summary = _run_analyzer(plank_rule, frames, fps=30.0, stabilizer=PoseStabilizer(fps=30.0))
+
+    assert summary.rep_events == []
+    assert summary.measured_frames == 26
+    assert summary.correct_form_pct is not None
+    assert summary.correct_form_pct < 100.0
+    assert summary.overall_score == summary.correct_form_pct
+    assert "PLANK_HIP_SAG" in summary.feedback_summary
+    assert _flagged_frame_indices(marks) != []
+
+
+# --- APRV-12: PoseAnalyzer mode reps + v2 checks ----------------------------------------------------------------
+
+
+def _ohp_pose(elbow_xy: tuple[float, float], wrist_xy: tuple[float, float]) -> np.ndarray:
+    """Pose OHP nhìn ngang: vai `(100, 100)`, hông `(100, 200)` (`torso_len = 100`)."""
+    return _make_pose({
+        ("shoulder", "left"): (100.0, 100.0, 0.9),
+        ("elbow", "left"): (elbow_xy[0], elbow_xy[1], 0.9),
+        ("wrist", "left"): (wrist_xy[0], wrist_xy[1], 0.9),
+        ("hip", "left"): (100.0, 200.0, 0.9),
+    })
+
+
+def _goblet_pose(left_knee_xy: tuple[float, float], right_knee_xy: tuple[float, float], ankle_y: float) -> np.ndarray:
+    """Pose Goblet Squat chính diện: hông rộng 100px (`100..200`), gối và cổ chân đối xứng."""
+    return _make_pose({
+        ("hip", "left"): (100.0, 100.0, 0.9),
+        ("hip", "right"): (200.0, 100.0, 0.9),
+        ("knee", "left"): (left_knee_xy[0], left_knee_xy[1], 0.9),
+        ("knee", "right"): (right_knee_xy[0], right_knee_xy[1], 0.9),
+        ("ankle", "left"): (100.0, ankle_y, 0.9),
+        ("ankle", "right"): (200.0, ankle_y, 0.9),
+    })
+
+
+def _segment_flags(mark: FrameMark) -> list[bool]:
+    return [segment.is_violation for segment in mark.segments]
+
+
+@pytest.mark.tc("APRV-12")
+def test_pose_analyzer_reps_ohp_x_alignment_counts_two_reps_and_flags_bar_forward() -> None:
+    ohp_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["overhead-press"]
+    flexed = _ohp_pose((150.0, 150.0), (100.0, 150.0))  # 45°, ratio 0.0
+    mid_aligned = _ohp_pose((110.0, 100.0), (115.0, 91.34))  # 120°, ratio 0.15
+    mid_forward = _ohp_pose((140.0, 100.0), (160.0, 65.36))  # 120°, ratio 0.6 > 0.3
+    top_aligned = _ohp_pose((100.0, 50.0), (100.0, 0.0))  # 180°, ratio 0.0
+    top_forward = _ohp_pose((130.0, 50.0), (160.0, 0.0))  # 180°, ratio 0.6 > 0.3
+
+    # Khung 2 (pha top) và khung 6 (pha concentric) lệch cổ tay vượt max_ratio=0.3.
+    frames: list[np.ndarray | None] = [
+        flexed,
+        mid_aligned,
+        top_forward,
+        top_aligned,
+        mid_aligned,
+        flexed,
+        mid_forward,
+        top_aligned,
+        mid_aligned,
+        flexed,
+    ]
+    marks, summary = _run_analyzer(ohp_rule, frames, fps=10.0)
+
+    assert [rep.is_full_rom for rep in summary.rep_events] == [True, True]
+    assert (summary.measured_frames, summary.correct_form_pct, summary.overall_score) == (10, 80.0, 90.0)
+    assert "OHP_BAR_FORWARD (2 khung hình)" in summary.feedback_summary
+    assert _flagged_frame_indices(marks) == [2, 6]
+    # Cạnh tay trái (vai-khuỷu và khuỷu-cổ tay) tô đỏ, cạnh thân (vai-hông) không tô đỏ.
+    assert (_segment_flags(marks[2]), _segment_flags(marks[6])) == ([True, True, False], [True, True, False])
+
+
+@pytest.mark.tc("APRV-12")
+def test_pose_analyzer_reps_goblet_squat_knee_valgus_counts_two_reps_and_reports_valgus() -> None:
+    squat_rule = validate_pose_rules(copy.deepcopy(V2_FIXTURE)).exercises["goblet-squat"]
+    standing = _goblet_pose((100.0, 200.0), (200.0, 200.0), 300.0)  # 180°, ratio 1.0
+    mid_clean = _goblet_pose((70.0, 140.0), (230.0, 140.0), 180.0)  # 106.26°, ratio 1.6
+    bottom_clean = _goblet_pose((70.0, 120.0), (230.0, 120.0), 140.0)  # 67.38°, ratio 1.6
+    bottom_valgus = _goblet_pose((130.0, 120.0), (170.0, 120.0), 140.0)  # 67.38°, ratio 0.4 < 0.7
+
+    frames: list[np.ndarray | None] = [
+        standing,
+        mid_clean,
+        bottom_valgus,
+        mid_clean,
+        standing,
+        mid_clean,
+        bottom_clean,
+        mid_clean,
+        standing,
+    ]
+    marks, summary = _run_analyzer(squat_rule, frames, fps=10.0)
+
+    assert len(summary.rep_events) == 2
+    assert [rep.is_full_rom for rep in summary.rep_events] == [True, True]
+    assert summary.correct_form_pct is not None
+    assert summary.correct_form_pct < 100.0
+    assert "SQUAT_KNEE_VALGUS (1 khung hình)" in summary.feedback_summary
+    assert _flagged_frame_indices(marks) == [2]
+
+
+# --- APRV-14: Tương thích ngược & kiểm tra AST không import nặng ở cấp module -----------------------------------
+
+
+@pytest.mark.tc("APRV-14")
+def test_video_worker_v2_modules_do_not_import_heavy_libs_or_api_at_module_level() -> None:
+    worker_dir = Path(app.video_worker.__file__).parent
+    source_files = sorted(worker_dir.glob("*.py"))
+    expected_modules = {
+        "rules_schema.py",
+        "rules.py",
+        "geometry.py",
+        "form_check.py",
+        "analyzer.py",
+        "feedback.py",
+        "skeleton.py",
+    }
+    assert expected_modules <= {path.name for path in source_files}
+
+    offenders = {path.name: _forbidden_imports(path) for path in source_files}
+    assert {name: imports for name, imports in offenders.items() if imports} == {}
+
+
+@pytest.mark.tc("APRV-14")
+def test_backward_compatibility_real_pose_rules_superset_and_v1_analyzer_unchanged() -> None:
+    rules = load_pose_rules()
+    assert set(SIX_SLUGS) <= set(rules.exercises)
+
+    _, summary = run_seq16()
+    assert [rep.to_dict() for rep in summary.rep_events] == [SEQ16_REP_1, SEQ16_REP_2]
+    assert summary.correct_form_pct == 85.71
+    assert summary.overall_score == 92.86
+    assert summary.measured_frames == 14
+    assert summary.feedback_summary == (
+        "Đếm được 2 rep (2 rep đủ biên độ). Tempo trung bình: hạ 0,2 giây, lên 0,2 giây. "
+        "Lỗi tư thế: SQUAT_BACK_ROUNDING (2 khung hình)."
+    )

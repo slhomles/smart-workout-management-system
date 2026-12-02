@@ -8,12 +8,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.video_worker.feedback import build_feedback
+from app.video_worker.feedback import build_feedback, build_isometric_feedback
 from app.video_worker.form_check import PoseFrame, PoseViolation, check_pose, evaluate_checks
 from app.video_worker.geometry import JointMeasure, measure_joint, round_half_up
 from app.video_worker.rep_counter import RepCounter
 from app.video_worker.rep_events import RepEvent
-from app.video_worker.rules import ExerciseRule
+from app.video_worker.rules import ExerciseRule, RepRule
 from app.video_worker.skeleton import Segment, skeleton_segments
 from app.video_worker.stabilizer import PoseStabilizer
 from app.video_worker.tempo import correct_form_pct
@@ -67,14 +67,27 @@ class PoseAnalyzer:
         fps: float,
         stabilizer: PoseStabilizer | None = None,
     ) -> None:
-        if rule.rep is None:
-            raise ValueError("PoseAnalyzer chưa hỗ trợ mode isometric")
         self._rule = rule
-        self._rep = rule.rep
         self._min_visibility = min_visibility
         self._fps = fps
         self._stabilizer = stabilizer
-        self._counter = RepCounter(self._rep)
+        self._hold_joint: tuple[str, str, str] | None
+        self._rep: RepRule | None
+        self._counter: RepCounter | None
+        if rule.mode == "isometric":
+            if rule.hold_joint is None:
+                raise ValueError("Rule isometric phải có hold_joint")
+            self._hold_joint = rule.hold_joint
+            self._rep = None
+            self._counter = None
+        elif rule.mode == "reps":
+            if rule.rep is None:
+                raise ValueError("Rule reps phải có rep")
+            self._hold_joint = None
+            self._rep = rule.rep
+            self._counter = RepCounter(rule.rep)
+        else:
+            raise ValueError(f"mode không hỗ trợ: {rule.mode!r}")
         self._frame_index = 0
         self._measured_frames = 0
         self._evaluated_frames = 0
@@ -85,19 +98,17 @@ class PoseAnalyzer:
         """Đưa pose của frame kế tiếp (`None` khi không có người) và trả dữ liệu vẽ cho frame đó."""
         t_ms = frame_time_ms(self._frame_index, self._fps)
         self._frame_index += 1
-        measure = self._measure(pose, self._rep.joint, t_ms)
-        update = self._counter.update(t_ms, None if measure is None else measure.angle_deg)
-        violations: list[PoseViolation] = []
-        if measure is not None:
-            self._measured_frames += 1
-            if update.phase is not None:
-                violations = self._grade_frame(pose, update.phase, t_ms)
-        rep_count = len(self._filtered_reps()) if self._stabilizer is not None else update.rep_count
-        return FrameMark(skeleton_segments(pose, self._min_visibility, violations), rep_count)
+        if self._hold_joint is not None:
+            return self._add_isometric_frame(pose, self._hold_joint, t_ms)
+        return self._add_reps_frame(pose, t_ms)
 
     def finish(self) -> AnalysisSummary:
         """Tổng hợp rep, điểm và nhận xét sau frame cuối."""
-        reps = self._filtered_reps()
+        if self._hold_joint is not None:
+            return self._finish_isometric()
+        if self._counter is None:
+            raise RuntimeError("PoseAnalyzer ở chế độ reps thiếu bộ đếm rep")
+        reps = self._filtered_reps(self._counter)
         return AnalysisSummary(
             rep_events=reps,
             overall_score=_overall_score(reps, self._evaluated_frames, self._violating_frames),
@@ -106,13 +117,50 @@ class PoseAnalyzer:
             measured_frames=self._measured_frames,
         )
 
+    def _add_isometric_frame(
+        self, pose: np.ndarray | None, hold_joint: tuple[str, str, str], t_ms: float
+    ) -> FrameMark:
+        measure = self._measure(pose, hold_joint, t_ms)
+        violations: list[PoseViolation] = []
+        if measure is not None:
+            self._measured_frames += 1
+            violations = self._grade_frame(pose, "hold", t_ms)
+        return FrameMark(skeleton_segments(pose, self._min_visibility, violations), 0)
+
+    def _add_reps_frame(self, pose: np.ndarray | None, t_ms: float) -> FrameMark:
+        rep = self._rep
+        counter = self._counter
+        if rep is None or counter is None:
+            raise RuntimeError("PoseAnalyzer ở chế độ reps thiếu cấu hình đếm rep")
+        measure = self._measure(pose, rep.joint, t_ms)
+        update = counter.update(t_ms, None if measure is None else measure.angle_deg)
+        violations: list[PoseViolation] = []
+        if measure is not None:
+            self._measured_frames += 1
+            if update.phase is not None:
+                violations = self._grade_frame(pose, update.phase, t_ms)
+        rep_count = len(self._filtered_reps(counter)) if self._stabilizer is not None else update.rep_count
+        return FrameMark(skeleton_segments(pose, self._min_visibility, violations), rep_count)
+
+    def _finish_isometric(self) -> AnalysisSummary:
+        form_pct = correct_form_pct(self._evaluated_frames, self._violating_frames)
+        # Làm tròn nửa lên bằng round_half_up thay cho round() của Python (spec ai-pose-rules-v2 §2.3).
+        hold_ms = int(round_half_up(self._measured_frames * 1000 / self._fps))
+        return AnalysisSummary(
+            rep_events=[],
+            overall_score=form_pct,
+            correct_form_pct=form_pct,
+            feedback_summary=build_isometric_feedback(hold_ms, dict(self._mistake_frames)),
+            measured_frames=self._measured_frames,
+        )
+
     def _measure(self, pose: np.ndarray | None, joint: tuple[str, str, str], t_ms: float) -> JointMeasure | None:
         if self._stabilizer is not None:
             return self._stabilizer.measure_joint(pose, joint, t_ms, self._min_visibility)
         return measure_joint(pose, joint, self._min_visibility)
 
-    def _filtered_reps(self) -> list[RepEvent]:
-        raw = self._counter.reps()
+    def _filtered_reps(self, counter: RepCounter) -> list[RepEvent]:
+        raw = counter.reps()
         return self._stabilizer.filter_reps(raw) if self._stabilizer is not None else raw
 
     def _grade_frame(self, pose: np.ndarray | None, phase: str, t_ms: float) -> list[PoseViolation]:
