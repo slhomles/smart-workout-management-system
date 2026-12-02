@@ -5,11 +5,18 @@
 import { measureJoint, type ExerciseRule, type Landmark } from '@/utils/pose';
 
 import { ALIGN_COUNTDOWN_SECONDS } from './constants';
+import type { FramingIssue } from './framing';
 
 const MS_PER_SECOND = 1000;
 const COUNTDOWN_MS = ALIGN_COUNTDOWN_SECONDS * MS_PER_SECOND;
 
-export type AlignmentState = { ready_since_ms: number | null; seconds_left: number | null; is_done: boolean };
+// Thêm `framing_issue` tuỳ chọn để báo lỗi khung hình mà vẫn giữ tương thích test cũ (spec fe-camera-framing §2.1).
+export type AlignmentState = {
+  ready_since_ms: number | null;
+  seconds_left: number | null;
+  is_done: boolean;
+  framing_issue?: FramingIssue | null;
+};
 
 /** Trạng thái đếm ngược sau một khung; mất điều kiện thì đếm lại từ đầu. */
 export function nextAlignment(

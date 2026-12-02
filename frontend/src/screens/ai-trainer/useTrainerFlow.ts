@@ -30,6 +30,8 @@ export type TrainerFlowState = {
 };
 
 export type TrainerFlow = TrainerFlowState & {
+  /** Góc quay của bài, để `AligningOverlay` chọn câu `wrong_angle` (spec fe-camera-framing §2.3). */
+  view: ExerciseRule['view'];
   facing: CameraFacing;
   /** Camera chỉ chạy ở căn chỉnh và tracking; tổng kết thì tắt (spec §2.2 "Bấm Dừng"). */
   isActive: boolean;
@@ -98,5 +100,5 @@ export function useTrainerFlow(rule: ExerciseRule): TrainerFlow {
   const toggleFacing = useCallback(() => setFacing((prev) => (prev === 'front' ? 'back' : 'front')), []);
 
   const isActive = state.phase !== 'summary';
-  return { ...state, ...discard, facing, isActive, start, restartAligning, handleFrame, stop, toggleFacing };
+  return { ...state, ...discard, view: rule.view, facing, isActive, start, restartAligning, handleFrame, stop, toggleFacing };
 }
