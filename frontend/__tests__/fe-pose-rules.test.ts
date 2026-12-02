@@ -147,7 +147,7 @@ const SIX_SLUGS = [
   'walking-lunge',
 ];
 
-function expectDegreeBound(value: number | null, expected: 'number' | null): void {
+function expectDegreeBound(value: number | null | undefined, expected: 'number' | null): void {
   if (expected === null) {
     expect(value).toBeNull();
     return;
@@ -174,7 +174,7 @@ describe('POSE_RULES đọc từ shared/constants/pose-rules.json (spec fe-pose-
   it.each(Object.keys(EXPECTED_RULES))('POSE-04 cấu trúc bài %s đúng bảng mục 2.3', (slug) => {
     const expected = EXPECTED_RULES[slug];
     const rule = POSE_RULES.exercises[slug];
-    if (expected === undefined || rule === undefined) throw new Error(`thiếu bài ${slug}`);
+    if (expected === undefined || rule === undefined || !rule.rep) throw new Error(`thiếu bài ${slug}`);
     expect(rule.source.trim().length).toBeGreaterThan(0);
     expect(rule.view).toBe(expected.view);
     expect(rule.rep.joint).toEqual(expected.joint);
@@ -196,7 +196,7 @@ describe('POSE_RULES đọc từ shared/constants/pose-rules.json (spec fe-pose-
 
   it.each(Object.keys(EXPECTED_RULES))('POSE-04 ngưỡng rep của %s là số trong [0, 180] theo thứ tự', (slug) => {
     const rule = POSE_RULES.exercises[slug];
-    if (rule === undefined) throw new Error(`thiếu bài ${slug}`);
+    if (rule === undefined || !rule.rep) throw new Error(`thiếu bài ${slug}`);
     const { flexed_deg: flexed, partial_deg: partial, extended_deg: extended } = rule.rep;
     for (const value of [flexed, partial, extended]) {
       expect(Number.isFinite(value)).toBe(true);
@@ -210,7 +210,7 @@ describe('POSE_RULES đọc từ shared/constants/pose-rules.json (spec fe-pose-
   it.each(Object.keys(EXPECTED_RULES))('POSE-04 mọi mã lỗi của %s có trong seed của đúng bài đó', (slug) => {
     const rule = POSE_RULES.exercises[slug];
     const seedCodes = SEED_MISTAKE_CODES[slug];
-    if (rule === undefined || seedCodes === undefined) throw new Error(`thiếu bài ${slug}`);
+    if (rule === undefined || seedCodes === undefined || !rule.rep) throw new Error(`thiếu bài ${slug}`);
     const codes = rule.checks.map((check) => check.mistake_code);
     if (rule.rep.partial_mistake_code !== null) codes.push(rule.rep.partial_mistake_code);
     for (const code of codes) {
@@ -327,9 +327,9 @@ const INVALID_CASES: InvalidCase[] = [
   },
   { label: 'checks[0].phases rỗng', path: `${EX}.checks.0.phases`, build: (f) => ((firstCheck(f).phases = []), f) },
   {
-    label: 'checks[0].phases có "hold"',
+    label: 'checks[0].phases có "rest"',
     path: `${EX}.checks.0.phases`,
-    build: (f) => ((firstCheck(f).phases = ['hold']), f),
+    build: (f) => ((firstCheck(f).phases = ['rest']), f),
   },
   {
     label: 'checks[0].severity "error"',
@@ -432,7 +432,7 @@ describe('hasAiRules, getPoseRules, AI_RULE_SLUGS, canUseAiTrainer (spec fe-pose
   );
 
   it('POSE-06 getPoseRules trả luật của bài có luật, null cho slug lạ', () => {
-    expect(getPoseRules('push-up')?.rep.joint).toEqual(['shoulder', 'elbow', 'wrist']);
+    expect(getPoseRules('push-up')?.rep?.joint).toEqual(['shoulder', 'elbow', 'wrist']);
     expect(getPoseRules('khong-co')).toBeNull();
     expect(getPoseRules('__proto__')).toBeNull();
     expect(getPoseRules('toString')).toBeNull();

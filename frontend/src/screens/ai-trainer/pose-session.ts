@@ -20,6 +20,7 @@ import {
   type PoseViolation,
   type RepCounter,
   type RepEvent,
+  type RepRule,
   type RepState,
   type RepUpdate,
 } from '@/utils/pose';
@@ -43,6 +44,7 @@ type CounterSnapshot = { state: RepState; phase: Phase | null; rep_count: number
 
 type SessionContext = {
   rule: ExerciseRule;
+  rep: RepRule;
   measureConfig: FrameMeasureConfig;
   stabilizer: PoseStabilizer | null;
   counter: RepCounter;
@@ -57,14 +59,21 @@ type SessionContext = {
   issueKeys: Set<string>;
 };
 
+function requireRep(rule: ExerciseRule): RepRule {
+  if (rule.rep === null || rule.rep === undefined) throw new RangeError('ExerciseRule thiếu rep');
+  return rule.rep;
+}
+
 function createContext(options: PoseSessionOptions): SessionContext {
   const { rule, minVisibility = POSE_RULES.min_visibility, use3d = false } = options;
+  const rep = requireRep(rule);
   const stabilizer = resolveStabilizer(options.stabilizer);
   return {
     rule,
+    rep,
     measureConfig: { stabilizer, minVisibility, use3d },
     stabilizer,
-    counter: createRepCounter(rule.rep),
+    counter: createRepCounter(rep),
     t0: null,
     snapshot: { state: 'idle', phase: null, rep_count: 0 },
     previousCodes: new Set(),
@@ -126,7 +135,7 @@ function recordPartialRep(
   offsetMs: number,
 ): void {
   if (partialMistakeCode === null || completedRep === null) return;
-  const isExtendedStart = ctx.rule.rep.start === 'extended';
+  const isExtendedStart = ctx.rep.start === 'extended';
   const measured = isExtendedStart ? completedRep.min_joint_angle_deg : completedRep.max_joint_angle_deg;
   recordIssue(ctx, {
     mistake_code: partialMistakeCode,
@@ -189,7 +198,7 @@ function processVisibleFrame(ctx: SessionContext, tMs: number, measure: MeasureF
 function processFrame(ctx: SessionContext, frame: PoseFrame): FrameResult {
   const px = pixelLandmarks(frame);
   const measure = createFrameMeasurer(ctx.measureConfig, px, frame.t_ms);
-  const measurement = measure(ctx.rule.rep.joint);
+  const measurement = measure(ctx.rep.joint);
   // Không đo được khớp: không cập nhật FSM, không đặt t0, không đổi mã vi phạm của khung trước.
   if (measurement === null) return hiddenFrameResult(ctx);
   return processVisibleFrame(ctx, frame.t_ms, measure, measurement.angle_deg);

@@ -48,7 +48,12 @@ const DEFAULT_VISIBILITY = 1;
 type ShoulderPair = { left: Landmark; right: Landmark };
 
 function usedJoints(rule: ExerciseRule): JointTriple[] {
-  return [rule.rep.joint, ...rule.checks.map((check) => check.joint)];
+  const joints: JointTriple[] = [];
+  if (rule.rep !== null && rule.rep !== undefined) joints.push(rule.rep.joint);
+  for (const check of rule.checks) {
+    if (check.joint !== undefined) joints.push(check.joint);
+  }
+  return joints;
 }
 
 function isNearEdge(point: Landmark, size: FrameSize): boolean {

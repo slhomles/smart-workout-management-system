@@ -21,10 +21,13 @@ export { createRepCounter, phaseOf } from './rep-counter';
 export type { RepCounter } from './rep-counter';
 export { correctFormPct, summarizeTempo } from './tempo';
 export type {
+  CheckType,
+  ExerciseMode,
   ExerciseRule,
   FormCheck,
   JointMeasurement,
   JointName,
+  JointPair,
   JointTriple,
   Landmark,
   Phase,
@@ -39,4 +42,5 @@ export type {
   Severity,
   Side,
   TempoSummary,
+  TiltAxis,
 } from '@/types/pose';

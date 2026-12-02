@@ -37,6 +37,8 @@ export function nextAlignment(
 
 /** Đủ điều kiện khi đo được khớp của rep và khớp của mọi luật kiểm tra. */
 export function isBodyInFrame(rule: ExerciseRule, pxLandmarks: readonly Landmark[], minVisibility: number): boolean {
-  if (measureJoint(pxLandmarks, rule.rep.joint, minVisibility) === null) return false;
-  return rule.checks.every((check) => measureJoint(pxLandmarks, check.joint, minVisibility) !== null);
+  if (!rule.rep || measureJoint(pxLandmarks, rule.rep.joint, minVisibility) === null) return false;
+  return rule.checks.every(
+    (check) => check.joint === undefined || measureJoint(pxLandmarks, check.joint, minVisibility) !== null,
+  );
 }

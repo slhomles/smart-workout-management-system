@@ -10,13 +10,13 @@ import { POSE_RULES } from './rules';
 export type MeasureFn = (joint: JointTriple) => JointMeasurement | null;
 
 function isOutOfRange(angle: number, check: FormCheck): boolean {
-  const isBelowMin = check.min_deg !== null && angle < check.min_deg;
-  const isAboveMax = check.max_deg !== null && angle > check.max_deg;
+  const isBelowMin = check.min_deg != null && angle < check.min_deg;
+  const isAboveMax = check.max_deg != null && angle > check.max_deg;
   return isBelowMin || isAboveMax;
 }
 
 function evaluateCheck(check: FormCheck, phase: Phase, measureFn: MeasureFn): PoseViolation | null {
-  if (!check.phases.includes(phase)) return null;
+  if (!check.phases.includes(phase) || check.joint === undefined) return null;
   const measurement = measureFn(check.joint);
   if (measurement === null || !isOutOfRange(measurement.angle_deg, check)) return null;
   const [first, middle, last] = check.joint;
