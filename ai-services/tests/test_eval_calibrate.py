@@ -9,7 +9,10 @@ import pytest
 
 from app.eval.calibrate import (
     AngleStats,
+    ExerciseCalibration,
+    calibration_to_json_dict,
     compute_angle_stats,
+    render_calibration_markdown,
     suggest_rep_thresholds,
 )
 from app.eval.report import (
@@ -234,3 +237,114 @@ def test_suggest_rep_thresholds_extreme_angles_clamps_safely_within_bounds() -> 
 
     assert suggest_rep_thresholds(extreme_series, rule, margin_deg=85.0) is None
     assert suggest_rep_thresholds(extreme_series, rule, margin_deg=200.0) is None
+
+
+def _calibrations() -> list[ExerciseCalibration]:
+    pushup_rule = _rule(flexed=90.0, partial=120.0, extended=150.0)
+    pushup_cycle = [*np.linspace(156.0, 72.0, 30).tolist(), *np.linspace(72.0, 156.0, 30).tolist()]
+    squat_rule = RepRule(
+        joint=("hip", "knee", "ankle"),
+        start="extended",
+        first_phase="eccentric",
+        extended_deg=160.0,
+        flexed_deg=90.0,
+        partial_deg=130.0,
+        partial_mistake_code=None,
+    )
+    squat_angles = np.linspace(75.0, 175.0, 100).tolist()
+    lunge_rule = RepRule(
+        joint=("hip", "knee", "ankle"),
+        start="extended",
+        first_phase="eccentric",
+        extended_deg=160.0,
+        flexed_deg=100.0,
+        partial_deg=130.0,
+        partial_mistake_code=None,
+    )
+    lunge_angles = np.linspace(165.0, 175.0, 60).tolist()
+    return [
+        ExerciseCalibration(
+            exercise_slug="push-up",
+            rule=pushup_rule,
+            suggestion=suggest_rep_thresholds([pushup_cycle, pushup_cycle], pushup_rule),
+        ),
+        ExerciseCalibration(
+            exercise_slug="barbell-back-squat",
+            rule=squat_rule,
+            suggestion=suggest_rep_thresholds([squat_angles[:50], squat_angles[50:]], squat_rule),
+        ),
+        ExerciseCalibration(
+            exercise_slug="walking-lunge",
+            rule=lunge_rule,
+            suggestion=suggest_rep_thresholds([lunge_angles], lunge_rule),
+        ),
+    ]
+
+
+@pytest.mark.tc("ACAL-10")
+def test_render_calibration_markdown_with_mixed_results_renders_table_and_status() -> None:
+    results = _calibrations()
+    assert results[0].suggestion is not None
+    assert results[1].suggestion is not None
+    assert (
+        results[0].suggestion.needs_adjustment,
+        results[1].suggestion.needs_adjustment,
+        results[2].suggestion,
+    ) == (True, False, None)
+
+    markdown = render_calibration_markdown(results)
+
+    expected_lines = [
+        "# Smart Workout AI — Pose Threshold Calibration Report",
+        "",
+        "- **Margin:** `5.0°`",
+        "- **Chế độ:** chỉ đọc & gợi ý, không tự sửa `shared/constants/pose-rules.json`",
+        "",
+        "| Exercise | Joint | Samples | p10 / p90 | Current F/P/E | Suggested F/P/E | ΔFlexed | ΔExtended | Status |",
+        "|---|---|---:|---:|---|---|---:|---:|---|",
+        "| `push-up` | `shoulder-elbow-wrist` | 120 | 80.4 / 147.6 | 90 / 120 / 150 | 85 / 114 / 143 | -5 | -7 | ADJUST |",
+        "| `barbell-back-squat` | `hip-knee-ankle` | 100 | 85.0 / 165.0 | 90 / 130 / 160 | 90 / 125 / 160 | +0 | +0 | KEEP |",
+        "| `walking-lunge` | `hip-knee-ankle` | - | - | 100 / 130 / 160 | - | - | - | INSUFFICIENT DATA |",
+        "",
+        "- **Tổng hợp:** 1 cần chỉnh, 1 giữ nguyên, 1 thiếu dữ liệu/biên độ",
+    ]
+    assert markdown.endswith("\n")
+    assert markdown.splitlines() == expected_lines
+
+
+@pytest.mark.tc("ACAL-10")
+def test_calibration_to_json_dict_with_mixed_results_serializes_current_and_suggestion() -> None:
+    results = _calibrations()
+
+    payload = calibration_to_json_dict(results, margin_deg=5.0)
+    exercises = payload["exercises"]
+    pushup, squat, lunge = exercises
+
+    assert payload["margin_deg"] == 5.0
+    assert [e["exercise_slug"] for e in exercises] == [
+        "push-up",
+        "barbell-back-squat",
+        "walking-lunge",
+    ]
+    assert pushup["joint"] == ["shoulder", "elbow", "wrist"]
+    assert pushup["current"] == {"flexed_deg": 90.0, "partial_deg": 120.0, "extended_deg": 150.0}
+    assert (
+        pushup["suggestion"]["suggested_extended"],
+        pushup["suggestion"]["needs_adjustment"],
+        pushup["suggestion"]["stats"]["p90"],
+    ) == (143, True, 147.6)
+    assert (squat["suggestion"]["needs_adjustment"], lunge["suggestion"]) == (False, None)
+    assert json.loads(json.dumps(payload)) == payload
+
+
+@pytest.mark.tc("ACAL-10")
+def test_render_calibration_markdown_with_empty_results_renders_empty_table_and_zero_summary() -> None:
+    markdown = render_calibration_markdown([])
+    lines = markdown.splitlines()
+
+    assert markdown.endswith("\n")
+    assert (
+        "| Exercise | Joint | Samples | p10 / p90 | Current F/P/E | Suggested F/P/E | ΔFlexed | ΔExtended | Status |"
+        in lines
+    )
+    assert "- **Tổng hợp:** 0 cần chỉnh, 0 giữ nguyên, 0 thiếu dữ liệu/biên độ" in lines

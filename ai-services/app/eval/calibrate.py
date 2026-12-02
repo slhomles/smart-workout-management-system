@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from itertools import chain
+from typing import Any
 
 import numpy as np
 
@@ -20,6 +21,9 @@ ADJUSTMENT_THRESHOLD_DEG = 5
 DEFAULT_MARGIN_DEG = 5.0
 STAT_DECIMALS = 2
 PERCENTILE_LEVELS = (5, 10, 50, 90, 95)
+STATUS_ADJUST = "ADJUST"
+STATUS_KEEP = "KEEP"
+STATUS_INSUFFICIENT = "INSUFFICIENT DATA"
 
 
 @dataclass(frozen=True)
@@ -113,3 +117,83 @@ def suggest_rep_thresholds(
         delta_extended=delta_extended,
         needs_adjustment=needs_adjustment,
     )
+
+
+@dataclass(frozen=True)
+class ExerciseCalibration:
+    """Kết quả hiệu chỉnh của một bài: luật hiện hành và ngưỡng gợi ý (None nếu thiếu dữ liệu/biên độ)."""
+
+    exercise_slug: str
+    rule: RepRule
+    suggestion: ThresholdSuggestion | None
+
+
+def _status(suggestion: ThresholdSuggestion | None) -> str:
+    if suggestion is None:
+        return STATUS_INSUFFICIENT
+    return STATUS_ADJUST if suggestion.needs_adjustment else STATUS_KEEP
+
+
+def _fmt_triplet(flexed: float, partial: float, extended: float) -> str:
+    return f"{flexed:g} / {partial:g} / {extended:g}"
+
+
+def _render_row(item: ExerciseCalibration) -> str:
+    joint = "-".join(item.rule.joint)
+    current = _fmt_triplet(item.rule.flexed_deg, item.rule.partial_deg, item.rule.extended_deg)
+    s = item.suggestion
+    if s is None:
+        return f"| `{item.exercise_slug}` | `{joint}` | - | - | {current} | - | - | - | {STATUS_INSUFFICIENT} |"
+    suggested = _fmt_triplet(s.suggested_flexed, s.suggested_partial, s.suggested_extended)
+    return (
+        f"| `{item.exercise_slug}` | `{joint}` | {s.stats.count} | "
+        f"{s.stats.p10:.1f} / {s.stats.p90:.1f} | {current} | {suggested} | "
+        f"{s.delta_flexed:+.0f} | {s.delta_extended:+.0f} | {_status(s)} |"
+    )
+
+
+def _render_summary(results: Sequence[ExerciseCalibration]) -> str:
+    statuses = [_status(item.suggestion) for item in results]
+    return (
+        f"- **Tổng hợp:** {statuses.count(STATUS_ADJUST)} cần chỉnh, "
+        f"{statuses.count(STATUS_KEEP)} giữ nguyên, "
+        f"{statuses.count(STATUS_INSUFFICIENT)} thiếu dữ liệu/biên độ"
+    )
+
+
+def render_calibration_markdown(
+    results: Sequence[ExerciseCalibration],
+    margin_deg: float = DEFAULT_MARGIN_DEG,
+) -> str:
+    """Xuất báo cáo Markdown so sánh ngưỡng hiện hành và ngưỡng gợi ý cho từng bài."""
+    lines = [
+        "# Smart Workout AI — Pose Threshold Calibration Report",
+        "",
+        f"- **Margin:** `{margin_deg:.1f}°`",
+        "- **Chế độ:** chỉ đọc & gợi ý, không tự sửa `shared/constants/pose-rules.json`",
+        "",
+        "| Exercise | Joint | Samples | p10 / p90 | Current F/P/E | Suggested F/P/E | ΔFlexed | ΔExtended | Status |",
+        "|---|---|---:|---:|---|---|---:|---:|---|",
+        *(_render_row(item) for item in results),
+        "",
+        _render_summary(results),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _exercise_to_dict(item: ExerciseCalibration) -> dict[str, Any]:
+    rule = item.rule
+    return {
+        "exercise_slug": item.exercise_slug,
+        "joint": list(rule.joint),
+        "current": {"flexed_deg": rule.flexed_deg, "partial_deg": rule.partial_deg, "extended_deg": rule.extended_deg},
+        "suggestion": None if item.suggestion is None else asdict(item.suggestion),
+    }
+
+
+def calibration_to_json_dict(
+    results: Sequence[ExerciseCalibration],
+    margin_deg: float = DEFAULT_MARGIN_DEG,
+) -> dict[str, Any]:
+    """Chuyển kết quả hiệu chỉnh sang dict tuần tự hoá JSON."""
+    return {"margin_deg": margin_deg, "exercises": [_exercise_to_dict(item) for item in results]}
