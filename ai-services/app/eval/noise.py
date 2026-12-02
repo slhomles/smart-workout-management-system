@@ -186,7 +186,8 @@ def corrupt_video(src: Path, dst: Path, preset: str, seed: int = 42) -> Path:
     total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
 
     dst.parent.mkdir(parents=True, exist_ok=True)
-    writer = cv2.VideoWriter(str(dst), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+    fourcc = getattr(cv2, "VideoWriter_fourcc")(*"mp4v")
+    writer = cv2.VideoWriter(str(dst), fourcc, fps, (width, height))
     rng = np.random.default_rng(seed)
     patch: np.ndarray | None = None
     try:

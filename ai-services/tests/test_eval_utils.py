@@ -15,7 +15,7 @@ import app.eval
 from app.eval.benchmark import evaluate_detections
 from app.eval.fetch_samples import scan_user_videos, write_manifest
 from app.eval.noise import IMAGE_NOISE_PRESETS, FrameContext, corrupt_frame, corrupt_image_bytes
-from app.eval.report import BenchmarkReport, EquipmentEvalRow, ModeMetrics, VideoEvalRow, compute_noise_drift, render_markdown
+from app.eval.report import BenchmarkReport, EquipmentEvalRow, VideoEvalRow, compute_noise_drift, render_markdown
 from tests.test_video_worker_analyzer import SQ_RULE
 from tests.test_video_worker_robustness import _squat_wave
 from tests.test_video_worker_rules import KP
@@ -105,7 +105,7 @@ def test_evaluate_detections_and_report_markdown() -> None:
     passerby_box = np.array([500.0, 240.0, 180.0, 300.0])
     for i, knee in enumerate(angles):
         kp_lifter = KP(knee)
-        if 40 <= i <= 95:
+        if 65 <= i <= 125:
             kp_passerby = KP(172.0)
             detections.append((np.stack([kp_passerby, kp_lifter]), np.stack([passerby_box, lifter_box])))
         else:

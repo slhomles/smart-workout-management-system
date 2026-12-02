@@ -201,7 +201,13 @@ def test_measure_joint_is_idempotent_within_same_frame_and_resets_after_gap() ->
 
 def test_debounce_violations_ignores_transient_flash_and_keeps_sustained() -> None:
     stab = PoseStabilizer(fps=30.0, config=StabilizerConfig(min_violation_ms=150))  # round(4.5) = 4..5 frames
-    v = PoseViolation(mistake_code="SQUAT_BACK_ROUNDING", joint=("shoulder", "hip", "knee"), severity="critical")
+    v = PoseViolation(
+        mistake_code="SQUAT_BACK_ROUNDING",
+        joint=("shoulder", "hip", "knee"),
+        side="left",
+        measured_angle_deg=28.0,
+        severity="critical",
+    )
 
     # Nháy 2 frame rồi mất -> không báo lỗi.
     assert stab.debounce_violations([v]) == []
@@ -437,11 +443,11 @@ def test_cli_build_deps_respects_ai_pose_stabilize_flag(monkeypatch: pytest.Monk
     monkeypatch.setattr("app.video_worker.cli.load_pose_estimator", lambda: object())
     monkeypatch.setattr("app.video_worker.cli.load_pose_rules", load_pose_rules)
 
-    s_on = Settings(BACKEND_API_URL="http://localhost:8000", AI_WORKER_TOKEN="tok", AI_POSE_STABILIZE=True)
-    s_off = Settings(BACKEND_API_URL="http://localhost:8000", AI_WORKER_TOKEN="tok", AI_POSE_STABILIZE=False)
+    s_on = Settings(BACKEND_URL="http://localhost:8000", AI_WORKER_TOKEN="tok", AI_POSE_STABILIZE=True)
+    s_off = Settings(BACKEND_URL="http://localhost:8000", AI_WORKER_TOKEN="tok", AI_POSE_STABILIZE=False)
 
-    deps_on = _build_deps(s_on)
-    deps_off = _build_deps(s_off)
+    deps_on = _build_deps(s_on, "worker-on")
+    deps_off = _build_deps(s_off, "worker-off")
 
     assert isinstance(deps_on.stabilizer_config, StabilizerConfig)
     assert deps_off.stabilizer_config is None

@@ -204,7 +204,7 @@ class OpenCvCodec:
         """Mở `cv2.VideoWriter` fourcc `mp4v`; không mở được thì ném `VideoEncodeError`."""
         import cv2
 
-        fourcc = cv2.VideoWriter_fourcc(*MP4_FOURCC)
+        fourcc = getattr(cv2, "VideoWriter_fourcc")(*MP4_FOURCC)
         writer = cv2.VideoWriter(str(path), fourcc, fps, size)
         if not writer.isOpened():
             writer.release()
