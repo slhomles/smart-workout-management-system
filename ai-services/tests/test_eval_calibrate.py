@@ -4,8 +4,14 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pytest
 
+from app.eval.calibrate import (
+    AngleStats,
+    compute_angle_stats,
+    suggest_rep_thresholds,
+)
 from app.eval.report import (
     BenchmarkReport,
     ModeMetrics,
@@ -14,6 +20,7 @@ from app.eval.report import (
     render_markdown,
     to_json_dict,
 )
+from app.video_worker.rules import RepRule
 
 
 def _metrics(reps: int) -> ModeMetrics:
@@ -108,3 +115,122 @@ def test_render_markdown_and_to_json_dict_include_accuracy_when_labeled() -> Non
     assert json.loads(json.dumps(payload))["accuracy"] == expected_accuracy
     assert "Exact Match" not in unlabeled_md
     assert to_json_dict(unlabeled_report)["accuracy"]["labeled_cases"] == 0.0
+
+
+def _rule(flexed: float, partial: float, extended: float) -> RepRule:
+    return RepRule(
+        joint=("shoulder", "elbow", "wrist"),
+        start="extended",
+        first_phase="eccentric",
+        extended_deg=extended,
+        flexed_deg=flexed,
+        partial_deg=partial,
+        partial_mistake_code=None,
+    )
+
+
+@pytest.mark.tc("ACAL-01")
+def test_compute_angle_stats_with_outliers_filters_and_computes_percentiles() -> None:
+    angles = [*np.linspace(75.0, 175.0, 100).tolist(), -5.0, 190.0, float("nan")]
+
+    stats = compute_angle_stats(angles)
+
+    assert stats == AngleStats(
+        count=100,
+        min_deg=75.0,
+        p5=80.0,
+        p10=85.0,
+        p50=125.0,
+        p90=165.0,
+        p95=170.0,
+        max_deg=175.0,
+    )
+
+
+@pytest.mark.tc("ACAL-02")
+def test_compute_angle_stats_with_empty_or_non_finite_returns_none() -> None:
+    assert compute_angle_stats([]) is None
+    assert compute_angle_stats([float("nan"), float("nan")]) is None
+    assert compute_angle_stats([float("inf"), float("-inf"), float("nan")]) is None
+    assert compute_angle_stats([-1.0, 181.0]) is None
+
+
+@pytest.mark.tc("ACAL-03")
+def test_suggest_rep_thresholds_pushup_tight_rule_flags_adjustment() -> None:
+    cycle = [*np.linspace(156.0, 72.0, 30).tolist(), *np.linspace(72.0, 156.0, 30).tolist()]
+    series_list = [cycle, cycle]
+    rule = _rule(flexed=90.0, partial=120.0, extended=160.0)
+
+    suggestion = suggest_rep_thresholds(series_list, rule)
+
+    assert suggestion is not None
+    assert (
+        suggestion.stats.count,
+        suggestion.suggested_flexed,
+        suggestion.suggested_partial,
+        suggestion.suggested_extended,
+    ) == (120, 85, 114, 143)
+    assert suggestion.suggested_extended <= 155
+    assert suggestion.suggested_flexed < suggestion.suggested_partial < suggestion.suggested_extended
+    assert (suggestion.delta_flexed, suggestion.delta_extended) == (-5.0, -17.0)
+    assert suggestion.needs_adjustment is True
+
+
+@pytest.mark.tc("ACAL-04")
+def test_suggest_rep_thresholds_squat_well_matched_rule_needs_no_adjustment() -> None:
+    full = np.linspace(75.0, 175.0, 100).tolist()
+    series_list = [full[:50], full[50:]]
+    rule = _rule(flexed=90.0, partial=130.0, extended=160.0)
+
+    suggestion = suggest_rep_thresholds(series_list, rule)
+
+    assert suggestion is not None
+    assert (
+        suggestion.stats.count,
+        suggestion.suggested_flexed,
+        suggestion.suggested_partial,
+        suggestion.suggested_extended,
+    ) == (100, 90, 125, 160)
+    assert (suggestion.delta_flexed, suggestion.delta_extended) == (0.0, 0.0)
+    assert abs(suggestion.delta_flexed) < 5
+    assert abs(suggestion.delta_extended) < 5
+    assert suggestion.needs_adjustment is False
+
+
+@pytest.mark.tc("ACAL-05")
+def test_suggest_rep_thresholds_insufficient_samples_or_range_returns_none() -> None:
+    rule = _rule(flexed=90.0, partial=120.0, extended=160.0)
+    too_few_valid = [*np.linspace(60.0, 170.0, 14).tolist(), float("nan"), 200.0, -10.0]
+    standing_still = np.linspace(165.0, 175.0, 60).tolist()
+
+    assert suggest_rep_thresholds([too_few_valid], rule) is None
+    assert suggest_rep_thresholds([standing_still], rule) is None
+    assert suggest_rep_thresholds([], rule) is None
+
+
+@pytest.mark.tc("ACAL-06")
+def test_suggest_rep_thresholds_extreme_angles_clamps_safely_within_bounds() -> None:
+    extreme_series = [[0.0] * 50 + [180.0] * 50]
+    rule = _rule(flexed=90.0, partial=120.0, extended=160.0)
+
+    zero_margin = suggest_rep_thresholds(extreme_series, rule, margin_deg=0.0)
+    large_margin = suggest_rep_thresholds(extreme_series, rule, margin_deg=60.0)
+
+    assert zero_margin is not None
+    assert (
+        zero_margin.suggested_flexed,
+        zero_margin.suggested_partial,
+        zero_margin.suggested_extended,
+    ) == (5, 90, 175)
+    assert 0 <= zero_margin.suggested_flexed < zero_margin.suggested_partial < zero_margin.suggested_extended <= 180
+
+    assert large_margin is not None
+    assert (
+        large_margin.suggested_flexed,
+        large_margin.suggested_partial,
+        large_margin.suggested_extended,
+    ) == (60, 90, 120)
+    assert 0 <= large_margin.suggested_flexed < large_margin.suggested_partial < large_margin.suggested_extended <= 180
+
+    assert suggest_rep_thresholds(extreme_series, rule, margin_deg=85.0) is None
+    assert suggest_rep_thresholds(extreme_series, rule, margin_deg=200.0) is None
