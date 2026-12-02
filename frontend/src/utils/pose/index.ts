@@ -15,7 +15,8 @@ export {
   validatePoseRules,
 } from './rules';
 export type { AiTrainerCandidate } from './rules';
-export { checkPose } from './check';
+export { checkPose, evaluateChecks } from './check';
+export type { MeasureFn } from './check';
 export { createRepCounter, phaseOf } from './rep-counter';
 export type { RepCounter } from './rep-counter';
 export { correctFormPct, summarizeTempo } from './tempo';

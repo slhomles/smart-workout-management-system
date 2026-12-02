@@ -1,16 +1,22 @@
+import { createPoseSession } from '@/screens/ai-trainer/pose-session';
+import type { PoseFrame } from '@/types/ai-trainer';
 import {
   angleDeg,
   createPoseStabilizer,
   DEFAULT_STABILIZER_CONFIG,
+  evaluateChecks,
   LANDMARK_INDEX,
   measureJoint,
+  type FormCheck,
+  type JointMeasurement,
   type JointTriple,
   type Landmark,
   type PoseViolation,
   type RepEvent,
   type Side,
 } from '@/utils/pose';
-import { px, sq, withVisibility } from '../test-utils/fe-ai-trainer-pose-data';
+import { px, sq, TR, withVisibility } from '../test-utils/fe-ai-trainer-pose-data';
+import { buildDropoutSquatSequence, buildNoisySquatSequence } from '../test-utils/fe-pose-stabilizer-data';
 
 const LEG: JointTriple = ['hip', 'knee', 'ankle'];
 const MIN_VISIBILITY = 0.5;
@@ -587,5 +593,206 @@ describe('PoseStabilizer.debounceViolations, filterReps, reset (spec fe-pose-sta
         expect(vA).toEqual([violation]);
       }
     });
+  });
+});
+
+function runPoseSession(
+  frames: readonly PoseFrame[],
+  stoppedAtMs: number,
+  opts: Parameters<typeof createPoseSession>[0],
+) {
+  const session = createPoseSession(opts);
+  const frameResults = frames.map((frame) => session.processFrame(frame));
+  return { frameResults, result: session.finish(stoppedAtMs) };
+}
+
+describe('evaluateChecks (spec fe-pose-stabilizer §2.1, §2.3)', () => {
+  const CHECKS: readonly FormCheck[] = [
+    {
+      mistake_code: 'SQUAT_BACK_ROUNDING',
+      joint: ['shoulder', 'hip', 'knee'],
+      min_deg: 40,
+      max_deg: null,
+      phases: ['eccentric', 'bottom', 'concentric'],
+      severity: 'critical',
+    },
+    {
+      mistake_code: 'TEST_TOP_MAX',
+      joint: ['shoulder', 'elbow', 'wrist'],
+      min_deg: null,
+      max_deg: 90,
+      phases: ['top'],
+      severity: 'warning',
+    },
+  ];
+
+  it('FPST-12 evaluateChecks trả [] khi phase null và bỏ qua check khác phase mà không gọi measureFn', () => {
+    const measureFn = jest.fn<JointMeasurement | null, [JointTriple]>(() => ({ side: 'left', angle_deg: 20 }));
+
+    expect(evaluateChecks(CHECKS, null, measureFn)).toEqual([]);
+    expect(measureFn).not.toHaveBeenCalled();
+
+    // Pha 'top' chỉ khớp TEST_TOP_MAX → không gọi measureFn cho SQUAT_BACK_ROUNDING.
+    measureFn.mockReturnValue({ side: 'right', angle_deg: 95 });
+    const topViolations = evaluateChecks(CHECKS, 'top', measureFn);
+    expect(measureFn).toHaveBeenCalledTimes(1);
+    expect(measureFn).toHaveBeenCalledWith(['shoulder', 'elbow', 'wrist']);
+    expect(topViolations).toEqual([
+      {
+        mistake_code: 'TEST_TOP_MAX',
+        severity: 'warning',
+        joint: ['shoulder', 'elbow', 'wrist'],
+        side: 'right',
+        measured_angle_deg: 95,
+      },
+    ]);
+    expect(topViolations[0]?.joint).not.toBe(CHECKS[1]?.joint);
+  });
+
+  it('FPST-12 evaluateChecks bỏ qua góc bằng ngưỡng hoặc null và giữ đúng thứ tự checks', () => {
+    const bothPhaseChecks: readonly FormCheck[] = [
+      { ...CHECKS[0]!, phases: ['bottom'] },
+      { ...CHECKS[1]!, phases: ['bottom'] },
+    ];
+    // Bằng ngưỡng (40 và 90) không vi phạm.
+    const atBoundary = jest.fn<JointMeasurement | null, [JointTriple]>((joint) =>
+      joint[1] === 'hip' ? { side: 'left', angle_deg: 40 } : { side: 'left', angle_deg: 90 },
+    );
+    expect(evaluateChecks(bothPhaseChecks, 'bottom', atBoundary)).toEqual([]);
+
+    // Góc null không vi phạm.
+    expect(evaluateChecks(bothPhaseChecks, 'bottom', () => null)).toEqual([]);
+
+    // Cả hai vi phạm giữ nguyên thứ tự checks.
+    const bothViolated = evaluateChecks(bothPhaseChecks, 'bottom', (joint) =>
+      joint[1] === 'hip' ? { side: 'left', angle_deg: 35.5 } : { side: 'right', angle_deg: 102.25 },
+    );
+    expect(bothViolated).toEqual([
+      {
+        mistake_code: 'SQUAT_BACK_ROUNDING',
+        severity: 'critical',
+        joint: ['shoulder', 'hip', 'knee'],
+        side: 'left',
+        measured_angle_deg: 35.5,
+      },
+      {
+        mistake_code: 'TEST_TOP_MAX',
+        severity: 'warning',
+        joint: ['shoulder', 'elbow', 'wrist'],
+        side: 'right',
+        measured_angle_deg: 102.25,
+      },
+    ]);
+  });
+});
+
+describe('createPoseSession tích hợp stabilizer & use3d (spec fe-pose-stabilizer §2.3, §5)', () => {
+  it('FPST-12 stress nhiễu 30fps (5 rep + Gaussian ±9° + 6 spike ±50° + 1 khung gù giả): stabilizer đếm đúng 5 rep và 100% đúng form', () => {
+    const seq = buildNoisySquatSequence();
+    expect(seq.spikeIndices).toHaveLength(6);
+
+    const stabilized = runPoseSession(seq.frames, seq.stoppedAtMs, {
+      rule: TR,
+      minVisibility: MIN_VISIBILITY,
+      stabilizer: true,
+    });
+    expect(stabilized.result.rep_count).toBe(5);
+    expect(stabilized.result.rep_events).toHaveLength(5);
+    expect(stabilized.result.rep_events.map((rep) => rep.rep_no)).toEqual([1, 2, 3, 4, 5]);
+    expect(stabilized.result.correct_form_pct).toBe(100);
+    expect(stabilized.result.violating_frames).toBe(0);
+    expect(stabilized.result.issues.map((issue) => issue.mistake_code)).not.toContain('SQUAT_BACK_ROUNDING');
+    expect(stabilized.result.issues).toEqual([]);
+
+    const raw = runPoseSession(seq.frames, seq.stoppedAtMs, {
+      rule: TR,
+      minVisibility: MIN_VISIBILITY,
+      stabilizer: false,
+    });
+    expect(raw.result.rep_count).not.toBe(5);
+    expect(raw.result.correct_form_pct).toBeLessThan(100);
+    expect(raw.result.issues.map((issue) => issue.mistake_code)).toContain('SQUAT_BACK_ROUNDING');
+  });
+
+  it('FPST-12 lọc rep nhiễu quá ngắn (< minRepMs) không tăng rep_count, không trả completed_rep/partial và đánh số lại rep sau', () => {
+    // Khung thưa >= 500ms sẽ reset bộ lọc góc để điều khiển góc chính xác, sau đó tạo 1 rep rất ngắn (100ms < 400ms)
+    // rồi 1 rep hợp lệ (800ms >= 400ms).
+    const frames: PoseFrame[] = [
+      sq(0, 170, 170),
+      // Rep nhiễu thiếu biên độ kéo dài 100ms (< minRepMs 400ms):
+      sq(600, 125, 170),
+      sq(700, 170, 170),
+      // Rep hợp lệ kéo dài 1000ms (>= 400ms):
+      sq(1300, 140, 170),
+      sq(1800, 90, 170),
+      sq(2300, 170, 170),
+    ];
+    const { frameResults, result } = runPoseSession(frames, 2500, {
+      rule: TR,
+      minVisibility: MIN_VISIBILITY,
+      stabilizer: { ...DEFAULT_STABILIZER_CONFIG, emaAlpha: 1, medianWindow: 1, minRepMs: 400 },
+    });
+
+    // Ở khung t=700ms: rep nhiễu 100ms bị lọc → không tăng rep_count, không có completed_rep hay partial_mistake_code.
+    expect(frameResults[2]?.rep_count).toBe(0);
+    expect(frameResults[2]?.completed_rep).toBeNull();
+    expect(frameResults[2]?.partial_mistake_code).toBeNull();
+    expect(frameResults[2]?.last_rep).toBeNull();
+
+    // Ở khung t=2300ms: rep hợp lệ được đánh lại rep_no = 1.
+    expect(frameResults[5]?.rep_count).toBe(1);
+    expect(frameResults[5]?.completed_rep?.rep_no).toBe(1);
+    expect(frameResults[5]?.last_rep?.rep_no).toBe(1);
+
+    expect(result.rep_count).toBe(1);
+    expect(result.rep_events.map((rep) => rep.rep_no)).toEqual([1]);
+    expect(result.issues).toEqual([]);
+  });
+
+  it('FPST-13 mất 20% khung + 1 đoạn gù lưng thật 300ms: stabilizer đếm đúng 4 rep và ghi đúng 1 issue SQUAT_BACK_ROUNDING', () => {
+    const seq = buildDropoutSquatSequence();
+    const dropRatio = seq.droppedCount / seq.frames.length;
+    expect(dropRatio).toBeGreaterThanOrEqual(0.15);
+    expect(dropRatio).toBeLessThanOrEqual(0.25);
+    expect(seq.roundingDurationMs).toBeGreaterThanOrEqual(300);
+
+    const { result } = runPoseSession(seq.frames, seq.stoppedAtMs, {
+      rule: TR,
+      minVisibility: MIN_VISIBILITY,
+      stabilizer: true,
+    });
+
+    expect(result.rep_count).toBe(4);
+    expect(result.rep_events).toHaveLength(4);
+    expect(result.rep_events.map((rep) => rep.rep_no)).toEqual([1, 2, 3, 4]);
+    const backRoundingIssues = result.issues.filter((issue) => issue.mistake_code === 'SQUAT_BACK_ROUNDING');
+    expect(backRoundingIssues).toHaveLength(1);
+    expect(backRoundingIssues[0]?.rep_no).toBe(seq.roundingRepNo);
+    expect(result.correct_form_pct).not.toBeNull();
+    expect(result.correct_form_pct ?? 100).toBeLessThan(100);
+  });
+
+  it('FPST-13 tuỳ chọn use3d truyền qua createPoseSession đo góc 3D đúng và fallback an toàn khi thiếu z', () => {
+    // Dựng khung 3D: trên 2D góc gối ~174° (vùng at_start >= 160°), nhưng có z làm góc 3D ~116.5° (moving_out).
+    const make3dFrame = (tMs: number, ankleZ: number): PoseFrame => {
+      const landmarks: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0, y: 0, visibility: 0.1 }));
+      landmarks[LANDMARK_INDEX.shoulder.left] = { x: 0.2, y: 0.2, z: 0, visibility: 0.9 };
+      landmarks[LANDMARK_INDEX.hip.left] = { x: 0.2, y: 0.5, z: 0, visibility: 0.9 };
+      landmarks[LANDMARK_INDEX.knee.left] = { x: 0.4, y: 0.5, z: 0, visibility: 0.9 };
+      landmarks[LANDMARK_INDEX.ankle.left] = { x: 0.6, y: 0.52, z: ankleZ, visibility: 0.9 };
+      return { t_ms: tMs, landmarks, width: 1000, height: 1000 };
+    };
+
+    const session2d = createPoseSession({ rule: TR, minVisibility: MIN_VISIBILITY, use3d: false });
+    expect(session2d.processFrame(make3dFrame(0, 0)).state).toBe('at_start');
+    // Trong 2D bỏ qua z nên góc vẫn ~174° → ở nguyên at_start.
+    expect(session2d.processFrame(make3dFrame(600, 0.4)).state).toBe('at_start');
+
+    const session3d = createPoseSession({ rule: TR, minVisibility: MIN_VISIBILITY, use3d: true, stabilizer: true });
+    expect(session3d.processFrame(make3dFrame(0, 0)).state).toBe('at_start');
+    // Trong 3D góc tụt xuống ~116.5° (< 160°) → chuyển sang moving_out.
+    expect(session3d.processFrame(make3dFrame(600, 0.4)).state).toBe('moving_out');
+    // Thiếu z (khung sq chỉ có x, y) vẫn fallback 2D bình thường.
+    expect(session3d.processFrame(sq(1200, 170, 170)).is_body_visible).toBe(true);
   });
 });
