@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
+import argparse
+import json
+import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from itertools import chain
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from app.video_worker.rules import RepRule
+from app.eval.benchmark import _extract_detections, _load_manifest, _resolve_pose_weights, _select_pose
+from app.eval.fetch_samples import DEFAULT_DATASETS_DIR
+from app.video_worker.geometry import measure_joint
+from app.video_worker.rules import PoseRules, RepRule, load_pose_rules
+from app.video_worker.tracker import SubjectTracker
 
 MIN_ANGLE_DEG = 0.0
 MAX_ANGLE_DEG = 180.0
@@ -197,3 +206,95 @@ def calibration_to_json_dict(
 ) -> dict[str, Any]:
     """Chuyển kết quả hiệu chỉnh sang dict tuần tự hoá JSON."""
     return {"margin_deg": margin_deg, "exercises": [_exercise_to_dict(item) for item in results]}
+
+
+@lru_cache(maxsize=1)
+def _pose_model() -> Any:
+    # Nạp YOLOv8-Pose lười để CI nhẹ không cần ultralytics ở cấp module.
+    from ultralytics import YOLO
+
+    return YOLO(_resolve_pose_weights())
+
+
+def _angles_from_detections(
+    detections: Sequence[tuple[np.ndarray, np.ndarray | None]],
+    joint: Sequence[str],
+    min_visibility: float,
+) -> list[float]:
+    tracker = SubjectTracker()
+    angles: list[float] = []
+    for people, boxes in detections:
+        measure = measure_joint(_select_pose(people, boxes, tracker), joint, min_visibility)
+        if measure is not None:
+            angles.append(measure.angle_deg)
+    return angles
+
+
+def extract_rep_angles(
+    video_path: Path, joint: Sequence[str], min_visibility: float, max_frames: int = 0
+) -> list[float]:
+    """Trích chuỗi góc khớp rep (độ) của người tập chính trong video bằng YOLOv8-Pose (nạp lười)."""
+    _, detections, _ = _extract_detections(_pose_model(), video_path, max_frames=max_frames)
+    return _angles_from_detections(detections, joint, min_visibility)
+
+
+def _collect_series(
+    pose_dir: Path, entries: Sequence[dict[str, Any]], rules: PoseRules, max_frames: int
+) -> dict[str, list[list[float]]]:
+    series: dict[str, list[list[float]]] = {}
+    for entry in entries:
+        video_path = pose_dir / entry["file"]
+        slug = entry["exercise_slug"]
+        if not video_path.is_file() or slug not in rules.exercises:
+            continue
+        joint = rules.exercises[slug].rep.joint
+        series.setdefault(slug, []).append(extract_rep_angles(video_path, joint, rules.min_visibility, max_frames))
+    return series
+
+
+def run_calibration(
+    datasets_dir: Path, margin_deg: float = DEFAULT_MARGIN_DEG, max_frames: int = 0
+) -> list[ExerciseCalibration]:
+    """Đọc `pose-references/manifest.json`, gom video theo bài và đề xuất ngưỡng; chỉ đọc, không sửa pose-rules.json."""
+    pose_dir = datasets_dir / "pose-references"
+    entries = _load_manifest(pose_dir / "manifest.json", "videos")
+    rules = load_pose_rules()
+    series = _collect_series(pose_dir, entries, rules, max_frames)
+    return [
+        ExerciseCalibration(slug, rules.exercises[slug].rep, suggest_rep_thresholds(s, rules.exercises[slug].rep, margin_deg))
+        for slug, s in series.items()
+    ]
+
+
+def _write_text(path: Path | None, content: str) -> None:
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Đề xuất ngưỡng góc pose-rules.json từ video thật (chỉ đọc).")
+    parser.add_argument("--datasets-dir", type=Path, default=DEFAULT_DATASETS_DIR)
+    parser.add_argument("--margin-deg", type=float, default=DEFAULT_MARGIN_DEG)
+    parser.add_argument("--max-frames", type=int, default=0, help="Giới hạn số frame/clip (0 = toàn bộ)")
+    parser.add_argument("--out-md", type=Path, default=None)
+    parser.add_argument("--out-json", type=Path, default=None)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI `python -m app.eval.calibrate`: in báo cáo gợi ý ngưỡng, tuỳ chọn ghi --out-md/--out-json."""
+    args = _build_parser().parse_args(argv)
+    results = run_calibration(args.datasets_dir, args.margin_deg, args.max_frames)
+    md = render_calibration_markdown(results, args.margin_deg)
+    sys.stdout.write(md)
+    _write_text(args.out_md, md)
+    if args.out_json is not None:
+        payload = json.dumps(calibration_to_json_dict(results, args.margin_deg), indent=2, ensure_ascii=False) + "\n"
+        _write_text(args.out_json, payload)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

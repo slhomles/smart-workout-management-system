@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import ast
 import json
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 
+import app.eval
+from app.eval import calibrate
 from app.eval.calibrate import (
     AngleStats,
     ExerciseCalibration,
@@ -23,7 +28,9 @@ from app.eval.report import (
     render_markdown,
     to_json_dict,
 )
-from app.video_worker.rules import RepRule
+from app.video_worker.rules import POSE_RULES_PATH, RepRule, load_pose_rules
+from tests.test_eval_utils import HEAVY_ROOTS, _top_level_imports
+from tests.test_video_worker_rules import KP
 
 
 def _metrics(reps: int) -> ModeMetrics:
@@ -348,3 +355,214 @@ def test_render_calibration_markdown_with_empty_results_renders_empty_table_and_
         in lines
     )
     assert "- **Tổng hợp:** 0 cần chỉnh, 0 giữ nguyên, 0 thiếu dữ liệu/biên độ" in lines
+
+
+def _forbid_pose_model() -> Any:
+    raise AssertionError("không được nạp YOLO")
+
+
+def _cli_angle_series() -> dict[str, list[float]]:
+    return {
+        "push-up__a.mp4": [float(x) for x in np.linspace(72, 156, 30)],
+        "push-up__b.mp4": [float(x) for x in np.linspace(75, 150, 20)],
+        "barbell-back-squat__a.mp4": [float(x) for x in np.linspace(80, 170, 40)],
+        "walking-lunge__a.mp4": [168.0 + (i % 3) for i in range(20)],
+    }
+
+
+def _write_cli_dataset(tmp_path: Path, videos: list[dict[str, Any]], skip_files: set[str] | None = None) -> Path:
+    datasets = tmp_path / "datasets"
+    pose_dir = datasets / "pose-references"
+    pose_dir.mkdir(parents=True)
+    (pose_dir / "manifest.json").write_text(json.dumps({"version": 1, "videos": videos}), encoding="utf-8")
+    skipped = skip_files or set()
+    for entry in videos:
+        if entry["file"] not in skipped:
+            (pose_dir / entry["file"]).write_bytes(b"mp4")
+    return datasets
+
+
+def _assert_cli_markdown(md: str, expected_md: str) -> None:
+    lines = md.splitlines()
+    rows = {line.split("`")[1]: line for line in lines if line.startswith("| `")}
+    assert lines[0] == "# Smart Workout AI — Pose Threshold Calibration Report"
+    assert "- **Margin:** `4.0°`" in lines
+    assert (
+        rows["push-up"].startswith("| `push-up` | `shoulder-elbow-wrist` | 50 | 80.5 / 146.2 |"),
+        "| 85 / 114 / 142 |" in rows["push-up"],
+        rows["barbell-back-squat"].startswith("| `barbell-back-squat` | `hip-knee-ankle` | 40 | 89.0 / 161.0 |"),
+        "| 93 / 125 / 157 |" in rows["barbell-back-squat"],
+        rows["walking-lunge"].endswith("| INSUFFICIENT DATA |"),
+    ) == (True, True, True, True, True)
+    assert md == expected_md
+
+
+def _assert_cli_json(payload: dict[str, Any], expected_payload: dict[str, Any]) -> None:
+    rules = load_pose_rules()
+    exercises = {e["exercise_slug"]: e for e in payload["exercises"]}
+    pu_s = exercises["push-up"]["suggestion"]
+    sq_s = exercises["barbell-back-squat"]["suggestion"]
+    slugs = ["push-up", "barbell-back-squat", "walking-lunge"]
+
+    assert (payload["margin_deg"], [e["exercise_slug"] for e in payload["exercises"]]) == (4.0, slugs)
+    assert (
+        (pu_s["suggested_flexed"], pu_s["suggested_partial"], pu_s["suggested_extended"], pu_s["stats"]["count"]),
+        (sq_s["suggested_flexed"], sq_s["suggested_partial"], sq_s["suggested_extended"], sq_s["stats"]["count"]),
+        exercises["walking-lunge"]["suggestion"],
+    ) == ((85, 114, 142, 50), (93, 125, 157, 40), None)
+    expected_currents = {
+        slug: {
+            "flexed_deg": rules.exercises[slug].rep.flexed_deg,
+            "partial_deg": rules.exercises[slug].rep.partial_deg,
+            "extended_deg": rules.exercises[slug].rep.extended_deg,
+        }
+        for slug in slugs
+    }
+    assert {slug: exercises[slug]["current"] for slug in slugs} == expected_currents
+    assert payload == expected_payload
+
+
+def _cli_full_manifest() -> list[dict[str, Any]]:
+    return [
+        {"id": "pu1", "file": "push-up__a.mp4", "exercise_slug": "push-up", "expected_reps": 5},
+        {"id": "sq1", "file": "barbell-back-squat__a.mp4", "exercise_slug": "barbell-back-squat"},
+        {"id": "pu2", "file": "push-up__b.mp4", "exercise_slug": "push-up"},
+        {"id": "gone", "file": "missing.mp4", "exercise_slug": "push-up"},
+        {"id": "odd", "file": "unknown.mp4", "exercise_slug": "not-a-rule-slug"},
+        {"id": "ln1", "file": "walking-lunge__a.mp4", "exercise_slug": "walking-lunge"},
+    ]
+
+
+def _expected_cli_calibrations(series_map: dict[str, list[float]]) -> list[ExerciseCalibration]:
+    rules = load_pose_rules()
+    grouped = (
+        ("push-up", [series_map["push-up__a.mp4"], series_map["push-up__b.mp4"]]),
+        ("barbell-back-squat", [series_map["barbell-back-squat__a.mp4"]]),
+        ("walking-lunge", [series_map["walking-lunge__a.mp4"]]),
+    )
+    return [
+        ExerciseCalibration(slug, rules.exercises[slug].rep, suggest_rep_thresholds(series, rules.exercises[slug].rep, 4.0))
+        for slug, series in grouped
+    ]
+
+
+@pytest.mark.tc("ACAL-11")
+def test_main_cli_with_output_files_writes_reports_without_modifying_pose_rules(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    datasets = _write_cli_dataset(tmp_path, _cli_full_manifest(), skip_files={"missing.mp4"})
+    series_map = _cli_angle_series()
+    calls: list[tuple[str, tuple[str, ...], float, int]] = []
+
+    def fake_extract(video_path: Path, joint: tuple[str, ...], min_visibility: float, max_frames: int = 0) -> list[float]:
+        calls.append((video_path.name, tuple(joint), min_visibility, max_frames))
+        return series_map[video_path.name]
+
+    monkeypatch.setattr(calibrate, "extract_rep_angles", fake_extract)
+    monkeypatch.setattr(calibrate, "_pose_model", _forbid_pose_model)
+    before = (POSE_RULES_PATH.read_bytes(), POSE_RULES_PATH.stat().st_mtime_ns)
+    out_md, out_json = tmp_path / "out" / "calibration.md", tmp_path / "out" / "calibration.json"
+
+    rc = calibrate.main([
+        "--datasets-dir", str(datasets), "--margin-deg", "4.0", "--max-frames", "12",
+        "--out-md", str(out_md), "--out-json", str(out_json),
+    ])
+
+    rules = load_pose_rules()
+    expected_items = _expected_cli_calibrations(series_map)
+    md, payload = out_md.read_text(encoding="utf-8"), json.loads(out_json.read_text(encoding="utf-8"))
+    assert (rc, md) == (0, capsys.readouterr().out)
+    assert calls == [
+        ("push-up__a.mp4", rules.exercises["push-up"].rep.joint, rules.min_visibility, 12),
+        ("barbell-back-squat__a.mp4", rules.exercises["barbell-back-squat"].rep.joint, rules.min_visibility, 12),
+        ("push-up__b.mp4", rules.exercises["push-up"].rep.joint, rules.min_visibility, 12),
+        ("walking-lunge__a.mp4", rules.exercises["walking-lunge"].rep.joint, rules.min_visibility, 12),
+    ]
+    _assert_cli_markdown(md, render_calibration_markdown(expected_items, 4.0))
+    _assert_cli_json(payload, calibration_to_json_dict(expected_items, 4.0))
+    assert (POSE_RULES_PATH.read_bytes(), POSE_RULES_PATH.stat().st_mtime_ns) == before
+
+
+@pytest.mark.tc("ACAL-11")
+def test_main_cli_without_output_flags_prints_default_margin_and_writes_no_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    videos = [{"id": "pu1", "file": "push-up__a.mp4", "exercise_slug": "push-up"}]
+    datasets = _write_cli_dataset(tmp_path, videos)
+    series_map = _cli_angle_series()
+
+    def fake_extract(video_path: Path, joint: tuple[str, ...], min_visibility: float, max_frames: int = 0) -> list[float]:
+        return series_map[video_path.name]
+
+    monkeypatch.setattr(calibrate, "extract_rep_angles", fake_extract)
+    monkeypatch.setattr(calibrate, "_pose_model", _forbid_pose_model)
+
+    rc = calibrate.main(["--datasets-dir", str(datasets)])
+
+    stdout = capsys.readouterr().out
+    assert rc == 0
+    assert "| `push-up` |" in stdout
+    assert "- **Margin:** `5.0°`" in stdout
+    assert sorted(p.name for p in tmp_path.rglob("*") if p.suffix in {".md", ".json"}) == ["manifest.json"]
+
+
+def test_extract_rep_angles_skips_empty_and_low_confidence_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    sentinel = object()
+    box = np.array([[200.0, 240.0, 80.0, 160.0]])
+    detections: list[tuple[np.ndarray, np.ndarray | None]] = [
+        (np.stack([KP(90.0)]), box),
+        (np.zeros((0, 17, 3)), None),
+        (np.stack([KP(120.0, conf=0.2)]), box),
+        (np.stack([KP(135.5)]), np.array([[202.0, 241.0, 80.0, 160.0]])),
+    ]
+    recorded: list[tuple[Any, Path, int]] = []
+
+    def fake_extract(
+        model: Any,
+        video_path: Path,
+        max_frames: int = 0,
+    ) -> tuple[float, list[tuple[np.ndarray, np.ndarray | None]], float]:
+        recorded.append((model, video_path, max_frames))
+        return 30.0, detections, 1.0
+
+    monkeypatch.setattr(calibrate, "_pose_model", lambda: sentinel)
+    monkeypatch.setattr(calibrate, "_extract_detections", fake_extract)
+
+    angles = calibrate.extract_rep_angles(Path("clip.mp4"), ("hip", "knee", "ankle"), 0.5, max_frames=7)
+
+    assert angles == [90.0, 135.5]
+    assert recorded == [(sentinel, Path("clip.mp4"), 7)]
+
+
+@pytest.mark.tc("ACAL-12")
+def test_eval_package_ast_contains_no_heavy_top_level_imports() -> None:
+    files = sorted(Path(app.eval.__file__).parent.glob("*.py"))
+    assert "calibrate.py" in {f.name for f in files}
+    offenders = {f.name: [m for m in _top_level_imports(f) if m in HEAVY_ROOTS] for f in files}
+    assert {k: v for k, v in offenders.items() if v} == {}
+
+
+@pytest.mark.tc("ACAL-12")
+def test_ast_scanner_detects_top_level_heavy_imports_and_lazy_ultralytics_in_pose_model(tmp_path: Path) -> None:
+    heavy = tmp_path / "heavy.py"
+    heavy.write_text(
+        "import cv2\nfrom torch import nn\n\ndef load():\n    from ultralytics import YOLO\n    return YOLO\n",
+        encoding="utf-8",
+    )
+    found = _top_level_imports(heavy)
+
+    tree = ast.parse(Path(calibrate.__file__).read_text(encoding="utf-8"))
+    ultralytics_funcs = [
+        fn.name
+        for fn in ast.walk(tree)
+        if isinstance(fn, ast.FunctionDef)
+        and any(isinstance(node, ast.ImportFrom) and node.module == "ultralytics" for node in ast.walk(fn))
+    ]
+
+    assert "cv2" in found and "torch" in found
+    assert "ultralytics" not in found
+    assert ultralytics_funcs == ["_pose_model"]
