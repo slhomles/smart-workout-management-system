@@ -1,20 +1,22 @@
 /**
- * Phiên AI của một hiệp (spec fe-ai-trainer §2.5): mỗi khung đo góc khớp, đẩy vào MỘT bộ đếm rep, kiểm luật tư thế,
- * đếm khung đánh giá/vi phạm và ghi lỗi; `finish` gộp thành kết quả hiệp.
+ * Phiên AI của một hiệp (spec fe-ai-trainer §2.5, fe-pose-stabilizer §2.3): mỗi khung đo góc khớp, đẩy vào MỘT
+ * bộ đếm rep, kiểm luật tư thế, tuỳ chọn lọc nhiễu qua `PoseStabilizer` và đo 3D (`use3d`), đếm khung đánh giá/
+ * vi phạm và ghi lỗi; `finish` gộp thành kết quả hiệp.
  * Thời gian chỉ lấy từ `t_ms` của khung (spec §6 ý 5), không dùng `Date.now()`, để test tất định.
  */
 import type { DetectedIssue, FrameResult, PoseFrame, PoseSessionResult } from '@/types/ai-trainer';
 import {
-  checkPose,
   correctFormPct,
   createRepCounter,
-  measureJoint,
+  evaluateChecks,
   POSE_RULES,
   summarizeTempo,
   toPixelLandmarks,
   type ExerciseRule,
   type Landmark,
+  type MeasureFn,
   type Phase,
+  type PoseStabilizer,
   type PoseViolation,
   type RepCounter,
   type RepEvent,
@@ -22,7 +24,14 @@ import {
   type RepUpdate,
 } from '@/utils/pose';
 
-export type PoseSessionOptions = { rule: ExerciseRule; minVisibility?: number };
+import { createFrameMeasurer, resolveStabilizer, type FrameMeasureConfig, type StabilizerOption } from './pose-measure';
+
+export type PoseSessionOptions = {
+  rule: ExerciseRule;
+  minVisibility?: number;
+  stabilizer?: StabilizerOption;
+  use3d?: boolean;
+};
 
 export type PoseSession = {
   processFrame(frame: PoseFrame): FrameResult;
@@ -34,7 +43,8 @@ type CounterSnapshot = { state: RepState; phase: Phase | null; rep_count: number
 
 type SessionContext = {
   rule: ExerciseRule;
-  minVisibility: number;
+  measureConfig: FrameMeasureConfig;
+  stabilizer: PoseStabilizer | null;
   counter: RepCounter;
   t0: number | null;
   snapshot: CounterSnapshot;
@@ -47,10 +57,13 @@ type SessionContext = {
   issueKeys: Set<string>;
 };
 
-function createContext({ rule, minVisibility = POSE_RULES.min_visibility }: PoseSessionOptions): SessionContext {
+function createContext(options: PoseSessionOptions): SessionContext {
+  const { rule, minVisibility = POSE_RULES.min_visibility, use3d = false } = options;
+  const stabilizer = resolveStabilizer(options.stabilizer);
   return {
     rule,
-    minVisibility,
+    measureConfig: { stabilizer, minVisibility, use3d },
+    stabilizer,
     counter: createRepCounter(rule.rep),
     t0: null,
     snapshot: { state: 'idle', phase: null, rep_count: 0 },
@@ -68,8 +81,13 @@ function pixelLandmarks(frame: PoseFrame): Landmark[] {
   return toPixelLandmarks(frame.landmarks, frame.width, frame.height);
 }
 
+function effectiveReps(ctx: SessionContext): RepEvent[] {
+  const raw = ctx.counter.getReps();
+  return ctx.stabilizer === null ? raw : ctx.stabilizer.filterReps(raw);
+}
+
 function lastRep(ctx: SessionContext): RepEvent | null {
-  return ctx.counter.getReps().at(-1) ?? null;
+  return effectiveReps(ctx).at(-1) ?? null;
 }
 
 function hiddenFrameResult(ctx: SessionContext): FrameResult {
@@ -91,9 +109,9 @@ function recordIssue(ctx: SessionContext, issue: DetectedIssue): void {
   ctx.issues.push(issue);
 }
 
-/** Vi phạm thuộc rep đang làm (`rep_count + 1`), ghi ở khung đầu tiên gặp cặp đó. */
-function recordViolations(ctx: SessionContext, violations: PoseViolation[], update: RepUpdate, offsetMs: number): void {
-  const repNo = update.rep_count + 1;
+/** Vi phạm thuộc rep đang làm (`repCount + 1`), ghi ở khung đầu tiên gặp cặp đó. */
+function recordViolations(ctx: SessionContext, violations: PoseViolation[], repCount: number, offsetMs: number): void {
+  const repNo = repCount + 1;
   for (const violation of violations) {
     const { mistake_code, severity, measured_angle_deg } = violation;
     recordIssue(ctx, { mistake_code, rep_no: repNo, offset_ms: offsetMs, severity, measured_angle_deg });
@@ -101,14 +119,18 @@ function recordViolations(ctx: SessionContext, violations: PoseViolation[], upda
 }
 
 /** Rep thiếu biên độ: góc đo là điểm xa nhất đã tới (min khi bắt đầu duỗi, max khi bắt đầu gập). */
-function recordPartialRep(ctx: SessionContext, update: RepUpdate, offsetMs: number): void {
-  const rep = update.completed_rep;
-  if (update.partial_mistake_code === null || rep === null) return;
+function recordPartialRep(
+  ctx: SessionContext,
+  completedRep: RepEvent | null,
+  partialMistakeCode: string | null,
+  offsetMs: number,
+): void {
+  if (partialMistakeCode === null || completedRep === null) return;
   const isExtendedStart = ctx.rule.rep.start === 'extended';
-  const measured = isExtendedStart ? rep.min_joint_angle_deg : rep.max_joint_angle_deg;
+  const measured = isExtendedStart ? completedRep.min_joint_angle_deg : completedRep.max_joint_angle_deg;
   recordIssue(ctx, {
-    mistake_code: update.partial_mistake_code,
-    rep_no: rep.rep_no,
+    mistake_code: partialMistakeCode,
+    rep_no: completedRep.rep_no,
     offset_ms: offsetMs,
     severity: 'warning',
     measured_angle_deg: measured,
@@ -129,21 +151,36 @@ function takeNewCodes(ctx: SessionContext, violations: PoseViolation[]): string[
   return fresh;
 }
 
-function processVisibleFrame(ctx: SessionContext, frame: PoseFrame, px: Landmark[], angleDeg: number): FrameResult {
-  ctx.t0 ??= frame.t_ms;
-  const offsetMs = frame.t_ms - ctx.t0;
-  const update = ctx.counter.update({ t_ms: frame.t_ms, angle_deg: angleDeg });
-  const violations = checkPose(ctx.rule, px, update.phase, ctx.minVisibility);
-  ctx.snapshot = { state: update.state, phase: update.phase, rep_count: update.rep_count };
+/** Xác định rep vừa hoàn tất có vượt qua `filterReps` hay không; rep quá ngắn bị lọc trả `null`. */
+function resolveCompletedRep(
+  update: RepUpdate,
+  reps: readonly RepEvent[],
+  prevRepCount: number,
+): { completedRep: RepEvent | null; partialMistakeCode: string | null } {
+  const isNewValidRep = update.completed_rep !== null && reps.length > prevRepCount;
+  if (!isNewValidRep) return { completedRep: null, partialMistakeCode: null };
+  return { completedRep: reps.at(-1) ?? null, partialMistakeCode: update.partial_mistake_code };
+}
+
+function processVisibleFrame(ctx: SessionContext, tMs: number, measure: MeasureFn, angleDeg: number): FrameResult {
+  ctx.t0 ??= tMs;
+  const offsetMs = tMs - ctx.t0;
+  const prevRepCount = ctx.snapshot.rep_count;
+  const update = ctx.counter.update({ t_ms: tMs, angle_deg: angleDeg });
+  const rawViolations = evaluateChecks(ctx.rule.checks, update.phase, measure);
+  const violations = ctx.stabilizer === null ? rawViolations : ctx.stabilizer.debounceViolations(rawViolations, tMs);
+  const reps = effectiveReps(ctx);
+  const { completedRep, partialMistakeCode } = resolveCompletedRep(update, reps, prevRepCount);
+  ctx.snapshot = { state: update.state, phase: update.phase, rep_count: reps.length };
   countFrame(ctx, update.phase, violations);
-  recordViolations(ctx, violations, update, offsetMs);
-  recordPartialRep(ctx, update, offsetMs);
+  recordViolations(ctx, violations, reps.length, offsetMs);
+  recordPartialRep(ctx, completedRep, partialMistakeCode, offsetMs);
   return {
     is_body_visible: true,
     ...ctx.snapshot,
-    completed_rep: update.completed_rep,
-    last_rep: lastRep(ctx),
-    partial_mistake_code: update.partial_mistake_code,
+    completed_rep: completedRep,
+    last_rep: reps.at(-1) ?? null,
+    partial_mistake_code: partialMistakeCode,
     violations,
     new_violation_codes: takeNewCodes(ctx, violations),
   };
@@ -151,10 +188,11 @@ function processVisibleFrame(ctx: SessionContext, frame: PoseFrame, px: Landmark
 
 function processFrame(ctx: SessionContext, frame: PoseFrame): FrameResult {
   const px = pixelLandmarks(frame);
-  const measurement = measureJoint(px, ctx.rule.rep.joint, ctx.minVisibility);
+  const measure = createFrameMeasurer(ctx.measureConfig, px, frame.t_ms);
+  const measurement = measure(ctx.rule.rep.joint);
   // Không đo được khớp: không cập nhật FSM, không đặt t0, không đổi mã vi phạm của khung trước.
   if (measurement === null) return hiddenFrameResult(ctx);
-  return processVisibleFrame(ctx, frame, px, measurement.angle_deg);
+  return processVisibleFrame(ctx, frame.t_ms, measure, measurement.angle_deg);
 }
 
 /** Lỗi của rep chưa hoàn tất lúc dừng không gắn với rep nào (`rep_no` null). */
@@ -167,7 +205,7 @@ function finalIssues(ctx: SessionContext, repCount: number): DetectedIssue[] {
 }
 
 function finish(ctx: SessionContext, stoppedAtMs: number): PoseSessionResult {
-  const repEvents = ctx.counter.getReps();
+  const repEvents = effectiveReps(ctx);
   return {
     rep_count: repEvents.length,
     rep_events: repEvents,

@@ -2,6 +2,9 @@
 export { angleDeg } from './angle';
 export type { AngleOptions } from './angle';
 export { LANDMARK_INDEX, measureJoint, pickSide, toPixelLandmarks } from './landmarks';
+export type { MeasureOptions } from './landmarks';
+export { createPoseStabilizer, DEFAULT_STABILIZER_CONFIG } from './stabilizer';
+export type { PoseStabilizer, StabilizedMeasureInput, StabilizerConfig } from './stabilizer';
 export {
   AI_RULE_SLUGS,
   canUseAiTrainer,
@@ -12,7 +15,8 @@ export {
   validatePoseRules,
 } from './rules';
 export type { AiTrainerCandidate } from './rules';
-export { checkPose } from './check';
+export { checkPose, evaluateChecks } from './check';
+export type { MeasureFn } from './check';
 export { createRepCounter, phaseOf } from './rep-counter';
 export type { RepCounter } from './rep-counter';
 export { correctFormPct, summarizeTempo } from './tempo';

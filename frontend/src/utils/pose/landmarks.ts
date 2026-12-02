@@ -53,12 +53,33 @@ function landmarksOfSide(landmarks: readonly Landmark[], joint: JointTriple, sid
 
 type SideCandidate = { side: Side; triple: LandmarkTriple; score: number };
 
+export type MeasureOptions = { use3d?: boolean };
+
 /** Điểm của một bên = visibility nhỏ nhất của 3 landmark; `null` nếu bên đó không dùng được. */
 function sideCandidate(landmarks: readonly Landmark[], joint: JointTriple, side: Side): SideCandidate | null {
   const triple = landmarksOfSide(landmarks, joint, side);
   if (triple === null) return null;
   const score = Math.min(...triple.map((landmark) => landmark.visibility ?? DEFAULT_VISIBILITY));
   return { side, triple, score };
+}
+
+/** Điểm visibility của một bên cụ thể (`null` nếu bên đó thiếu landmark hoặc toạ độ không hợp lệ). */
+export function sideVisibilityScore(
+  landmarks: readonly Landmark[],
+  joint: JointTriple,
+  side: Side,
+): number | null {
+  return sideCandidate(landmarks, joint, side)?.score ?? null;
+}
+
+function hasFiniteZ(triple: LandmarkTriple): boolean {
+  return triple.every((point) => point.z !== undefined && Number.isFinite(point.z));
+}
+
+/** Tính góc 3D khi `use3d: true` và cả 3 điểm có `z` hữu hạn; ngược lại fallback đo 2D. */
+function computeJointAngle(triple: LandmarkTriple, opts?: MeasureOptions): number | null {
+  const isUse3d = opts?.use3d === true && hasFiniteZ(triple);
+  return angleDeg(triple[0], triple[1], triple[2], isUse3d ? { use3d: true } : undefined);
 }
 
 /** Bên nhìn rõ hơn (bằng nhau chọn `left`); điểm tốt nhất dưới `minVisibility` thì `null` (bằng thì nhận). */
@@ -74,15 +95,30 @@ export function pickSide(landmarks: readonly Landmark[], joint: JointTriple, min
   return chooseSide(landmarks, joint, minVisibility)?.side ?? null;
 }
 
-/** Góc 2D tại khớp giữa của `joint`, đo ở bên do `pickSide` chọn. */
+/** Đo góc tại khớp giữa của `joint` ở một bên cố định (hỗ trợ `use3d` kèm fallback 2D). */
+export function measureJointOnSide(
+  landmarks: readonly Landmark[],
+  joint: JointTriple,
+  side: Side,
+  opts?: MeasureOptions,
+): JointMeasurement | null {
+  const triple = landmarksOfSide(landmarks, joint, side);
+  if (triple === null) return null;
+  const angle = computeJointAngle(triple, opts);
+  if (angle === null) return null;
+  return { side, angle_deg: angle };
+}
+
+/** Góc tại khớp giữa của `joint`, đo ở bên do `pickSide` chọn (mặc định 2D, `use3d: true` có fallback 2D). */
 export function measureJoint(
   landmarks: readonly Landmark[],
   joint: JointTriple,
   minVisibility: number,
+  opts?: MeasureOptions,
 ): JointMeasurement | null {
   const chosen = chooseSide(landmarks, joint, minVisibility);
   if (chosen === null) return null;
-  const angle = angleDeg(...chosen.triple);
+  const angle = computeJointAngle(chosen.triple, opts);
   if (angle === null) return null;
   return { side: chosen.side, angle_deg: angle };
 }
