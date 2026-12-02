@@ -704,6 +704,68 @@
         "be-audit-log"
       ],
       "notes": "Website quản trị. Đọc docs/guides/admin-web-standards.md TOÀN BỘ (§4.1 menu-quyền, §5, §10 UI/UX rút từ ui-ux-pro-max, §10.8 checklist). Chỉ gọi endpoint đã có trong main (backend/app/api/v1/endpoints/, backend/app/schemas/); thiếu thì ghi câu hỏi mở. Dùng component chung của admin-core (PageHeader, DataTable, StatusTag, ConfirmButton, ErrorState, RequirePermission) và thêm đúng 1 dòng vào src/app/features.ts. allow_core_changes: no, allow_new_dependencies: no. Test Vitest + @testing-library/react + msw, ID test case đứng đầu tên test. Feature `audit-log`, menu 'Nhật ký', quyền audit_log:read. Bảng nhật ký (thời gian, người làm, hành động dịch sang tiếng Việt, tài nguyên) lọc theo người làm, hành động, loại tài nguyên, khoảng ngày (trên URL). Xem chi tiết `changes` dạng trước/sau trong Drawer (render text, KHÔNG dùng HTML)."
+    },
+    "fe-pose-stabilizer": {
+      "title": "FE bộ lọc chống nhiễu pose & hỗ trợ đo góc 3D cho camera AI",
+      "target": "frontend",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "phuc",
+      "depends_on": [
+        "fe-pose-logic",
+        "fe-ai-trainer"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-pose-stabilizer.md. Port PoseStabilizer (Median-3 + EMA + gap reset >= 500ms + side hysteresis + debounce vi phạm theo thời gian + lọc rep < 400ms) sang frontend/src/utils/pose/stabilizer.ts, hỗ trợ tuỳ chọn use3d cho measureJoint, tích hợp mặc định vào createTrainerEngine và giữ tương thích 100% mọi test fe-pose-* và fe-ai-trainer-* cũ. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "ai-pose-calibration": {
+      "title": "AI công cụ hiệu chỉnh ngưỡng pose-rules & đo độ chính xác rep",
+      "target": "ai-services",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "ai-video-worker"
+      ],
+      "notes": "Spec viết sẵn: docs/features/ai-pose-calibration.md. Thêm app/eval/calibrate.py thống kê phân vị góc (p5/p10/p50/p90/p95) và đề xuất ngưỡng flexed/partial/extended từ video thật (chỉ gợi ý, không tự sửa pose-rules.json), cùng chỉ số expected_reps MAE & Exact Match % trong app/eval/report.py. Không import cv2/ultralytics/torch ở cấp module. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-camera-framing": {
+      "title": "FE kiểm tra khung hình & hướng dẫn góc quay camera AI",
+      "target": "frontend",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member2",
+      "depends_on": [
+        "fe-pose-stabilizer"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-camera-framing.md. Thêm framing.ts phát hiện no_person / low_visibility / body_clipped / wrong_angle (ngang vs chính diện theo view của bài tập), tích hợp vào alignment.ts, trainer-engine.ts và AligningOverlay.tsx với hướng dẫn tiếng Việt cụ thể, giữ nguyên 100% tương thích ngược AITR-12/AITR-13. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "ai-pose-rules-v2": {
+      "title": "AI engine luật tư thế v2 (segment_tilt, x_alignment, knee_valgus, isometric)",
+      "target": "ai-services",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "phuc",
+      "depends_on": [
+        "ai-pose-calibration"
+      ],
+      "notes": "Spec viết sẵn: docs/features/ai-pose-rules-v2.md. Mở rộng tương thích ngược app/video_worker/{rules,geometry,form_check,analyzer,feedback}.py cho 3 kiểu check mới (segment_tilt, x_alignment, knee_valgus) và chế độ mode='isometric' (Plank), nới AVW-01 thành superset của 6 slug gốc. KHÔNG sửa shared/constants/pose-rules.json trong module này. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-pose-rules-v2": {
+      "title": "FE luật tư thế v2 & mở rộng pose-rules.json lên 15 bài tập",
+      "target": "frontend",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member2",
+      "depends_on": [
+        "fe-camera-framing",
+        "ai-pose-rules-v2"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-pose-rules-v2.md. Đồng bộ engine v2 (segment_tilt, x_alignment, knee_valgus, mode='isometric') sang frontend/src/utils/pose/ và fe-ai-trainer, đồng thời mở rộng shared/constants/pose-rules.json từ 6 lên 15 bài tập (phủ 100% bài supports_ai_tracking=true trong 03_exercises.sql + walking-lunge) với mistake_code khớp đúng DB seed. allow_core_changes: no, allow_new_dependencies: no."
     }
   }
 }
