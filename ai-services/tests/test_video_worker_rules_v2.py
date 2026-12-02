@@ -6,11 +6,19 @@ Số ngưỡng trong fixture chỉ là dữ liệu test giả lập, không ph�
 import copy
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
+import numpy as np
 import pytest
 
+from app.video_worker.geometry import (
+    COCO_KEYPOINT_INDEX,
+    JointMeasure,
+    measure_knee_valgus,
+    measure_segment_tilt,
+    measure_x_alignment,
+)
 from app.video_worker.rules import (
     POSE_RULES_PATH,
     ExerciseRule,
@@ -414,3 +422,289 @@ def test_validate_pose_rules_isometric_invalid_raises_error_at_path(build: Mutat
 
     assert isinstance(error, PoseRulesError)
     assert error.path == expected_path
+
+
+# --- Helper pose cho APRV-05..08 --------------------------------------------------------------------------------
+
+
+def _make_pose(points: Mapping[tuple[str, str], tuple[float, float, float]]) -> np.ndarray:
+    """Dựng mảng COCO-17 `(17, 3)` toàn 0 rồi điền `(x, y, conf)` cho các cặp `(joint, side)` cần test."""
+    pose = np.zeros((17, 3), dtype=np.float64)
+    for (joint, side), coords in points.items():
+        pose[COCO_KEYPOINT_INDEX[joint][side]] = coords
+    return pose
+
+
+# --- APRV-05 & APRV-06: measure_segment_tilt --------------------------------------------------------------------
+
+
+@pytest.mark.tc("APRV-05")
+@pytest.mark.parametrize(
+    ("end_xy", "axis", "expected_deg"),
+    [
+        ((0.0, 100.0), "vertical", 0.0),
+        ((100.0, 100.0), "vertical", 45.0),
+        ((100.0, 0.0), "vertical", 90.0),
+        ((0.0, 100.0), "horizontal", 90.0),
+        ((100.0, 100.0), "horizontal", 45.0),
+        ((100.0, 0.0), "horizontal", 0.0),
+    ],
+    ids=[
+        "vertical-thang-dung",
+        "vertical-nghieng-45",
+        "vertical-nam-ngang",
+        "horizontal-thang-dung",
+        "horizontal-nghieng-45",
+        "horizontal-nam-ngang",
+    ],
+)
+def test_measure_segment_tilt_known_segments_returns_exact_degrees(
+    end_xy: tuple[float, float], axis: str, expected_deg: float
+) -> None:
+    pose = _make_pose({
+        ("shoulder", "left"): (0.0, 0.0, 0.9),
+        ("hip", "left"): (end_xy[0], end_xy[1], 0.9),
+    })
+
+    result = measure_segment_tilt(pose, ("shoulder", "hip"), axis, 0.5)
+
+    assert result == JointMeasure("left", expected_deg)
+
+
+@pytest.mark.tc("APRV-05")
+def test_measure_segment_tilt_right_side_higher_confidence_selects_right() -> None:
+    pose = _make_pose({
+        ("shoulder", "left"): (0.0, 0.0, 0.6),
+        ("hip", "left"): (0.0, 100.0, 0.6),
+        ("shoulder", "right"): (0.0, 0.0, 0.9),
+        ("hip", "right"): (100.0, 0.0, 0.9),
+    })
+
+    assert measure_segment_tilt(pose, ("shoulder", "hip"), "vertical", 0.5) == JointMeasure("right", 90.0)
+
+
+@pytest.mark.tc("APRV-05")
+def test_measure_segment_tilt_invalid_axis_raises_value_error() -> None:
+    pose = _make_pose({
+        ("shoulder", "left"): (0.0, 0.0, 0.9),
+        ("hip", "left"): (0.0, 100.0, 0.9),
+    })
+
+    with pytest.raises(ValueError, match="axis"):
+        measure_segment_tilt(pose, ("shoulder", "hip"), "diagonal", 0.5)
+    with pytest.raises(ValueError, match="axis"):
+        measure_segment_tilt(None, ("shoulder", "hip"), "diagonal", 0.5)
+
+
+SEGMENT_TILT_NONE_CASES: list[tuple[str, Callable[[], np.ndarray | None]]] = [
+    (
+        "start-duoi-nguong",
+        lambda: _make_pose({("shoulder", "left"): (0.0, 0.0, 0.49), ("hip", "left"): (0.0, 100.0, 0.9)}),
+    ),
+    (
+        "end-duoi-nguong",
+        lambda: _make_pose({("shoulder", "left"): (0.0, 0.0, 0.9), ("hip", "left"): (0.0, 100.0, 0.49)}),
+    ),
+    (
+        "hai-diem-trung-nhau",
+        lambda: _make_pose({("shoulder", "left"): (50.0, 50.0, 0.9), ("hip", "left"): (50.0, 50.0, 0.9)}),
+    ),
+    (
+        "toa-do-nan",
+        lambda: _make_pose({("shoulder", "left"): (math.nan, 0.0, 0.9), ("hip", "left"): (0.0, 100.0, 0.9)}),
+    ),
+    (
+        "toa-do-inf",
+        lambda: _make_pose({("shoulder", "left"): (0.0, 0.0, 0.9), ("hip", "left"): (0.0, math.inf, 0.9)}),
+    ),
+    ("pose-none", lambda: None),
+    ("sai-shape", lambda: np.full((10, 3), 0.9)),
+]
+
+
+@pytest.mark.tc("APRV-06")
+@pytest.mark.parametrize(
+    "build_pose",
+    [case[1] for case in SEGMENT_TILT_NONE_CASES],
+    ids=[case[0] for case in SEGMENT_TILT_NONE_CASES],
+)
+def test_measure_segment_tilt_invalid_or_low_visibility_returns_none(
+    build_pose: Callable[[], np.ndarray | None],
+) -> None:
+    assert measure_segment_tilt(build_pose(), ("shoulder", "hip"), "vertical", 0.5) is None
+
+
+# --- APRV-07: measure_x_alignment -------------------------------------------------------------------------------
+
+
+@pytest.mark.tc("APRV-07")
+@pytest.mark.parametrize(
+    ("wrist_x", "expected_ratio"),
+    [
+        (160.0, 0.6),
+        (90.0, 0.1),
+        (112.5, 0.13),
+    ],
+    ids=["lech-60px", "lech-10px", "lam-tron-half-up"],
+)
+def test_measure_x_alignment_known_offsets_returns_normalized_ratio(wrist_x: float, expected_ratio: float) -> None:
+    pose = _make_pose({
+        ("wrist", "left"): (wrist_x, 0.0, 0.9),
+        ("shoulder", "left"): (100.0, 0.0, 0.9),
+        ("hip", "left"): (100.0, 100.0, 0.9),
+    })
+
+    result = measure_x_alignment(pose, ("wrist", "shoulder"), 0.5)
+
+    assert result == JointMeasure("left", expected_ratio)
+
+
+@pytest.mark.tc("APRV-07")
+def test_measure_x_alignment_right_side_higher_confidence_uses_right_torso() -> None:
+    pose = _make_pose({
+        ("wrist", "left"): (160.0, 0.0, 0.6),
+        ("shoulder", "left"): (100.0, 0.0, 0.6),
+        ("hip", "left"): (100.0, 100.0, 0.6),
+        ("wrist", "right"): (150.0, 0.0, 0.9),
+        ("shoulder", "right"): (100.0, 0.0, 0.9),
+        ("hip", "right"): (100.0, 200.0, 0.9),
+    })
+
+    assert measure_x_alignment(pose, ("wrist", "shoulder"), 0.5) == JointMeasure("right", 0.25)
+
+
+X_ALIGNMENT_NONE_CASES: list[tuple[str, Callable[[], np.ndarray | None]]] = [
+    (
+        "thieu-vai",
+        lambda: _make_pose({
+            ("wrist", "left"): (160.0, 0.0, 0.9),
+            ("shoulder", "left"): (100.0, 0.0, 0.49),
+            ("hip", "left"): (100.0, 100.0, 0.9),
+        }),
+    ),
+    (
+        "thieu-hong",
+        lambda: _make_pose({
+            ("wrist", "left"): (160.0, 0.0, 0.9),
+            ("shoulder", "left"): (100.0, 0.0, 0.9),
+            ("hip", "left"): (100.0, 100.0, 0.49),
+        }),
+    ),
+    (
+        "thieu-co-tay",
+        lambda: _make_pose({
+            ("wrist", "left"): (160.0, 0.0, 0.49),
+            ("shoulder", "left"): (100.0, 0.0, 0.9),
+            ("hip", "left"): (100.0, 100.0, 0.9),
+        }),
+    ),
+    (
+        "torso-len-bang-0",
+        lambda: _make_pose({
+            ("wrist", "left"): (160.0, 0.0, 0.9),
+            ("shoulder", "left"): (100.0, 50.0, 0.9),
+            ("hip", "left"): (100.0, 50.0, 0.9),
+        }),
+    ),
+    (
+        "toa-do-nan",
+        lambda: _make_pose({
+            ("wrist", "left"): (math.nan, 0.0, 0.9),
+            ("shoulder", "left"): (100.0, 0.0, 0.9),
+            ("hip", "left"): (100.0, 100.0, 0.9),
+        }),
+    ),
+    ("pose-none", lambda: None),
+    ("sai-shape", lambda: np.full((10, 3), 0.9)),
+]
+
+
+@pytest.mark.tc("APRV-07")
+@pytest.mark.parametrize(
+    "build_pose",
+    [case[1] for case in X_ALIGNMENT_NONE_CASES],
+    ids=[case[0] for case in X_ALIGNMENT_NONE_CASES],
+)
+def test_measure_x_alignment_missing_joints_or_zero_torso_returns_none(
+    build_pose: Callable[[], np.ndarray | None],
+) -> None:
+    assert measure_x_alignment(build_pose(), ("wrist", "shoulder"), 0.5) is None
+
+
+# --- APRV-08: measure_knee_valgus -------------------------------------------------------------------------------
+
+
+def _valgus_pose(
+    left_knee_x: float = 25.0,
+    right_knee_x: float = 75.0,
+    left_hip_x: float = 0.0,
+    right_hip_x: float = 100.0,
+) -> np.ndarray:
+    return _make_pose({
+        ("knee", "left"): (left_knee_x, 200.0, 0.9),
+        ("knee", "right"): (right_knee_x, 200.0, 0.9),
+        ("hip", "left"): (left_hip_x, 100.0, 0.9),
+        ("hip", "right"): (right_hip_x, 100.0, 0.9),
+    })
+
+
+@pytest.mark.tc("APRV-08")
+@pytest.mark.parametrize(
+    ("left_knee_x", "right_knee_x", "expected_ratio"),
+    [
+        (25.0, 75.0, 0.5),
+        (-5.0, 105.0, 1.1),
+        (50.0, 62.5, 0.13),
+    ],
+    ids=["chum-goi-0.5", "rong-goi-1.1", "lam-tron-half-up"],
+)
+def test_measure_knee_valgus_known_widths_returns_left_ratio(
+    left_knee_x: float, right_knee_x: float, expected_ratio: float
+) -> None:
+    pose = _valgus_pose(left_knee_x=left_knee_x, right_knee_x=right_knee_x)
+
+    assert measure_knee_valgus(pose, 0.5) == JointMeasure("left", expected_ratio)
+
+
+@pytest.mark.tc("APRV-08")
+@pytest.mark.parametrize(
+    ("joint", "side"),
+    [
+        ("knee", "left"),
+        ("knee", "right"),
+        ("hip", "left"),
+        ("hip", "right"),
+    ],
+    ids=["goi-trai-mo", "goi-phai-mo", "hong-trai-mo", "hong-phai-mo"],
+)
+def test_measure_knee_valgus_single_joint_below_visibility_returns_none(joint: str, side: str) -> None:
+    pose = _valgus_pose()
+    pose[COCO_KEYPOINT_INDEX[joint][side], 2] = 0.49
+
+    assert measure_knee_valgus(pose, 0.5) is None
+
+
+def _valgus_pose_with_nan() -> np.ndarray:
+    pose = _valgus_pose()
+    pose[COCO_KEYPOINT_INDEX["knee"]["left"], 0] = math.nan
+    return pose
+
+
+KNEE_VALGUS_NONE_CASES: list[tuple[str, Callable[[], np.ndarray | None]]] = [
+    ("hip-width-bang-0", lambda: _valgus_pose(left_hip_x=50.0, right_hip_x=50.0)),
+    ("toa-do-nan", _valgus_pose_with_nan),
+    ("pose-none", lambda: None),
+    ("sai-shape", lambda: np.full((10, 3), 0.9)),
+]
+
+
+@pytest.mark.tc("APRV-08")
+@pytest.mark.parametrize(
+    "build_pose",
+    [case[1] for case in KNEE_VALGUS_NONE_CASES],
+    ids=[case[0] for case in KNEE_VALGUS_NONE_CASES],
+)
+def test_measure_knee_valgus_zero_hip_width_or_invalid_pose_returns_none(
+    build_pose: Callable[[], np.ndarray | None],
+) -> None:
+    assert measure_knee_valgus(build_pose(), 0.5) is None

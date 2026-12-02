@@ -28,11 +28,18 @@ COCO_KEYPOINT_COUNT = 17
 POSE_COLUMNS = 3  # x, y, độ tin cậy
 DEGREES_PER_RADIAN = 180 / math.pi
 ANGLE_DIGITS = 2
+VALID_TILT_AXES = ("vertical", "horizontal")
+KNEE_VALGUS_INDICES = (
+    COCO_KEYPOINT_INDEX["knee"]["left"],
+    COCO_KEYPOINT_INDEX["knee"]["right"],
+    COCO_KEYPOINT_INDEX["hip"]["left"],
+    COCO_KEYPOINT_INDEX["hip"]["right"],
+)
 
 
 @dataclass(frozen=True)
 class JointMeasure:
-    """Góc 2D (độ, làm tròn 2 chữ số) tại khớp giữa, đo ở bên `side` nhìn rõ hơn."""
+    """Giá trị đo 2D (góc độ hoặc tỷ lệ, làm tròn nửa lên 2 chữ số) ở bên `side` nhìn rõ hơn."""
 
     side: str
     angle_deg: float
@@ -114,3 +121,75 @@ def measure_joint(pose: np.ndarray | None, joint: Sequence[str], min_visibility:
     if angle is None:
         return None
     return JointMeasure(side, angle)
+
+
+def measure_segment_tilt(
+    pose: np.ndarray | None,
+    segment: Sequence[str],
+    axis: str,
+    min_visibility: float,
+) -> JointMeasure | None:
+    """Góc nghiêng 2D ([0, 90] độ, làm tròn 2 chữ số) của đoạn 2 khớp so với trục `vertical`/`horizontal`."""
+    if axis not in VALID_TILT_AXES:
+        raise ValueError(f"axis không hợp lệ: {axis!r}")
+    side = pick_side(pose, segment, min_visibility)
+    if side is None or pose is None:
+        return None
+    start, end = (tuple(row[:2]) for row in _side_rows(pose, segment, side))
+    vec = _vector_between(start, end)
+    if vec is None:
+        return None
+    vx, vy = vec
+    length = math.hypot(vx, vy)
+    if length == 0 or not math.isfinite(length):
+        return None
+    raw_deg = (
+        math.atan2(abs(vx), abs(vy)) if axis == "vertical" else math.atan2(abs(vy), abs(vx))
+    ) * DEGREES_PER_RADIAN
+    return JointMeasure(side, round_half_up(raw_deg, ANGLE_DIGITS))
+
+
+def measure_x_alignment(
+    pose: np.ndarray | None,
+    points: Sequence[str],
+    min_visibility: float,
+) -> JointMeasure | None:
+    """Độ lệch ngang giữa 2 khớp chuẩn hoá theo chiều dài thân cùng bên (làm tròn nửa lên 2 chữ số)."""
+    required_joints = (*points, "shoulder", "hip")
+    side = pick_side(pose, required_joints, min_visibility)
+    if side is None or pose is None:
+        return None
+    first, second, shoulder, hip = (tuple(row[:2]) for row in _side_rows(pose, required_joints, side))
+    torso_vec = _vector_between(shoulder, hip)
+    if torso_vec is None:
+        return None
+    torso_len = math.hypot(*torso_vec)
+    if torso_len == 0 or not math.isfinite(torso_len):
+        return None
+    dx = abs(float(first[0]) - float(second[0]))
+    if not math.isfinite(dx):
+        return None
+    ratio = dx / torso_len
+    if not math.isfinite(ratio):
+        return None
+    return JointMeasure(side, round_half_up(ratio, ANGLE_DIGITS))
+
+
+def measure_knee_valgus(pose: np.ndarray | None, min_visibility: float) -> JointMeasure | None:
+    """Tỷ lệ khoảng cách ngang 2 gối / 2 hông (góc chính diện, quy ước `side='left'`, làm tròn 2 chữ số)."""
+    if not _is_pose_array(pose):
+        return None
+    rows = pose[list(KNEE_VALGUS_INDICES)]
+    if not np.isfinite(rows).all() or float(rows[:, 2].min()) < min_visibility:
+        return None
+    left_knee, right_knee, left_hip, right_hip = rows
+    hip_width = abs(float(left_hip[0]) - float(right_hip[0]))
+    if hip_width == 0 or not math.isfinite(hip_width):
+        return None
+    knee_width = abs(float(left_knee[0]) - float(right_knee[0]))
+    if not math.isfinite(knee_width):
+        return None
+    ratio = knee_width / hip_width
+    if not math.isfinite(ratio):
+        return None
+    return JointMeasure("left", round_half_up(ratio, ANGLE_DIGITS))
