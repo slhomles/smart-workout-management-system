@@ -1,5 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { Platform } from 'react-native';
+
+import AiTrainerHubScreen from '@/screens/ai-trainer/AiTrainerHubScreen';
 
 import {
   AI_CATALOG_PAGE_LIMIT,
@@ -27,6 +30,7 @@ import { getPoseRules } from '@/utils/pose';
 
 import {
   exerciseSummary,
+  LAT_PULLDOWN_SUMMARY,
   mediaById,
   MUSCLE_GROUPS,
   RESULT_PAGE_1,
@@ -37,6 +41,7 @@ import {
   DEMO_ME,
   fakeDateOnly,
   meWithout,
+  networkError,
   NOW,
   page,
   PLAN_PPL,
@@ -368,5 +373,166 @@ describe('AiTrainerEntryCard trên ExploreScreen (spec fe-ai-trainer-hub §2.4)'
     expect(screen.queryByText(AI_CARD_DESCRIPTION)).toBeNull();
     expect(mockedSearch).toHaveBeenCalledTimes(1);
     expect(mockedGetMe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AiTrainerHubScreen (spec fe-ai-trainer-hub §2.3, §2.5)', () => {
+  let platformRestore: { restore: () => void } | null = null;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetWorkoutState();
+    mockedGetMe.mockResolvedValue(DEMO_ME);
+    mockedGetMedia.mockImplementation(mediaById);
+  });
+
+  afterEach(async () => {
+    platformRestore?.restore();
+    platformRestore = null;
+    await cleanupClients();
+  });
+
+  it('AIHUB-08 (a) thiếu ai:use hiện EmptyState khoá, không gọi searchExercises và nút Quay lại gọi router.back', async () => {
+    mockedGetMe.mockResolvedValue(meWithout('ai:use'));
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Bạn không có quyền dùng AI chỉnh tư thế', {}, WAIT)).toBeTruthy();
+    expect(screen.getByText('AI Chỉnh tư thế')).toBeTruthy();
+    expect(mockedSearch).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+    expect(jest.mocked(router.back)).toHaveBeenCalledTimes(1);
+  });
+
+  it('AIHUB-08 (b) có ai:use nhưng thiếu exercise:read hiện EmptyState khoá thư viện và không gọi searchExercises', async () => {
+    mockedGetMe.mockResolvedValue(meWithout('exercise:read'));
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Bạn không có quyền xem thư viện bài tập', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByText('Bạn không có quyền dùng AI chỉnh tư thế')).toBeNull();
+    expect(mockedSearch).not.toHaveBeenCalled();
+  });
+
+  it('AIHUB-09 (a) tự tải đủ 2 trang searchExercises, chỉ hiện bài có luật AI và bấm vào điều hướng đúng slug', async () => {
+    mockedSearch
+      .mockResolvedValueOnce(page([SQUAT_SUMMARY, TREADMILL_SUMMARY], 'cursor-2'))
+      .mockResolvedValueOnce(page([PLANK_SUMMARY, LAT_PULLDOWN_SUMMARY]));
+
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
+    expect(await screen.findByText('Plank', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByText('Chạy máy')).toBeNull();
+    expect(screen.queryByText('Kéo xô máy')).toBeNull();
+
+    expect(mockedSearch).toHaveBeenCalledTimes(2);
+    expect(mockedSearch).toHaveBeenNthCalledWith(1, { limit: 100 });
+    expect(mockedSearch).toHaveBeenNthCalledWith(2, { limit: 100, cursor: 'cursor-2' });
+    expect(screen.getByText('Trung bình · Quay ngang')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Squat với tạ đòn'));
+    expect(jest.mocked(router.push).mock.calls).toEqual([['/ai-trainer/barbell-back-squat']]);
+  });
+
+  it('AIHUB-09 (b) dừng phân trang ở trần 10 trang và loại trùng theo slug', async () => {
+    mockedSearch.mockResolvedValue(page([SQUAT_SUMMARY], 'next'));
+
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
+    expect(mockedSearch).toHaveBeenCalledTimes(10);
+    expect(screen.getAllByText('Squat với tạ đòn')).toHaveLength(1);
+  });
+
+  it('AIHUB-10 (a) tìm kiếm không dấu, lọc chip Giữ tĩnh, hiện trạng thái rỗng và Xoá bộ lọc khôi phục danh sách', async () => {
+    mockedSearch.mockResolvedValue(page([SQUAT_SUMMARY, PUSH_UP_SUMMARY, PLANK_SUMMARY]));
+
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
+    expect(screen.getByText('Hít đất')).toBeTruthy();
+    expect(screen.getByText('Plank')).toBeTruthy();
+
+    const searchInput = screen.getByPlaceholderText('Tìm bài tập hỗ trợ AI...');
+    await fireEvent.changeText(searchInput, 'hit dat');
+
+    expect(screen.getByText('Hít đất')).toBeTruthy();
+    expect(screen.queryByText('Squat với tạ đòn')).toBeNull();
+    expect(screen.queryByText('Plank')).toBeNull();
+
+    await fireEvent.changeText(searchInput, '');
+    await fireEvent.press(screen.getByRole('button', { name: 'Giữ tĩnh' }));
+
+    expect(screen.getByRole('button', { name: 'Giữ tĩnh' }).props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByText('Plank')).toBeTruthy();
+    expect(screen.queryByText('Squat với tạ đòn')).toBeNull();
+    expect(screen.queryByText('Hít đất')).toBeNull();
+
+    await fireEvent.changeText(searchInput, 'khong ton tai');
+
+    expect(screen.getByText('Không tìm thấy bài tập AI phù hợp')).toBeTruthy();
+    expect(screen.queryByText('Squat với tạ đòn')).toBeNull();
+    expect(screen.queryByText('Hít đất')).toBeNull();
+    expect(screen.queryByText('Plank')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Xoá bộ lọc' }));
+
+    expect(screen.getByText('Squat với tạ đòn')).toBeTruthy();
+    expect(screen.getByText('Hít đất')).toBeTruthy();
+    expect(screen.getByText('Plank')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Tìm bài tập hỗ trợ AI...').props.value).toBe('');
+    expect(screen.getByRole('button', { name: 'Tất cả' }).props.accessibilityState).toEqual({ selected: true });
+    expect(mockedSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('AIHUB-10 (b) danh sách gốc không có bài hỗ trợ AI hiện EmptyState gốc và không hiện Xoá bộ lọc', async () => {
+    mockedSearch.mockResolvedValue(page([TREADMILL_SUMMARY]));
+
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Chưa có bài tập hỗ trợ AI', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Xoá bộ lọc' })).toBeNull();
+  });
+
+  it('AIHUB-11 (a) searchExercises lỗi mạng hiện ErrorState, bấm Thử lại gọi lại API và hiện danh sách', async () => {
+    mockedSearch.mockRejectedValueOnce(networkError()).mockResolvedValueOnce(page([SQUAT_SUMMARY]));
+
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Không kết nối được máy chủ', {}, WAIT)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
+    expect(mockedSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('AIHUB-11 (b) trên web hiện banner ai-hub-web-notice đúng nội dung', async () => {
+    platformRestore = jest.replaceProperty(Platform, 'OS', 'web');
+    mockedSearch.mockResolvedValue(page([SQUAT_SUMMARY]));
+
+    await renderWithClient(<AiTrainerHubScreen />);
+
+    expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
+    expect(screen.getByTestId('ai-hub-web-notice')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Camera AI realtime chỉ hỗ trợ trên ứng dụng điện thoại. Trên web bạn vẫn xem được hướng dẫn bài và dùng Phân tích video trong buổi tập.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('AIHUB-11 (c) trên native (ios và android) ẩn banner ai-hub-web-notice', async () => {
+    mockedSearch.mockResolvedValue(page([SQUAT_SUMMARY]));
+
+    await renderWithClient(<AiTrainerHubScreen />);
+    expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId('ai-hub-web-notice')).toBeNull();
+
+    await cleanupClients();
+    platformRestore = jest.replaceProperty(Platform, 'OS', 'android');
+
+    await renderWithClient(<AiTrainerHubScreen />);
+    expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId('ai-hub-web-notice')).toBeNull();
   });
 });
