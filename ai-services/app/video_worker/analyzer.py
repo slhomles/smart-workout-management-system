@@ -67,11 +67,14 @@ class PoseAnalyzer:
         fps: float,
         stabilizer: PoseStabilizer | None = None,
     ) -> None:
+        if rule.rep is None:
+            raise ValueError("PoseAnalyzer chưa hỗ trợ mode isometric")
         self._rule = rule
+        self._rep = rule.rep
         self._min_visibility = min_visibility
         self._fps = fps
         self._stabilizer = stabilizer
-        self._counter = RepCounter(rule.rep)
+        self._counter = RepCounter(self._rep)
         self._frame_index = 0
         self._measured_frames = 0
         self._evaluated_frames = 0
@@ -82,7 +85,7 @@ class PoseAnalyzer:
         """Đưa pose của frame kế tiếp (`None` khi không có người) và trả dữ liệu vẽ cho frame đó."""
         t_ms = frame_time_ms(self._frame_index, self._fps)
         self._frame_index += 1
-        measure = self._measure(pose, self._rule.rep.joint, t_ms)
+        measure = self._measure(pose, self._rep.joint, t_ms)
         update = self._counter.update(t_ms, None if measure is None else measure.angle_deg)
         violations: list[PoseViolation] = []
         if measure is not None:

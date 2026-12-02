@@ -245,10 +245,10 @@ def _collect_series(
     for entry in entries:
         video_path = pose_dir / entry["file"]
         slug = entry["exercise_slug"]
-        if not video_path.is_file() or slug not in rules.exercises:
+        rule = rules.exercises.get(slug)
+        if not video_path.is_file() or rule is None or rule.rep is None:
             continue
-        joint = rules.exercises[slug].rep.joint
-        series.setdefault(slug, []).append(extract_rep_angles(video_path, joint, rules.min_visibility, max_frames))
+        series.setdefault(slug, []).append(extract_rep_angles(video_path, rule.rep.joint, rules.min_visibility, max_frames))
     return series
 
 
@@ -261,8 +261,8 @@ def run_calibration(
     rules = load_pose_rules()
     series = _collect_series(pose_dir, entries, rules, max_frames)
     return [
-        ExerciseCalibration(slug, rules.exercises[slug].rep, suggest_rep_thresholds(s, rules.exercises[slug].rep, margin_deg))
-        for slug, s in series.items()
+        ExerciseCalibration(slug, rep, suggest_rep_thresholds(s, rep, margin_deg))
+        for slug, s in series.items() if (rep := rules.exercises[slug].rep) is not None
     ]
 
 
