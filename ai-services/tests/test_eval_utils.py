@@ -132,3 +132,24 @@ def test_evaluate_detections_and_report_markdown() -> None:
     assert "PASS (h264 / yuv420p)" in md
     assert "barbell-back-squat" in md
     assert "dumbbell" in md
+
+
+def test_decode_image_accepts_mpo_camera_jpeg(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ảnh JPEG từ điện thoại/DSLR (được Pillow nhận diện là MPO) phải được giải mã thành công."""
+    from app.equipment.image_io import decode_image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), color=(100, 120, 140)).save(buf, format="JPEG")
+    raw = buf.getvalue()
+
+    real_open = Image.open
+
+    def open_as_mpo(fp: io.BytesIO) -> Image.Image:
+        img = real_open(fp)
+        img.format = "MPO"
+        return img
+
+    monkeypatch.setattr("app.equipment.image_io.Image.open", open_as_mpo)
+    decoded = decode_image(raw)
+    assert decoded.mode == "RGB"
+    assert decoded.size == (40, 30)

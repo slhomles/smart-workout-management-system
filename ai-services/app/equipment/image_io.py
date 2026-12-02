@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 # vì 413 không có trong bảng status của Claude_api_respone.md §4.
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 # 06 §2.4: part `image` là JPEG/PNG/WebP; tên định dạng theo `Image.format` của Pillow.
-ACCEPTED_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
+# `MPO` (Multi-Picture Object) là JPEG mở rộng do điện thoại/máy ảnh hiện đại (iPhone, Android, DSLR) xuất ra.
+ACCEPTED_FORMATS = frozenset({"JPEG", "MPO", "PNG", "WEBP"})
 
 IMAGE_FIELD = "image"
 INVALID_IMAGE_MESSAGE = "Ảnh gửi lên không hợp lệ"
