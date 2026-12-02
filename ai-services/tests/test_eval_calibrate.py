@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +30,10 @@ from app.eval.report import (
     render_markdown,
     to_json_dict,
 )
-from app.video_worker.rules import POSE_RULES_PATH, RepRule, load_pose_rules
+from app.video_worker.rules import POSE_RULES_PATH, RepRule, load_pose_rules, validate_pose_rules
 from tests.test_eval_utils import HEAVY_ROOTS, _top_level_imports
 from tests.test_video_worker_rules import KP
+from tests.test_video_worker_rules_v2 import V2_FIXTURE
 
 
 def _metrics(reps: int) -> ModeMetrics:
@@ -566,3 +569,43 @@ def test_ast_scanner_detects_top_level_heavy_imports_and_lazy_ultralytics_in_pos
     assert "cv2" in found and "torch" in found
     assert "ultralytics" not in found
     assert ultralytics_funcs == ["_pose_model"]
+
+
+def test_run_calibration_with_isometric_rule_skips_exercise_without_rep(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    rules = validate_pose_rules(copy.deepcopy(V2_FIXTURE))
+    pose_dir = tmp_path / "pose-references"
+    pose_dir.mkdir(parents=True)
+    (pose_dir / "plank.mp4").write_bytes(b"")
+    (pose_dir / "push-up.mp4").write_bytes(b"")
+
+    calls: list[tuple[str, tuple[str, ...]]] = []
+
+    def fake_extract(
+        video_path: Path,
+        joint: Sequence[str],
+        min_visibility: float,
+        max_frames: int = 0,
+    ) -> list[float]:
+        calls.append((video_path.name, tuple(joint)))
+        return [80.0, 160.0] * 10
+
+    monkeypatch.setattr(calibrate, "load_pose_rules", lambda: rules)
+    monkeypatch.setattr(
+        calibrate,
+        "_load_manifest",
+        lambda path, key: [
+            {"file": "plank.mp4", "exercise_slug": "plank"},
+            {"file": "push-up.mp4", "exercise_slug": "push-up"},
+        ],
+    )
+    monkeypatch.setattr(calibrate, "extract_rep_angles", fake_extract)
+
+    results = calibrate.run_calibration(tmp_path)
+
+    assert calls == [("push-up.mp4", ("shoulder", "elbow", "wrist"))]
+    assert len(results) == 1
+    assert results[0].exercise_slug == "push-up"
+    assert results[0].rule == rules.exercises["push-up"].rep

@@ -66,15 +66,17 @@ def KP(knee_deg: float, trunk_deg: float = 170.0, conf: float = 0.9) -> np.ndarr
 
 # --- AVW-01: file luật thật -------------------------------------------------------------------------------------
 
+REAL_SLUGS = sorted(json.loads(POSE_RULES_PATH.read_text("utf-8"))["exercises"])
+
 
 @pytest.mark.tc("AVW-01")
-def test_load_pose_rules_default_path_returns_six_slugs() -> None:
+def test_load_pose_rules_default_path_includes_six_slugs() -> None:
     rules = load_pose_rules()
 
     assert isinstance(rules, PoseRules)
     assert rules.version == 1
     assert rules.min_visibility == 0.5
-    assert sorted(rules.exercises) == SIX_SLUGS
+    assert set(SIX_SLUGS) <= set(rules.exercises)
     assert all(isinstance(rule, ExerciseRule) for rule in rules.exercises.values())
 
 
@@ -95,26 +97,68 @@ def _assert_rep_matches(rep: RepRule, raw_rep: dict[str, Any]) -> None:
     assert rep.partial_mistake_code == raw_rep["partial_mistake_code"]
 
 
-def _assert_check_matches(check: FormCheck, raw_check: dict[str, Any]) -> None:
-    assert isinstance(check.joint, tuple)
-    assert isinstance(check.phases, tuple)
-    assert check.mistake_code == raw_check["mistake_code"]
+def _assert_joint_angle_check(check: FormCheck, raw_check: dict[str, Any]) -> None:
     assert check.joint == tuple(raw_check["joint"])
     assert check.min_deg == raw_check["min_deg"]
     assert check.max_deg == raw_check["max_deg"]
+
+
+def _assert_segment_tilt_check(check: FormCheck, raw_check: dict[str, Any]) -> None:
+    assert check.segment == tuple(raw_check["segment"])
+    assert check.axis == raw_check["axis"]
+    assert check.min_deg == raw_check["min_deg"]
+    assert check.max_deg == raw_check["max_deg"]
+
+
+def _assert_x_alignment_check(check: FormCheck, raw_check: dict[str, Any]) -> None:
+    assert check.points == tuple(raw_check["points"])
+    assert check.max_ratio == raw_check["max_ratio"]
+
+
+def _assert_knee_valgus_check(check: FormCheck, raw_check: dict[str, Any]) -> None:
+    assert check.min_ratio == raw_check["min_ratio"]
+
+
+_CHECK_TYPE_ASSERTS: dict[str, Callable[[FormCheck, dict[str, Any]], None]] = {
+    "joint_angle": _assert_joint_angle_check,
+    "segment_tilt": _assert_segment_tilt_check,
+    "x_alignment": _assert_x_alignment_check,
+    "knee_valgus": _assert_knee_valgus_check,
+}
+
+
+def _assert_check_matches(check: FormCheck, raw_check: dict[str, Any]) -> None:
+    check_type = raw_check.get("type", "joint_angle")
+    assert isinstance(check.joint, tuple)
+    assert isinstance(check.phases, tuple)
+    assert check.check_type == check_type
+    assert check.mistake_code == raw_check["mistake_code"]
     assert check.phases == tuple(raw_check["phases"])
     assert check.severity == raw_check["severity"]
+    _CHECK_TYPE_ASSERTS[check_type](check, raw_check)
+
+
+def _assert_exercise_mode_matches(rule: ExerciseRule, raw: dict[str, Any]) -> None:
+    mode = raw.get("mode", "reps")
+    assert rule.mode == mode
+    if mode == "isometric":
+        assert rule.rep is None
+        assert rule.hold_joint == tuple(raw["hold_joint"])
+    else:
+        assert rule.rep is not None
+        assert rule.hold_joint is None
+        _assert_rep_matches(rule.rep, raw["rep"])
 
 
 @pytest.mark.tc("AVW-01")
-@pytest.mark.parametrize("slug", SIX_SLUGS)
+@pytest.mark.parametrize("slug", REAL_SLUGS)
 def test_load_pose_rules_each_slug_matches_raw_json(slug: str) -> None:
     raw = json.loads(POSE_RULES_PATH.read_text("utf-8"))["exercises"][slug]
     rule = load_pose_rules().exercises[slug]
 
     assert rule.source == raw["source"]
     assert rule.view == raw["view"]
-    _assert_rep_matches(rule.rep, raw["rep"])
+    _assert_exercise_mode_matches(rule, raw)
     assert isinstance(rule.checks, tuple)
     assert len(rule.checks) == len(raw["checks"])
     for check, raw_check in zip(rule.checks, raw["checks"], strict=True):
