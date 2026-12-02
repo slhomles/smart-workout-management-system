@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 import { aiMonitorFeature } from '@/features/ai-monitor';
 import { auditLogFeature } from '@/features/audit-log';
+import { catalogRefsFeature } from '@/features/catalog-refs';
 import { dashboardFeature } from '@/features/dashboard';
 import { exercisesFeature } from '@/features/exercises';
 import { usersFeature } from '@/features/users';
@@ -28,4 +29,11 @@ export type FeatureDef = {
   permission?: string;
 };
 
-export const features: FeatureDef[] = [dashboardFeature, usersFeature, auditLogFeature, exercisesFeature, aiMonitorFeature];
+export const features: FeatureDef[] = [
+  dashboardFeature,
+  usersFeature,
+  auditLogFeature,
+  exercisesFeature,
+  catalogRefsFeature,
+  aiMonitorFeature,
+];
