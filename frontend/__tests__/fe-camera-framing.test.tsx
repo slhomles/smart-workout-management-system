@@ -1,4 +1,7 @@
+import { isBodyInFrame, nextAlignment, type AlignmentState } from '@/screens/ai-trainer/alignment';
+import { ALIGN_COUNTDOWN_SECONDS } from '@/screens/ai-trainer/constants';
 import { evaluateFraming, type FrameSize } from '@/screens/ai-trainer/framing';
+import { createTrainerEngine, INITIAL_ALIGNMENT, type EngineStep } from '@/screens/ai-trainer/trainer-engine';
 import type { PoseFrame } from '@/types/ai-trainer';
 import { LANDMARK_INDEX, type ExerciseRule, type JointName, type Side } from '@/utils/pose';
 
@@ -61,6 +64,20 @@ function withSize(frame: PoseFrame, size: FrameSize): PoseFrame {
 
 function sizeOf(frame: PoseFrame): FrameSize {
   return { width: frame.width, height: frame.height };
+}
+
+function at(frame: PoseFrame, t_ms: number): PoseFrame {
+  return { ...frame, t_ms };
+}
+
+function facingCameraAt(t_ms: number): PoseFrame {
+  return at(uprightFrame({ span: 0.15, leftTorso: 0.2, rightTorso: 0.2 }), t_ms);
+}
+
+function expectAligningStep(step: EngineStep): AlignmentState {
+  expect(step.stage).toBe('aligning');
+  if (step.stage !== 'aligning') throw new Error('Expected aligning step');
+  return step.alignment;
 }
 
 describe('evaluateFraming', () => {
@@ -290,5 +307,116 @@ describe('evaluateFraming', () => {
       is_ready: true,
       issue: null,
     });
+  });
+});
+
+describe('createTrainerEngine ở giai đoạn aligning (spec fe-camera-framing §2.1)', () => {
+  it('FCAF-08 reset đếm ngược khi xoay chính diện, gắn framing_issue và dùng đúng kích thước khung', () => {
+    const engine = createTrainerEngine(TR);
+    engine.feed(sq(0, 170, 170));
+    engine.feed(sq(1000, 170, 170));
+    expect(engine.feed(sq(2000, 170, 170))).toEqual({
+      stage: 'aligning',
+      alignment: { ready_since_ms: 0, seconds_left: 1, is_done: false, framing_issue: null },
+      vibrations: [],
+    });
+
+    const wrongAngleExpected: EngineStep = {
+      stage: 'aligning',
+      alignment: { ready_since_ms: null, seconds_left: null, is_done: false, framing_issue: 'wrong_angle' },
+      vibrations: [],
+    };
+    expect(engine.feed(facingCameraAt(2500))).toEqual(wrongAngleExpected);
+    // Quá mốc 3 giây cũ (3000, 3500) vẫn phải ở aligning do đã reset.
+    expect(engine.feed(facingCameraAt(3000))).toEqual(wrongAngleExpected);
+    expect(engine.feed(facingCameraAt(3500))).toEqual(wrongAngleExpected);
+
+    // Chứng minh engine truyền kích thước thật của khung (720x1280) vào evaluateFraming.
+    const nonSquareBase = withSize(sq(3600, 170, 170), NON_SQUARE_SIZE);
+    const clippedAnkle = withPoint(nonSquareBase, 'ankle', 'left', { x: 0.5, y: 0.99 });
+    expect(engine.feed(clippedAnkle)).toEqual({
+      stage: 'aligning',
+      alignment: { ready_since_ms: null, seconds_left: null, is_done: false, framing_issue: 'body_clipped' },
+      vibrations: [],
+    });
+    const safeAnkle = withPoint(at(nonSquareBase, 3700), 'ankle', 'left', { x: 0.5, y: 0.95 });
+    expect(engine.feed(safeAnkle)).toEqual({
+      stage: 'aligning',
+      alignment: { ready_since_ms: 3700, seconds_left: 3, is_done: false, framing_issue: null },
+      vibrations: [],
+    });
+  });
+
+  it('FCAF-09 quay lại đúng góc ngang đủ 3 giây thì chuyển sang tracking đúng mốc và không chặn khi tracking', () => {
+    const engine = createTrainerEngine(TR);
+    engine.feed(sq(0, 170, 170));
+    engine.feed(sq(2000, 170, 170));
+    expect(engine.feed(facingCameraAt(2500))).toEqual({
+      stage: 'aligning',
+      alignment: { ready_since_ms: null, seconds_left: null, is_done: false, framing_issue: 'wrong_angle' },
+      vibrations: [],
+    });
+
+    expect(engine.feed(sq(4000, 170, 170))).toEqual({
+      stage: 'aligning',
+      alignment: { ready_since_ms: 4000, seconds_left: 3, is_done: false, framing_issue: null },
+      vibrations: [],
+    });
+    expect(engine.feed(sq(6999, 170, 170))).toEqual({
+      stage: 'aligning',
+      alignment: { ready_since_ms: 4000, seconds_left: 1, is_done: false, framing_issue: null },
+      vibrations: [],
+    });
+
+    const started = engine.feed(sq(7000, 170, 170));
+    expect(started.stage).toBe('tracking');
+    // Spec §3: đã vào tracking thì framing check không chạy và không đưa ngược về aligning.
+    expect(engine.feed(facingCameraAt(7500)).stage).toBe('tracking');
+  });
+
+  it('FCAF-12 giữ nguyên tương thích ngược cho nextAlignment, INITIAL_ALIGNMENT, isBodyInFrame và chuỗi AITR-13', () => {
+    expect(ALIGN_COUNTDOWN_SECONDS).toBe(3);
+    expect(INITIAL_ALIGNMENT).toEqual({ ready_since_ms: null, seconds_left: null, is_done: false });
+    expect(Object.keys(INITIAL_ALIGNMENT).sort()).toEqual(['is_done', 'ready_since_ms', 'seconds_left']);
+
+    const calls: [boolean, number][] = [
+      [true, 0],
+      [true, 999],
+      [true, 1000],
+      [true, 2001],
+      [false, 2500],
+      [true, 2600],
+      [true, 5599],
+      [true, 5600],
+    ];
+    let prev: AlignmentState = INITIAL_ALIGNMENT;
+    const results = calls.map(([isReady, t]) => {
+      prev = nextAlignment(prev, isReady, t);
+      return prev;
+    });
+    expect(results).toEqual([
+      { ready_since_ms: 0, seconds_left: 3, is_done: false },
+      { ready_since_ms: 0, seconds_left: 3, is_done: false },
+      { ready_since_ms: 0, seconds_left: 2, is_done: false },
+      { ready_since_ms: 0, seconds_left: 1, is_done: false },
+      { ready_since_ms: null, seconds_left: null, is_done: false },
+      { ready_since_ms: 2600, seconds_left: 3, is_done: false },
+      { ready_since_ms: 2600, seconds_left: 1, is_done: false },
+      { ready_since_ms: 2600, seconds_left: 0, is_done: true },
+    ]);
+    for (const item of results) {
+      expect(Object.keys(item).sort()).toEqual(['is_done', 'ready_since_ms', 'seconds_left']);
+    }
+
+    const engine = createTrainerEngine(TR);
+    const aligningFrames = [NOBODY(5000), sq(6000, 170, 170), sq(7000, 170, 170), sq(8000, 170, 170), NOBODY(8500), sq(9000, 170, 170)];
+    const alignments = aligningFrames.map((frame) => expectAligningStep(engine.feed(frame)));
+    expect(alignments.map((a) => a.seconds_left)).toEqual([null, 3, 2, 1, null, 3]);
+    expect(alignments.map((a) => a.framing_issue)).toEqual(['no_person', null, null, null, 'no_person', null]);
+    expect(engine.feed(sq(12000, 170, 170)).stage).toBe('tracking');
+
+    expect(isBodyInFrame(TR, px(sq(0, 170, 170)), MIN_VISIBILITY)).toBe(true);
+    expect(isBodyInFrame(TR, px(NOBODY(0)), MIN_VISIBILITY)).toBe(false);
+    expect(isBodyInFrame(TR, [], MIN_VISIBILITY)).toBe(false);
   });
 });

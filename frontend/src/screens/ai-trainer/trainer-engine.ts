@@ -1,14 +1,15 @@
 /**
- * Bộ xử lý khung hình của màn AI (spec fe-ai-trainer §2.2, fe-pose-stabilizer §2.3).
- * Chưa căn chỉnh xong thì mỗi khung đi qua `nextAlignment`; khung có `is_done` là khung đầu tiên đưa vào
- * `createPoseSession` (mặc định bật `stabilizer` cho camera live), từ đó mọi khung đi vào phiên.
+ * Bộ xử lý khung hình của màn AI (spec fe-ai-trainer §2.2, fe-pose-stabilizer §2.3, fe-camera-framing §2.1).
+ * Ở giai đoạn `aligning`, mỗi khung đi qua `evaluateFraming` và `nextAlignment`; khung có `is_done` là khung đầu tiên
+ * đưa vào `createPoseSession` (mặc định bật `stabilizer` cho camera live), từ đó mọi khung đi vào phiên `tracking`.
  * Không phụ thuộc React để màn chỉ giữ state hiển thị.
  */
 import type { FrameResult, PoseFrame, PoseSessionResult } from '@/types/ai-trainer';
 import { POSE_RULES, toPixelLandmarks, type ExerciseRule, type Landmark } from '@/utils/pose';
 
-import { isBodyInFrame, nextAlignment, type AlignmentState } from './alignment';
+import { nextAlignment, type AlignmentState } from './alignment';
 import { REP_VIBRATION_MS, WARNING_VIBRATION_MS } from './constants';
+import { evaluateFraming } from './framing';
 import { createPoseSession, type PoseSession, type PoseSessionOptions } from './pose-session';
 
 export const INITIAL_ALIGNMENT: AlignmentState = { ready_since_ms: null, seconds_left: null, is_done: false };
@@ -70,11 +71,20 @@ function track(ctx: EngineContext, session: PoseSession, frame: PoseFrame, px: L
   return { stage: 'tracking', snapshot, vibrations: vibrationsFor(result) };
 }
 
+function alignFrame(ctx: EngineContext, frame: PoseFrame, px: Landmark[]): AlignmentState {
+  const evaluation = evaluateFraming(
+    ctx.rule,
+    px,
+    { width: frame.width, height: frame.height },
+    POSE_RULES.min_visibility,
+  );
+  return { ...nextAlignment(ctx.alignment, evaluation.is_ready, frame.t_ms), framing_issue: evaluation.issue };
+}
+
 function feed(ctx: EngineContext, frame: PoseFrame): EngineStep {
   const px = pixelLandmarks(frame);
   if (ctx.session === null) {
-    const isReady = isBodyInFrame(ctx.rule, px, POSE_RULES.min_visibility);
-    ctx.alignment = nextAlignment(ctx.alignment, isReady, frame.t_ms);
+    ctx.alignment = alignFrame(ctx, frame, px);
     if (!ctx.alignment.is_done) return { stage: 'aligning', alignment: ctx.alignment, vibrations: [] };
     ctx.session = createPoseSession(ctx.sessionOptions);
   }
