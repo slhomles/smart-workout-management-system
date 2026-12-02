@@ -4,11 +4,12 @@ Cài lại đúng `frontend/src/utils/pose/check.ts`: không thấy khớp thì 
 phạm (so nghiêm ngặt).
 """
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from app.video_worker.geometry import measure_joint
+from app.video_worker.geometry import JointMeasure, measure_joint
 from app.video_worker.rules import ExerciseRule, FormCheck
 
 
@@ -29,22 +30,28 @@ def _is_out_of_range(angle: float, check: FormCheck) -> bool:
     return is_below_min or is_above_max
 
 
-def _evaluate_check(
-    check: FormCheck, pose: np.ndarray | None, phase: str, min_visibility: float
-) -> PoseViolation | None:
-    if phase not in check.phases:
-        return None
-    measure = measure_joint(pose, check.joint, min_visibility)
-    if measure is None or not _is_out_of_range(measure.angle_deg, check):
-        return None
-    return PoseViolation(check.mistake_code, check.severity, check.joint, measure.side, measure.angle_deg)
+def evaluate_checks(
+    checks: Sequence[FormCheck],
+    phase: str | None,
+    measure_fn: Callable[[Sequence[str]], JointMeasure | None],
+) -> list[PoseViolation]:
+    """Đánh giá danh sách luật bằng hàm đo góc tuỳ chỉnh (dùng chung cho bản gốc và bản ổn định)."""
+    if phase is None:
+        return []
+    violations: list[PoseViolation] = []
+    for check in checks:
+        if phase not in check.phases:
+            continue
+        measure = measure_fn(check.joint)
+        if measure is not None and _is_out_of_range(measure.angle_deg, check):
+            violations.append(
+                PoseViolation(check.mistake_code, check.severity, check.joint, measure.side, measure.angle_deg)
+            )
+    return violations
 
 
 def check_pose(
     rule: ExerciseRule, pose: np.ndarray | None, phase: str | None, min_visibility: float
 ) -> list[PoseViolation]:
     """Các vi phạm của khung hình theo đúng thứ tự `rule.checks`; `phase` `None` (chưa vào rep) thì không kiểm."""
-    if phase is None:
-        return []
-    violations = (_evaluate_check(check, pose, phase, min_visibility) for check in rule.checks)
-    return [violation for violation in violations if violation is not None]
+    return evaluate_checks(rule.checks, phase, lambda joint: measure_joint(pose, joint, min_visibility))

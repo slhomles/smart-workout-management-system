@@ -15,6 +15,7 @@ from app.core.logging import setup_logging
 from app.video_worker.backend_client import WorkerAuthError, create_backend_client
 from app.video_worker.pose_model import load_pose_estimator
 from app.video_worker.rules import PoseRulesError, load_pose_rules
+from app.video_worker.stabilizer import StabilizerConfig
 from app.video_worker.video_io import OpenCvCodec
 from app.video_worker.worker import WorkerDeps, run_forever
 
@@ -94,7 +95,15 @@ def _build_deps(settings: Settings, worker_id: str) -> WorkerDeps:
         logger.error("video worker: cannot load pose model (%s)", type(exc).__name__)
         raise _StartupError(EXIT_MODEL_ERROR) from exc
     backend = create_backend_client(settings.BACKEND_URL, settings.AI_WORKER_TOKEN)
-    return WorkerDeps(backend=backend, estimator=estimator, rules=rules, codec=OpenCvCodec(), worker_id=worker_id)
+    stabilizer_cfg = StabilizerConfig() if settings.AI_POSE_STABILIZE else None
+    return WorkerDeps(
+        backend=backend,
+        estimator=estimator,
+        rules=rules,
+        codec=OpenCvCodec(),
+        worker_id=worker_id,
+        stabilizer_config=stabilizer_cfg,
+    )
 
 
 def _run(deps: WorkerDeps, poll_seconds: float) -> int:

@@ -9,12 +9,13 @@ from dataclasses import dataclass
 import numpy as np
 
 from app.video_worker.feedback import build_feedback
-from app.video_worker.form_check import PoseViolation, check_pose
-from app.video_worker.geometry import measure_joint, round_half_up
+from app.video_worker.form_check import PoseViolation, check_pose, evaluate_checks
+from app.video_worker.geometry import JointMeasure, measure_joint, round_half_up
 from app.video_worker.rep_counter import RepCounter
 from app.video_worker.rep_events import RepEvent
 from app.video_worker.rules import ExerciseRule
 from app.video_worker.skeleton import Segment, skeleton_segments
+from app.video_worker.stabilizer import PoseStabilizer
 from app.video_worker.tempo import correct_form_pct
 
 # Điểm tính theo phần trăm × 100 (số nguyên) để kết quả tất định, khớp `numeric(5,2)` của backend (spec §6 ý 5).
@@ -59,10 +60,17 @@ def _overall_score(reps: list[RepEvent], evaluated: int, violating: int) -> floa
 class PoseAnalyzer:
     """Phân tích tuần tự các pose của một video theo luật một bài tập."""
 
-    def __init__(self, rule: ExerciseRule, min_visibility: float, fps: float) -> None:
+    def __init__(
+        self,
+        rule: ExerciseRule,
+        min_visibility: float,
+        fps: float,
+        stabilizer: PoseStabilizer | None = None,
+    ) -> None:
         self._rule = rule
         self._min_visibility = min_visibility
         self._fps = fps
+        self._stabilizer = stabilizer
         self._counter = RepCounter(rule.rep)
         self._frame_index = 0
         self._measured_frames = 0
@@ -74,18 +82,19 @@ class PoseAnalyzer:
         """Đưa pose của frame kế tiếp (`None` khi không có người) và trả dữ liệu vẽ cho frame đó."""
         t_ms = frame_time_ms(self._frame_index, self._fps)
         self._frame_index += 1
-        measure = measure_joint(pose, self._rule.rep.joint, self._min_visibility)
+        measure = self._measure(pose, self._rule.rep.joint, t_ms)
         update = self._counter.update(t_ms, None if measure is None else measure.angle_deg)
         violations: list[PoseViolation] = []
         if measure is not None:
             self._measured_frames += 1
             if update.phase is not None:
-                violations = self._grade_frame(pose, update.phase)
-        return FrameMark(skeleton_segments(pose, self._min_visibility, violations), update.rep_count)
+                violations = self._grade_frame(pose, update.phase, t_ms)
+        rep_count = len(self._filtered_reps()) if self._stabilizer is not None else update.rep_count
+        return FrameMark(skeleton_segments(pose, self._min_visibility, violations), rep_count)
 
     def finish(self) -> AnalysisSummary:
         """Tổng hợp rep, điểm và nhận xét sau frame cuối."""
-        reps = self._counter.reps()
+        reps = self._filtered_reps()
         return AnalysisSummary(
             rep_events=reps,
             overall_score=_overall_score(reps, self._evaluated_frames, self._violating_frames),
@@ -94,9 +103,26 @@ class PoseAnalyzer:
             measured_frames=self._measured_frames,
         )
 
-    def _grade_frame(self, pose: np.ndarray | None, phase: str) -> list[PoseViolation]:
+    def _measure(self, pose: np.ndarray | None, joint: tuple[str, str, str], t_ms: float) -> JointMeasure | None:
+        if self._stabilizer is not None:
+            return self._stabilizer.measure_joint(pose, joint, t_ms, self._min_visibility)
+        return measure_joint(pose, joint, self._min_visibility)
+
+    def _filtered_reps(self) -> list[RepEvent]:
+        raw = self._counter.reps()
+        return self._stabilizer.filter_reps(raw) if self._stabilizer is not None else raw
+
+    def _grade_frame(self, pose: np.ndarray | None, phase: str, t_ms: float) -> list[PoseViolation]:
         """Chấm frame theo luật tư thế; mỗi `mistake_code` tính tối đa một lần mỗi frame."""
-        violations = check_pose(self._rule, pose, phase, self._min_visibility)
+        if self._stabilizer is not None:
+            raw = evaluate_checks(
+                self._rule.checks,
+                phase,
+                lambda joint: self._stabilizer.measure_joint(pose, joint, t_ms, self._min_visibility),  # type: ignore[union-attr]
+            )
+            violations = self._stabilizer.debounce_violations(raw)
+        else:
+            violations = check_pose(self._rule, pose, phase, self._min_visibility)
         self._evaluated_frames += 1
         if violations:
             self._violating_frames += 1

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     BACKEND_URL: str = "http://localhost:8000"
     AI_WORKER_TOKEN: str = ""
     AI_WORKER_POLL_SECONDS: float = 5.0
+    AI_POSE_STABILIZE: bool = True
 
 
 @lru_cache

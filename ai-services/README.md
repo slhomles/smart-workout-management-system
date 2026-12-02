@@ -66,6 +66,22 @@ cd ai-services
 .venv\Scripts\python -m mypy app/
 ```
 
+### Test thật với YOLOv8 / OpenCV / video nhiều nhiễu
+
+Cần cài thêm `requirements-ml.txt` và `ffmpeg` (hoặc chạy trong container `ai-services`):
+
+```bash
+cd ai-services
+# Tải bộ video/ảnh gym thật (Creative Commons) vào datasets/
+python -m app.eval.fetch_samples --out-dir ../datasets
+# Chạy bộ test tích hợp ML thật (CI nhẹ sẽ tự skip nhóm real_ml)
+pytest -m real_ml -v
+# Chạy benchmark so sánh Raw vs Stabilized (SubjectTracker + PoseStabilizer + H.264) qua 7 mức nhiễu
+python -m app.eval.benchmark --datasets-dir ../datasets
+```
+
+Xem thêm `datasets/README.md` để thêm video quay trực tiếp bằng điện thoại.
+
 Agent flow: spec có `target: ai-services` (xem `scripts/agent-flow/README.md`).
 
 ## Model dự kiến

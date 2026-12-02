@@ -12,6 +12,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from app.core.config import get_settings
+from app.video_worker.tracker import SubjectTracker
 
 logger = logging.getLogger(__name__)
 
@@ -29,29 +30,37 @@ class PoseEstimator(Protocol):
         ...
 
 
-def _largest_box_index(boxes: Any) -> int:
-    # Nhiều người trong frame thì lấy người có hộp bao lớn nhất, coi là người đang tập (spec §6 ý 4).
-    xywh = np.asarray(boxes.xywh.cpu().numpy(), dtype=float)
-    areas = xywh[:, 2] * xywh[:, 3]
-    return int(np.argmax(areas))
-
-
 class _UltralyticsPoseEstimator:
-    """Bọc model YOLOv8-Pose của ultralytics về giao diện `PoseEstimator`."""
+    """Bọc model YOLOv8-Pose của ultralytics kèm khoá đối tượng xuyên suốt video."""
 
     def __init__(self, model: Any) -> None:
         self._model = model
+        self._tracker = SubjectTracker()
+
+    def reset(self) -> None:
+        """Xoá trạng thái khoá đối tượng trước khi xử lý video mới."""
+        self._tracker.reset()
 
     def predict(self, frame: np.ndarray) -> np.ndarray | None:
-        """Chạy model trên một frame, trả keypoint của người có hộp bao lớn nhất."""
+        """Chạy model trên một frame, trả keypoint của người tập chính đang được theo dõi."""
         result = self._model.predict(frame, verbose=False)[0]
         if result.keypoints is None:
+            self._tracker.note_empty()
             return None
         people = np.asarray(result.keypoints.data.cpu().numpy(), dtype=float)
         if people.shape[0] == 0:
+            self._tracker.note_empty()
             return None
-        person_index = 0 if people.shape[0] == 1 else _largest_box_index(result.boxes)
+        person_index = self._pick_person(result.boxes, people.shape[0])
         return people[person_index]
+
+    def _pick_person(self, boxes: Any, count: int) -> int:
+        if boxes is None or getattr(boxes, "xywh", None) is None:
+            return 0
+        xywh = np.asarray(boxes.xywh.cpu().numpy(), dtype=float)
+        if xywh.ndim != 2 or xywh.shape[0] != count or xywh.shape[1] < 4:
+            return 0
+        return self._tracker.select(xywh)
 
 
 def load_yolo_pose(weights: str) -> PoseEstimator:
