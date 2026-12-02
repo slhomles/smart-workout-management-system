@@ -2,7 +2,11 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
+import AiTrainerLayout from '@/app/ai-trainer/_layout';
+import AiTrainerSlugRoute from '@/app/ai-trainer/[slug]';
+import AiTrainerHubRoute from '@/app/ai-trainer/index';
 import AiTrainerHubScreen from '@/screens/ai-trainer/AiTrainerHubScreen';
+import AiTrainerScreen from '@/screens/ai-trainer/AiTrainerScreen';
 
 import {
   AI_CATALOG_PAGE_LIMIT,
@@ -40,6 +44,7 @@ import {
   cleanupClients,
   DEMO_ME,
   fakeDateOnly,
+  flushPromises,
   meWithout,
   networkError,
   NOW,
@@ -50,7 +55,9 @@ import {
   resetWorkoutState,
   T1,
   T2,
+  toSummary,
   WEEK_SCHEDULES,
+  WS_CUR,
 } from '../test-utils/fe-workout-fixtures';
 
 jest.mock('@/services/auth');
@@ -70,6 +77,8 @@ jest.mock('expo-image', () => {
     Image: ({ source }: { source: { uri: string } }) => createElement(View, { testID: 'image:' + source.uri }),
   };
 });
+// Camera native và MediaPipe không chạy trong jest khi nạp route `/ai-trainer/[slug]` (giống fe-ai-trainer-intro.test.tsx).
+jest.mock('@/screens/ai-trainer/camera', () => ({ PoseCamera: jest.fn(() => null), useCameraAccess: jest.fn() }));
 
 jest.setTimeout(20_000);
 
@@ -534,5 +543,123 @@ describe('AiTrainerHubScreen (spec fe-ai-trainer-hub §2.3, §2.5)', () => {
     await renderWithClient(<AiTrainerHubScreen />);
     expect(await screen.findByText('Squat với tạ đòn', {}, WAIT)).toBeTruthy();
     expect(screen.queryByTestId('ai-hub-web-notice')).toBeNull();
+  });
+});
+
+describe('Tương thích ngược (spec fe-ai-trainer-hub §3, §5 AIHUB-12)', () => {
+  function serializeTree(): string {
+    const seen = new WeakSet<object>();
+    const testJsonSymbol = Symbol.for('react.test.json');
+    // Bỏ qua React element/context ($$typeof khác react.test.json) và Fiber nội bộ (stateNode)
+    // gắn trong props của FlatList (như ListHeaderComponent._owner) để chỉ serialize cây host đã render.
+    return JSON.stringify(screen.toJSON(), (_key: string, value: unknown) => {
+      if (typeof value !== 'object' || value === null) {
+        return value;
+      }
+      if ('stateNode' in value || ('$$typeof' in value && value.$$typeof !== testJsonSymbol) || seen.has(value)) {
+        return undefined;
+      }
+      seen.add(value);
+      return value;
+    });
+  }
+
+  function expectInOrder(labels: readonly string[]): void {
+    const renderedTree = serializeTree();
+    let prevIndex = -1;
+    for (const label of labels) {
+      const index = renderedTree.indexOf(label);
+      expect(index).toBeGreaterThan(-1);
+      expect(index).toBeGreaterThan(prevIndex);
+      prevIndex = index;
+    }
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fakeDateOnly(NOW);
+    resetWorkoutState();
+    mockedGetMe.mockResolvedValue(DEMO_ME);
+    mockedListSessions.mockResolvedValue(page([]));
+    mockedListSchedules.mockResolvedValue(WEEK_SCHEDULES);
+    mockedListWorkoutPlans.mockResolvedValue(page([PLAN_PPL]));
+    mockedListPlanTemplates.mockResolvedValue(page([T1, T2]));
+    mockedListMuscleRecovery.mockResolvedValue(RECOVERY_DEMO);
+    mockedSearch.mockResolvedValue(RESULT_PAGE_1);
+    mockedListMuscleGroups.mockResolvedValue(MUSCLE_GROUPS);
+    mockedListEquipment.mockResolvedValue(EMPTY_PAGE);
+    mockedGetMedia.mockImplementation(mediaById);
+  });
+
+  afterEach(async () => {
+    await cleanupClients();
+    jest.useRealTimers();
+  });
+
+  it('AIHUB-12 (a) trang chủ giữ nguyên thứ tự các mục cũ, thẻ AI chỉ chen giữa thẻ buổi dở và Mục tiêu tuần', async () => {
+    mockedListSessions.mockResolvedValue(page([toSummary(WS_CUR)]));
+    await renderWithClient(<HomeScreen />);
+    await waitForHomeLoaded();
+    expect(await screen.findByText('Buổi tập đang dở', {}, WAIT)).toBeTruthy();
+
+    expectInOrder([
+      'Buổi tập đang dở',
+      'AI Chỉnh tư thế',
+      'Mục tiêu tuần',
+      'Giáo án của tôi',
+      'Giáo án mẫu',
+      'Trạng thái phục hồi',
+    ]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect(jest.mocked(router.push).mock.calls).toEqual([['/workout/session/ws-cur']]);
+    expect(mockedGetMe).toHaveBeenCalledTimes(1);
+    expect(mockedSearch).not.toHaveBeenCalled();
+  });
+
+  it('AIHUB-12 (b) trang chủ thiếu workout:manage_own vẫn chỉ hiện EmptyState khoá cũ, thẻ AI không lọt ra ngoài cổng quyền', async () => {
+    mockedGetMe.mockResolvedValue(meWithout('workout:manage_own'));
+    await renderWithClient(<HomeScreen />);
+
+    expect(await screen.findByText('Bạn không có quyền dùng tính năng tập luyện', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'AI Chỉnh tư thế' })).toBeNull();
+    expect(screen.queryByText(AI_CARD_DESCRIPTION)).toBeNull();
+    for (const title of ['Mục tiêu tuần', 'Giáo án của tôi', 'Giáo án mẫu', 'Trạng thái phục hồi']) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+
+    await flushPromises();
+    expect(mockedListSessions).not.toHaveBeenCalled();
+    expect(mockedListSchedules).not.toHaveBeenCalled();
+    expect(mockedListWorkoutPlans).not.toHaveBeenCalled();
+    expect(mockedListPlanTemplates).not.toHaveBeenCalled();
+    expect(mockedListMuscleRecovery).not.toHaveBeenCalled();
+    expect(mockedSearch).not.toHaveBeenCalled();
+  });
+
+  it('AIHUB-12 (c) Khám phá giữ nguyên thứ tự tile quét → thẻ AI → ô tìm kiếm cũ và lượt gọi API cũ', async () => {
+    mockedGetMe.mockResolvedValue(ME_DEMO);
+    await renderWithClient(<ExploreScreen />);
+
+    expect(await screen.findByText('Chèo tạ đơn một tay', {}, WAIT)).toBeTruthy();
+    expect(screen.getByPlaceholderText('Tìm bài tập, nhóm cơ, thiết bị...')).toBeTruthy();
+
+    expectInOrder([
+      'Quét thiết bị',
+      'AI Chỉnh tư thế',
+      'Tìm bài tập, nhóm cơ, thiết bị...',
+    ]);
+
+    expect(mockedSearch).toHaveBeenCalledTimes(1);
+    expect(mockedSearch).toHaveBeenCalledWith({ limit: 20 });
+    expect(mockedSearch).not.toHaveBeenCalledWith({ limit: 100 });
+    expect(mockedGetMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('AIHUB-12 (d) route /ai-trainer mới không thay thế route /ai-trainer/<slug> cũ', () => {
+    expect(AiTrainerHubRoute).toBe(AiTrainerHubScreen);
+    expect(AiTrainerSlugRoute).toBe(AiTrainerScreen);
+    expect(AiTrainerScreen).not.toBe(AiTrainerHubScreen);
+    expect(typeof AiTrainerLayout).toBe('function');
   });
 });
