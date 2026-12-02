@@ -6,6 +6,35 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 import { clearSession } from '@/services/api/session';
 import { server } from './server';
 
+type SetImmediateFn = (callback: () => void) => unknown;
+type SetTimeoutFn = (callback: () => void, ms?: number) => unknown;
+
+// Lưu hàm lịch biểu thật trước khi test gọi vi.useFakeTimers() để xả hết callback React 19
+// (scheduler dùng setImmediate → flushPassiveEffects đọc window.event) trước khi jsdom đóng.
+const rawSetImmediate = (globalThis as { setImmediate?: SetImmediateFn }).setImmediate;
+const realSetImmediate =
+  typeof rawSetImmediate === 'function' ? rawSetImmediate.bind(globalThis) : undefined;
+const realSetTimeout: SetTimeoutFn = globalThis.setTimeout.bind(globalThis);
+
+function flushPendingImmediates(): Promise<void> {
+  if (typeof realSetImmediate !== 'function') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    realSetImmediate(() => {
+      realSetImmediate(resolve);
+    });
+  });
+}
+
+async function flushTeardownQueues(): Promise<void> {
+  await flushPendingImmediates();
+  await new Promise<void>((resolve) => {
+    realSetTimeout(resolve, 0);
+  });
+  await flushPendingImmediates();
+}
+
 // Tăng thời gian chờ mặc định cho findBy*/waitFor để tránh flaky khi máy tải cao.
 configure({ asyncUtilTimeout: 10000 });
 
@@ -52,14 +81,17 @@ beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  cleanup();
   server.resetHandlers();
   clearSession();
   sessionStorage.clear();
   localStorage.clear();
-  cleanup();
+  await flushPendingImmediates();
 });
 
-afterAll(() => {
+afterAll(async () => {
+  cleanup();
   server.close();
+  await flushTeardownQueues();
 });

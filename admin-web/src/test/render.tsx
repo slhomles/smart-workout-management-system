@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, type RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConfigProvider } from 'antd';
+import { App as AntdApp, ConfigProvider } from 'antd';
 import type { ReactElement } from 'react';
 import {
   createMemoryRouter,
@@ -47,7 +47,9 @@ export function renderWithProviders(
     <QueryClientProvider client={queryClient}>
       <ThemeModeProvider initialMode={initialThemeMode}>
         <ConfigProvider theme={{ token: { motion: false } }}>
-          <MemoryRouter initialEntries={entries}>{ui}</MemoryRouter>
+          <AntdApp component={false}>
+            <MemoryRouter initialEntries={entries}>{ui}</MemoryRouter>
+          </AntdApp>
         </ConfigProvider>
       </ThemeModeProvider>
     </QueryClientProvider>,
@@ -80,7 +82,9 @@ export function renderRouterWithProviders(
     <QueryClientProvider client={queryClient}>
       <ThemeModeProvider initialMode={initialThemeMode}>
         <ConfigProvider theme={{ token: { motion: false } }}>
-          <RouterProvider router={router} />
+          <AntdApp component={false}>
+            <RouterProvider router={router} />
+          </AntdApp>
         </ConfigProvider>
       </ThemeModeProvider>
     </QueryClientProvider>,
