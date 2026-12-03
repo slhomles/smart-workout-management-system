@@ -21,7 +21,9 @@ import { toPoseFrame, type Size } from './pose-frame';
 /** File model đặt ở `assets/models/` (xem README cùng thư mục). */
 const POSE_MODEL_FILE = 'pose_landmarker_full.task';
 
-const DETECTION_OPTIONS = { numPoses: 1, delegate: Delegate.GPU, mirrorMode: 'no-mirror' } as const;
+// CPU thay cho GPU: trên máy thật (Samsung Exynos, Android 17) GPU delegate làm `createDetector` ném
+// `ExceptionInInitializerError` và không có khung nào. CPU là mặc định của binding, chạy được trên mọi máy.
+const DETECTION_OPTIONS = { numPoses: 1, delegate: Delegate.CPU, mirrorMode: 'no-mirror' } as const;
 
 export type PoseCameraProps = {
   facing: 'front' | 'back';
