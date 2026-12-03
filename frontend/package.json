@@ -6,6 +6,7 @@
     "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
     "@expo/metro-runtime": "~58.0.17",
     "@expo/vector-icons": "^15.0.2",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "@tanstack/react-query": "^5.108.4",
     "@types/jest": "30.0.0",
     "axios": "^1.21.1",

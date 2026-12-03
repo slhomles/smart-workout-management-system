@@ -5,6 +5,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText, GradientButton, Screen, ScreenHeader, TextField } from '@/components/common';
 import { radius, sizes, spacing, useTheme } from '@/styles/theme';
 
+import { GoogleSignInButton } from './GoogleSignInButton';
+import { useGoogleSignIn } from './useGoogleSignIn';
 import { useLoginForm } from './useLoginForm';
 
 const REGISTER_LINK = 'Chưa có tài khoản? Đăng ký';
@@ -30,6 +32,14 @@ function NoticeBanner() {
 export default function LoginScreen() {
   const theme = useTheme();
   const form = useLoginForm();
+  const google = useGoogleSignIn();
+  const formError = form.errors.form ?? google.error;
+
+  const handlePasswordSubmit = () => {
+    google.clearError();
+    return form.submit();
+  };
+
   return (
     <Screen header={<ScreenHeader title="Đăng nhập" />} keyboardAvoiding>
       <View style={styles.form}>
@@ -54,12 +64,13 @@ export default function LoginScreen() {
           autoComplete="password"
           textContentType="password"
         />
-        {form.errors.form ? (
+        {formError ? (
           <AppText variant="meta" color={theme.flame} accessibilityRole="alert">
-            {form.errors.form}
+            {formError}
           </AppText>
         ) : null}
-        <GradientButton label="Đăng nhập" onPress={form.submit} loading={form.isSubmitting} />
+        <GradientButton label="Đăng nhập" onPress={handlePasswordSubmit} loading={form.isSubmitting} disabled={google.isLoading} />
+        <GoogleSignInButton onPress={google.submit} loading={google.isLoading} disabled={form.isSubmitting} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={REGISTER_LINK}

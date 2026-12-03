@@ -4,11 +4,13 @@
  */
 import type {
   ChangePasswordRequest,
+  GoogleLoginRequest,
   LoginRequest,
   LoginResponse,
   LogoutAllResponse,
   LogoutResponse,
   Me,
+  OAuthLoginResponse,
   RegisterRequest,
   RegisterResponse,
   UpdateMeRequest,
@@ -18,6 +20,11 @@ import { api } from './api/client';
 
 export async function login(body: LoginRequest): Promise<LoginResponse> {
   const res = await api.post<LoginResponse>('/auth/login', body);
+  return res.data;
+}
+
+export async function loginWithGoogle(body: GoogleLoginRequest): Promise<OAuthLoginResponse> {
+  const res = await api.post<OAuthLoginResponse>('/auth/oauth/google', body);
   return res.data;
 }
 

@@ -37,6 +37,15 @@ export type LoginResponse = {
   user: AuthUser;
 };
 
+export type GoogleLoginRequest = {
+  id_token: string;
+  device: DeviceInfo;
+};
+
+export type OAuthLoginResponse = LoginResponse & {
+  is_new_user: boolean;
+};
+
 export type RegisterRequest = {
   email: string;
   password: string;
