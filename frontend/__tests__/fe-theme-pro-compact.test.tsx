@@ -2,10 +2,11 @@
  * Kiểm thử module `fe-theme-pro-compact` (spec `docs/features/fe-theme-pro-compact.md` §5).
  * Tổ chức theo nhóm `describe` để các task tiếp theo bổ sung FTHM-07..12 vào cùng file.
  */
-import { act, renderHook } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useColorScheme } from 'react-native';
 
+import { ProfileSettings } from '@/screens/profile/ProfileSettings';
 import { isThemeMode, themeModeLabel, useThemeMode } from '@/store/theme-mode';
 import {
   palettes,
@@ -16,6 +17,11 @@ import {
   useIsDarkTheme,
   useTheme,
 } from '@/styles/theme';
+import type { Me } from '@/types/auth';
+
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
+}));
 
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   __esModule: true,
@@ -218,5 +224,64 @@ describe('useTheme và useIsDarkTheme', () => {
     await rerender(undefined);
     expect(result.current.palette).toBe(palettes.dark);
     expect(result.current.isDark).toBe(true);
+  });
+});
+
+// Dữ liệu giả theo persona seed (spec fe-auth §5), không phải người dùng thật.
+const DEMO_ME: Me = {
+  id: '5eed0000-0000-4000-8000-000000000003',
+  email: 'demo@smartworkout.local',
+  status: 'active',
+  email_verified_at: '2026-01-05T08:00:00Z',
+  display_name: 'An',
+  full_name: 'Nguyễn Văn An',
+  avatar_media_id: null,
+  locale: 'vi-VN',
+  timezone: 'Asia/Ho_Chi_Minh',
+  unit_system: 'metric',
+  roles: ['user'],
+  permissions: ['body_metric:manage_own'],
+};
+
+describe('ProfileSettings – chuyển giao diện', () => {
+  it('FTHM-10 hiện dòng Giao diện với nhãn Tối, bấm lần 1 sang Sáng, lần 2 sang Theo hệ thống', async () => {
+    await render(<ProfileSettings me={DEMO_ME} onLogout={jest.fn()} />);
+
+    const themeRow = screen.getByRole('button', { name: 'Giao diện' });
+    expect(themeRow).toBeTruthy();
+    expect(screen.getByText('Tối')).toBeTruthy();
+    expect(useThemeMode.getState().mode).toBe('dark');
+
+    const labels = screen.getAllByRole('button').map((node) => node.props.accessibilityLabel as string);
+    const passwordIndex = labels.indexOf('Đổi mật khẩu');
+    expect(passwordIndex).toBeGreaterThanOrEqual(0);
+    expect(labels[passwordIndex + 1]).toBe('Giao diện');
+    expect(labels[passwordIndex + 2]).toBe('Đăng xuất');
+
+    await fireEvent.press(themeRow);
+    expect(await screen.findByText('Sáng')).toBeTruthy();
+    expect(screen.queryByText('Tối')).toBeNull();
+    expect(useThemeMode.getState().mode).toBe('light');
+
+    await fireEvent.press(themeRow);
+    expect(await screen.findByText('Theo hệ thống')).toBeTruthy();
+    expect(screen.queryByText('Sáng')).toBeNull();
+    expect(useThemeMode.getState().mode).toBe('system');
+
+    await waitFor(async () => {
+      expect(await SecureStore.getItemAsync('theme_mode')).toBe('system');
+    });
+  });
+
+  it('FTHM-10 dòng Giao diện vẫn hiện khi chưa có me', async () => {
+    await render(<ProfileSettings me={undefined} onLogout={jest.fn()} />);
+
+    const labels = screen.getAllByRole('button').map((node) => node.props.accessibilityLabel as string);
+    expect(labels).toEqual(['Giao diện', 'Đăng xuất']);
+    expect(screen.getByText('Tối')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Giao diện' }));
+    expect(await screen.findByText('Sáng')).toBeTruthy();
+    expect(useThemeMode.getState().mode).toBe('light');
   });
 });
