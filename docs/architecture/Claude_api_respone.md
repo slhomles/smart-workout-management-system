@@ -277,6 +277,7 @@ Quy tắc code:
 | `token_expired` | 401 | Access token hết hạn (client gọi `/auth/refresh`) hoặc refresh token hết hạn (đăng nhập lại) |
 | `token_invalid` | 401 | Token thiếu, sai chữ ký/định dạng/`type`, đã thu hồi, hoặc user không còn hợp lệ |
 | `token_reused` | 401 | Refresh token đã xoay vòng bị gửi lại; cả family bị thu hồi |
+| `oauth_token_invalid` | 401 | Google ID token không hợp lệ, hết hạn, hoặc sai `aud`/`iss` |
 | `account_disabled` | 403 | Tài khoản bị admin vô hiệu hoá |
 | `email_not_verified` | 403 | Chưa xác thực email |
 | `account_locked` | 423 | Tài khoản bị khoá (admin hoặc chống brute-force); `details` chứa `retry_after_seconds` |
@@ -309,4 +310,4 @@ Quy tắc code:
 
 | Endpoint | Ngoại lệ | Lý do | Người duyệt |
 |---|---|---|---|
-| `POST /api/v1/auth/login` | Trả **423** `account_locked` (ngoài bảng mục 4) | Theo `04-auth-strategy.md` §4.3, §5: client cần phân biệt tài khoản bị khoá để hiện thời gian mở khoá | Pho Duc Phuong (2026-11-25) |
+| `POST /api/v1/auth/login`, `POST /api/v1/auth/oauth/{provider}` | Trả **423** `account_locked` (ngoài bảng mục 4) | Theo `04-auth-strategy.md` §4.3, §4.11, §5: client cần phân biệt tài khoản bị khoá để hiện thời gian mở khoá | Pho Duc Phuong (2026-11-25, cập nhật 2026-12-03) |

@@ -202,7 +202,7 @@ Nhãn hiển thị:
 - Danh sách thiết bị và đăng xuất từng thiết bị (`GET /auth/devices`, `DELETE /auth/devices/{device_id}`): backend chưa có (xem Q1).
 - Quên mật khẩu, đặt lại mật khẩu, xác thực email (`/auth/forgot-password`, `/auth/reset-password`, `/auth/verify-email`): backend chưa có.
 - Màn quản trị `/users/*` (danh sách, gán role, khoá/mở khoá): bản đồ màn hình §8.3 không có. Module không gọi `/users`.
-- Sửa `locale`, `timezone`, ảnh đại diện (`avatar_media_id`); OAuth, 2FA.
+- Sửa `locale`, `timezone`, ảnh đại diện (`avatar_media_id`); OAuth Apple/Facebook (OAuth Google làm ở nhánh riêng `feat/add-google-sign-in`), 2FA.
 - Hồ sơ thể chất (`/body/profile`), lần đo (`/body/measurements`), BMI: thuộc `fe-dashboard`.
 - `target_body_fat_pct` và sửa chỉ tiêu của mục tiêu đang `active` (PATCH `target_weight_kg`/`target_date`). Module chỉ tạo và đóng mục tiêu.
 - Sửa file core: `src/services/api/*`, `src/styles/theme.ts`, `src/app/_layout.tsx`, `src/app/(tabs)/_layout.tsx`, `jest.config.js`, `jest.setup.ts`, `eslint.config.js`, `tsconfig.json`. Thêm thư viện (`package.json`, lockfile).

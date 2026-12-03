@@ -23,7 +23,7 @@ Tài liệu đi kèm: [`05-tooling-workflow.md`](05-tooling-workflow.md) (envelo
 | ID người dùng | UUID v4 (`sub`) — KHÔNG BAO GIỜ dùng số nguyên |
 | Mật khẩu | bcrypt (passlib), ≥ 8 ký tự, ≤ 72 byte, có chữ và số |
 | Chống brute-force | 5 lần sai / 15 phút → khoá 15 phút (đếm từ `auth.login_attempts`) |
-| Ngoài phạm vi MVP | OAuth Google/Apple/Facebook (bảng đã có, endpoint làm sau), 2FA |
+| Ngoài phạm vi MVP | OAuth Apple/Facebook (Google đã hỗ trợ cho app mobile Android, §4.11), 2FA |
 
 ---
 
@@ -36,7 +36,7 @@ auth.users ──1:1── auth.user_profiles
     │            └──N:N── auth.permissions (qua auth.role_permissions)
     ├──1:N── auth.user_devices ──1:N── auth.refresh_tokens (family_id, parent_token_id)
     ├──1:N── auth.verification_tokens   (xác thực email, đặt lại mật khẩu)
-    ├──1:N── auth.oauth_accounts        (chưa dùng ở MVP)
+    ├──1:N── auth.oauth_accounts        (đã dùng cho Google OAuth, §4.11)
     └──1:N── auth.login_attempts        (append-only)
 ```
 
@@ -184,6 +184,7 @@ Prefix chung `/api/v1`. Mọi phản hồi dùng envelope trong `05-tooling-work
 |---|---|---|---|
 | POST | `/auth/register` | Công khai | Đăng ký |
 | POST | `/auth/login` | Công khai | Đăng nhập, tạo/nhận diện thiết bị |
+| POST | `/auth/oauth/{provider}` | Công khai | Đăng nhập hoặc liên kết bằng OAuth (`google`) |
 | POST | `/auth/refresh` | Công khai (cần refresh token) | Xoay vòng token |
 | POST | `/auth/logout` | Đăng nhập | Thu hồi refresh token hiện tại |
 | POST | `/auth/logout-all` | Đăng nhập | Thu hồi mọi refresh token của user |
@@ -308,6 +309,53 @@ Request: `{ "current_password": "…", "new_password": "…" }`.
 - `POST /users/{id}/lock`: `status='locked'`, thu hồi refresh token (`admin_revoked`). `unlock`: `status='active'`, `locked_until=NULL`.
 - Mọi thao tác quản trị PHẢI ghi log có `actor_id`, `target_id`, hành động (log ứng dụng). Từ module `be-audit-log` (nhóm chốt 30/11/2026), thao tác quản trị còn PHẢI ghi một dòng vào bảng nhật ký audit (`auth.audit_logs`) qua service audit, xem bằng `GET /audit-logs` với quyền `audit_log:read`. Bảng và quyền này do module đó thêm vào `database/postgresql/` và `docs/database/`.
 
+### 4.11. `POST /auth/oauth/{provider}` → `200`
+
+Phạm vi: chỉ hỗ trợ `provider = "google"` cho app mobile (Android); admin web không dùng OAuth. Gửi `provider` khác `google` → `422 validation_error`.
+
+Request:
+
+```json
+{
+  "id_token": "<Google ID token>",
+  "device": {
+    "device_id": null,
+    "platform": "android",
+    "device_name": "Pixel 8",
+    "os_version": "14",
+    "app_version": "0.2.0",
+    "push_token": null
+  }
+}
+```
+
+Response: cùng cấu trúc `LoginResponse` của `/auth/login` (§4.3), thêm trường `is_new_user: bool` (`true` nếu vừa tạo tài khoản mới):
+
+```json
+{
+  "access_token": "eyJhbGciOi…",
+  "refresh_token": "u3Pq…43+ký tự…",
+  "token_type": "bearer",
+  "expires_in": 1800,
+  "device_id": "c1a7f1e0-2b53-4d57-9d2c-8d0d3a8f2a10",
+  "user": { "id": "…uuid…", "email": "demo@smartworkout.local", "display_name": "An", "roles": ["user"] },
+  "is_new_user": false
+}
+```
+
+Luồng xử lý (mọi lần thử đều ghi `auth.login_attempts`):
+
+1. Nếu server chưa cấu hình `GOOGLE_OAUTH_CLIENT_IDS` (danh sách rỗng) → `503 service_unavailable`.
+2. Xác minh `id_token` bằng `google.oauth2.id_token.verify_oauth2_token` (chạy trong threadpool): kiểm tra `aud` thuộc `GOOGLE_OAUTH_CLIENT_IDS`, `iss` là `accounts.google.com` hoặc `https://accounts.google.com`, token còn hạn. Không đạt → ghi `login_attempts` với `failure_reason='oauth_error'` và trả `401 oauth_token_invalid`.
+3. Tìm `auth.oauth_accounts` theo `(provider='google', provider_subject=sub)`:
+   - Nếu đã liên kết (và user có `deleted_at IS NULL`): dùng user đó (`is_new_user=false`).
+   - Nếu chưa liên kết và `email_verified=false`: ghi `login_attempts(failure_reason='email_not_verified')` và trả `403 email_not_verified`.
+   - Nếu chưa liên kết, có user cùng `email` (`deleted_at IS NULL`) và `email_verified=true`: tạo bản ghi `auth.oauth_accounts`; nếu `email_verified_at IS NULL` thì đặt `= now()`; nếu `status='pending_verification'` thì chuyển `status='active'` (`is_new_user=false`).
+   - Nếu chưa có user nào và `email_verified=true`: tạo user mới (`password_hash=NULL`, `email_verified_at=now()`, `status='active'`), tạo `auth.user_profiles` với `display_name` lấy từ claim `name` (cắt tối đa 50 ký tự, fallback theo phần trước `@` của email nếu thiếu), gán role `user`, tạo bản ghi `auth.oauth_accounts`, đặt `is_new_user=true`.
+4. Kiểm tra trạng thái tài khoản giống `/auth/login`: `status='disabled'` → `403 account_disabled`; `status='locked'` hoặc `locked_until > now()` → `423 account_locked` (`details.retry_after_seconds`, ngoại lệ `Claude_api_respone.md` §11).
+5. Thành công: ghi `login_attempts(succeeded=true)`, upsert `user_devices`, cấp refresh token (family mới), cấp access token và trả `OAuthLoginResponse`.
+6. Rate limit: dùng chung chính sách `rl:login:ip:{ip}` với `/auth/login` (§6.3).
+
 ---
 
 ## 5. Bảng mã lỗi xác thực
@@ -320,6 +368,7 @@ Mã lỗi dùng chung envelope `ErrorResponse` (xem `05-tooling-workflow.md`). F
 | `TOKEN_EXPIRED` | 401 | **Access token** hết hạn | Gọi `/auth/refresh` rồi thử lại **một lần** |
 | `TOKEN_INVALID` | 401 | Token sai chữ ký/định dạng/sai `type`/đã thu hồi/user không còn | Xoá SecureStore, về Login |
 | `TOKEN_REUSED` | 401 | Refresh token đã xoay vòng bị gửi lại | Xoá SecureStore, về Login (+ cảnh báo bảo mật) |
+| `OAUTH_TOKEN_INVALID` | 401 | Google ID token sai, hết hạn, sai `aud`/`iss` | Hiện lỗi đăng nhập Google không hợp lệ |
 | `ACCOUNT_LOCKED` | 423 | Tài khoản bị khoá | Hiện thời gian mở khoá (`details.retry_after_seconds`) |
 | `ACCOUNT_DISABLED` | 403 | Admin vô hiệu hoá | Hiện thông báo liên hệ hỗ trợ; logout |
 | `EMAIL_NOT_VERIFIED` | 403 | Chưa xác thực email | Chuyển màn "Xác thực email" |
@@ -361,6 +410,7 @@ Mã lỗi dùng chung envelope `ErrorResponse` (xem `05-tooling-workflow.md`). F
 - `JWT_SECRET_KEY` đọc từ biến môi trường, tối thiểu 32 ký tự ngẫu nhiên; ở môi trường khác `development`, ứng dụng PHẢI từ chối khởi động nếu còn giá trị mặc định `change-this-secret-key`.
 - Cookie không dùng nên không có cấu hình `Secure/SameSite` cho auth. CORS ở production PHẢI giới hạn origin (không `*`).
 - Hết hạn token và ngưỡng khoá đặt trong `Settings` (không hard-code trong hàm).
+- `GOOGLE_OAUTH_CLIENT_IDS` (`list[str]`, mặc định `[]` trong `Settings` và `.env.example`): danh sách Google OAuth Client ID (Web Client ID) hợp lệ cho claim `aud` khi xác minh Google ID token. Client ID không phải bí mật; khi rỗng, `POST /auth/oauth/google` trả `503 service_unavailable`.
 
 ### 6.5. Vệ sinh dữ liệu
 
@@ -380,6 +430,7 @@ PHẢI:
 6. Khi logout: gọi `POST /auth/logout` (bỏ qua lỗi mạng), rồi luôn xoá SecureStore.
 7. Dùng `permissions` từ `GET /auth/me` (không suy luận từ tên role) để ẩn/hiện chức năng.
 8. Với ngôn ngữ/múi giờ/đơn vị, dùng `locale`, `timezone`, `unit_system` từ `me`; dữ liệu API luôn là SI (xem doc 05).
+9. **Đăng nhập bằng Google (chỉ app mobile Android, không áp dụng `admin-web/`):** dùng `@react-native-google-signin/google-signin` cấu hình với `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` để lấy `idToken`, gửi kèm thông tin `device` tới `POST /auth/oauth/google` rồi lưu phiên như login thường. Ẩn nút "Tiếp tục với Google" nếu thiếu client ID. Nếu người dùng bấm huỷ ở hộp thoại chọn tài khoản Google thì bỏ qua, không hiện lỗi. Khi đăng xuất, gọi thêm `GoogleSignin.signOut()` (bỏ qua lỗi nếu có) để lần đăng nhập sau hiện lại bảng chọn tài khoản.
 
 KHÔNG ĐƯỢC: lưu mật khẩu ở máy; log token; gửi token qua query string; tự giải mã JWT để suy luận quyền ngoài mục đích hiển thị.
 
@@ -621,6 +672,6 @@ Token thô dùng để test trực tiếp `/auth/refresh` và các luồng token
 
 ## 12. Ngoài phạm vi MVP (ghi chú để khỏi thảo luận lại)
 
-- Đăng nhập OAuth (Google/Apple/Facebook): bảng `auth.oauth_accounts` đã có; endpoint `POST /auth/oauth/{provider}` làm ở giai đoạn sau.
+- Đăng nhập OAuth Apple/Facebook (Google đã hỗ trợ qua `POST /auth/oauth/google` cho app mobile Android, xem §4.11; admin web không dùng OAuth).
 - Xác thực số điện thoại, 2FA/TOTP, gói trả phí (`premium`).
 - Thu hồi tức thời access token (blacklist `jti`): chấp nhận tối đa 30 phút trễ ở MVP.
