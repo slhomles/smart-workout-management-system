@@ -180,16 +180,26 @@ function visibleLandmark(
   return (landmark.visibility ?? DEFAULT_VISIBILITY) >= minVisibility ? landmark : null;
 }
 
+/** Khoảng cách thật trên ảnh (pixel) giữa hai điểm. */
+function distance(a: Landmark, b: Landmark): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/**
+ * Độ dài thân = khoảng cách vai–hông cùng bên (trung bình hai bên nếu cả hai rõ), đo theo khoảng cách thật chứ
+ * không theo hiệu toạ độ dọc, để không phụ thuộc người đứng, cúi hay nằm (spec fe-camera-framing §2.2 ý 4).
+ */
 function torsoHeightOf(
   shoulders: ShoulderPair,
   pxLandmarks: readonly Landmark[],
   minVisibility: number,
 ): number | null {
+  // Bên có vai trùng hông (độ dài 0) là landmark suy biến: bỏ khỏi trung bình để không kéo tỉ lệ sai.
   const heights: number[] = [];
   const leftHip = visibleLandmark(pxLandmarks, LANDMARK_INDEX.hip.left, minVisibility);
-  if (leftHip !== null) heights.push(Math.abs(shoulders.left.y - leftHip.y));
+  if (leftHip !== null && distance(shoulders.left, leftHip) > 0) heights.push(distance(shoulders.left, leftHip));
   const rightHip = visibleLandmark(pxLandmarks, LANDMARK_INDEX.hip.right, minVisibility);
-  if (rightHip !== null) heights.push(Math.abs(shoulders.right.y - rightHip.y));
+  if (rightHip !== null && distance(shoulders.right, rightHip) > 0) heights.push(distance(shoulders.right, rightHip));
   if (heights.length === 0) return null;
   return heights.reduce((sum, height) => sum + height, 0) / heights.length;
 }
@@ -208,7 +218,8 @@ function isWrongAngle(
   if (left === null || right === null) return false;
   const torsoHeight = torsoHeightOf({ left, right }, pxLandmarks, minVisibility);
   if (torsoHeight === null || torsoHeight <= 0) return false;
-  const shoulderSpan = Math.abs(left.x - right.x);
+  // Cùng đo bằng khoảng cách thật nên tỉ lệ không đổi khi thân xoay trong mặt phẳng ảnh (cúi người, nằm sấp).
+  const shoulderSpan = distance(left, right);
   return isRatioWrongForView(rule.view, shoulderSpan / torsoHeight);
 }
 
