@@ -49,7 +49,13 @@ export function TrackingOverlay({ snapshot, mistakes, isMirrored, onStop }: Prop
   const topInset = insets.top + spacing.lg + sizes.touch + spacing.md;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <SkeletonOverlay snapshot={snapshot} isMirrored={isMirrored} />
+      <SkeletonOverlay
+        px={snapshot.px}
+        width={snapshot.width}
+        height={snapshot.height}
+        violations={snapshot.frame.violations}
+        isMirrored={isMirrored}
+      />
       <View style={[styles.top, { paddingTop: topInset }]} pointerEvents="none">
         <ViolationBanner codes={bannerCodes(snapshot)} mistakes={mistakes} />
       </View>

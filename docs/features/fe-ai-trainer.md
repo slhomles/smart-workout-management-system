@@ -103,7 +103,8 @@ Hiện trạng code (đã kiểm tra):
 - `alignment = nextAlignment(prev, isReady, frame.t_ms)`.
 
 Hiển thị:
-- chưa sẵn sàng: "Lùi lại để toàn thân lọt vào khung hình";
+- có landmark: vẽ khung xương ngay, cả khi chưa đủ điều kiện, để người tập biết AI đang chạy (`fe-camera-framing.md` §2.4);
+- chưa sẵn sàng: "Lùi lại để toàn thân lọt vào khung hình", kèm dòng phụ nói rõ lý do (`fe-camera-framing.md` §2.4);
 - sẵn sàng: viền xanh, chữ "Đã thấy toàn thân" và `CountdownRing` với `remaining = seconds_left`, `total = ALIGN_COUNTDOWN_SECONDS` (3).
 
 Khung có `is_done = true` là khung đầu tiên đưa vào `createPoseSession`; từ khung đó màn sang `tracking`.

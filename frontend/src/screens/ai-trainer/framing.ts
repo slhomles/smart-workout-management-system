@@ -35,6 +35,21 @@ export const FRAMING_GUIDANCE = {
   ready: 'Đã thấy toàn thân',
 } as const;
 
+// Dòng phụ dưới câu chính khi chưa sẵn sàng (spec fe-camera-framing §2.3): câu chính giữ nguyên để tương thích,
+// dòng phụ nói rõ lý do để người tập biết AI đã thấy người hay chưa.
+export const FRAMING_DETAIL = {
+  no_person: 'Chưa thấy người trong khung hình',
+  low_visibility: 'Đã thấy người nhưng chưa rõ các khớp bài tập cần: đứng đúng góc quay, đủ sáng',
+  no_frame: 'AI chưa nhận được hình ảnh từ camera',
+} as const;
+
+/** Dòng phụ theo `framing_issue`; `null` khi không cần (đã sẵn sàng, cắt mép, sai góc đã có câu riêng). */
+export function framingDetail(issue: FramingIssue | null | undefined): string | null {
+  if (issue === 'no_person') return FRAMING_DETAIL.no_person;
+  if (issue === 'low_visibility') return FRAMING_DETAIL.low_visibility;
+  return null;
+}
+
 /** Chọn câu hướng dẫn tiếng Việt khi chưa sẵn sàng ở giai đoạn aligning (spec fe-camera-framing §2.3). */
 export function framingHint(issue: FramingIssue | null | undefined, view: ExerciseRule['view']): string {
   if (issue === 'body_clipped') return FRAMING_GUIDANCE.body_clipped;

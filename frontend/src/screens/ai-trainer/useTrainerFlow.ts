@@ -4,14 +4,18 @@
  * Tổng kết (`result`), khung xác nhận "Bỏ kết quả" (`confirm`) và cờ đã lưu hiệp (`isSaved`) cùng nằm trong
  * state để "Tập lại" (về `aligning` với phiên mới) xoá sạch chúng một lần.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Vibration } from 'react-native';
 
 import type { PoseFrame, PoseSessionResult } from '@/types/ai-trainer';
-import type { ExerciseRule } from '@/utils/pose';
+import { toPixelLandmarks, type ExerciseRule, type Landmark } from '@/utils/pose';
 
 import type { AlignmentState } from './alignment';
+import { NO_FRAME_TIMEOUT_MS } from './constants';
 import { createTrainerEngine, INITIAL_ALIGNMENT, type EngineStep, type TrackingSnapshot, type TrainerEngine } from './trainer-engine';
+
+/** Landmark pixel của khung mới nhất ở bước căn khung, để vẽ khung xương trước khi đếm rep. */
+export type AlignPreview = { px: Landmark[]; width: number; height: number };
 
 export type TrainerPhase = 'intro' | 'camera' | 'aligning' | 'tracking' | 'summary';
 export type CameraFacing = 'front' | 'back';
@@ -27,6 +31,14 @@ export type TrainerFlowState = {
   confirm: DiscardAction | null;
   /** Hiệp đã tạo trên server (bước 2 của "Lưu hiệp"): rời màn không cần hỏi. */
   isSaved: boolean;
+  /** Khung xương ở bước căn khung; `null` khi chưa có khung nào. */
+  preview: AlignPreview | null;
+  /** Đã nhận ít nhất một khung từ MediaPipe kể từ lần vào căn khung gần nhất. */
+  hasFrame: boolean;
+  /** Vào căn khung quá `NO_FRAME_TIMEOUT_MS` mà chưa nhận khung nào. */
+  isPoseStalled: boolean;
+  /** Tăng mỗi lần vào căn khung ("Thử lại", "Tập lại") để đếm lại thời gian chờ khung từ đầu. */
+  alignEpoch: number;
 };
 
 export type TrainerFlow = TrainerFlowState & {
@@ -54,11 +66,35 @@ const INITIAL_STATE: TrainerFlowState = {
   result: null,
   confirm: null,
   isSaved: false,
+  preview: null,
+  hasFrame: false,
+  isPoseStalled: false,
+  alignEpoch: 0,
 };
 
-function applyStep(state: TrainerFlowState, step: EngineStep): TrainerFlowState {
-  if (step.stage === 'aligning') return { ...state, phase: 'aligning', alignment: step.alignment };
-  return { ...state, phase: 'tracking', tracking: step.snapshot };
+function previewOf(frame: PoseFrame): AlignPreview {
+  const px = frame.landmarks.length === 0 ? [] : toPixelLandmarks(frame.landmarks, frame.width, frame.height);
+  return { px, width: frame.width, height: frame.height };
+}
+
+function applyStep(state: TrainerFlowState, step: EngineStep, frame: PoseFrame): TrainerFlowState {
+  const received = { hasFrame: true, isPoseStalled: false };
+  if (step.stage === 'aligning') {
+    return { ...state, ...received, phase: 'aligning', alignment: step.alignment, preview: previewOf(frame) };
+  }
+  return { ...state, ...received, phase: 'tracking', tracking: step.snapshot };
+}
+
+/** Ở căn khung mà quá `NO_FRAME_TIMEOUT_MS` chưa có khung nào thì bật `isPoseStalled` (lỗi pipeline camera/AI). */
+function usePoseStallWatch(
+  { phase, hasFrame, alignEpoch }: Pick<TrainerFlowState, 'phase' | 'hasFrame' | 'alignEpoch'>,
+  setState: (update: (prev: TrainerFlowState) => TrainerFlowState) => void,
+) {
+  useEffect(() => {
+    if (phase !== 'aligning' || hasFrame) return undefined;
+    const timer = setTimeout(() => setState((prev) => ({ ...prev, isPoseStalled: true })), NO_FRAME_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [phase, hasFrame, alignEpoch, setState]);
 }
 
 /** "Quay lại" phải hỏi khi đang tập hoặc khi tổng kết chưa được lưu (spec §2.2 "Bỏ kết quả"). */
@@ -83,15 +119,16 @@ export function useTrainerFlow(rule: ExerciseRule): TrainerFlow {
   const start = useCallback(() => setState({ ...INITIAL_STATE, phase: 'camera' }), []);
   const restartAligning = useCallback(() => {
     engineRef.current = createTrainerEngine(rule);
-    setState({ ...INITIAL_STATE, phase: 'aligning' });
+    setState((prev) => ({ ...INITIAL_STATE, phase: 'aligning', alignEpoch: prev.alignEpoch + 1 }));
   }, [rule]);
   const handleFrame = useCallback((frame: PoseFrame) => {
     const engine = engineRef.current;
     if (engine === null) return;
     const step = engine.feed(frame);
     for (const ms of step.vibrations) Vibration.vibrate(ms);
-    setState((prev) => applyStep(prev, step));
+    setState((prev) => applyStep(prev, step, frame));
   }, []);
+  usePoseStallWatch(state, setState);
   const stop = useCallback(() => {
     const result = engineRef.current?.finish(Date.now()) ?? null;
     engineRef.current = null;
