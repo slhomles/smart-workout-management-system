@@ -58,6 +58,23 @@ Kiểm tra theo thứ tự ưu tiên từ trên xuống, dừng ở lỗi đầu
   - Khi `framing_issue === 'wrong_angle'` và `rule.view === 'front'`: hiển thị **`Hãy quay thẳng mặt về phía camera`**.
   - Khi `is_ready === true` (`ready_since_ms !== null` và đang đếm ngược): giữ nguyên chuỗi **`Đã thấy toàn thân`**.
 
+### 2.4. Phản hồi khi chưa sẵn sàng (bổ sung ngày 03/12/2026, sửa lỗi "không thấy phản ứng gì" khi thử trên máy thật)
+
+Câu chính ở §2.3 giữ nguyên. Thêm phần sau để người tập biết AI có đang chạy hay không:
+
+- **Dòng phụ** (`FRAMING_DETAIL`, `framingDetail`) nằm dưới câu chính, chỉ hiện khi chưa sẵn sàng:
+  - `no_person`: **`Chưa thấy người trong khung hình`**;
+  - `low_visibility`: **`Đã thấy người nhưng chưa rõ các khớp bài tập cần: đứng đúng góc quay, đủ sáng`**;
+  - `body_clipped`, `wrong_angle`, `null` và đang đếm ngược: không có dòng phụ.
+- **Khung xương ở bước căn khung:**
+  - `useTrainerFlow` lưu `preview = { px, width, height }` của khung mới nhất;
+  - `AligningOverlay` vẽ `SkeletonOverlay` (không có đoạn lỗi) ngay khi `px` không rỗng, trước cả lúc đủ điều kiện đếm ngược.
+- **MediaPipe không trả khung:**
+  - vào căn khung quá `NO_FRAME_TIMEOUT_MS` (5000 ms, `constants.ts`) mà chưa nhận khung nào (`hasFrame = false`) thì `isPoseStalled = true`;
+  - dòng phụ đổi thành **`AI chưa nhận được hình ảnh từ camera`** kèm nút "Thử lại" (`restartAligning`);
+  - mỗi lần vào lại căn khung, thời gian chờ đếm lại từ đầu (`alignEpoch`);
+  - khung không có người vẫn tính là đã nhận khung.
+
 ## 3. Ngoài phạm vi
 
 - Không sửa `shared/constants/pose-rules.json` hay `ai-services/`.
@@ -88,6 +105,10 @@ Mỗi test phải bắt đầu tên bằng ID tương ứng (`it('FCAF-01 ...')`
 | FCAF-09 | `createTrainerEngine` | Sau khi người tập quay lại đúng góc ngang đủ 3 giây | Chuyển sang `stage: 'tracking'` đúng mốc 3 giây |
 | FCAF-10 | `AligningOverlay` | Render với `framing_issue: 'wrong_angle'` (cho `view: 'side'` và `view: 'front'`) | Hiện đúng chuỗi `'Hãy quay ngang người so với camera'` và `'Hãy quay thẳng mặt về phía camera'` |
 | FCAF-11 | `AligningOverlay` | Render với `framing_issue: 'body_clipped'` và `framing_issue: 'no_person'` | Hiện `'Lùi lại một bước để không bị cắt người ở mép khung hình'` cho `body_clipped` và giữ nguyên `'Lùi lại để toàn thân lọt vào khung hình'` cho `no_person` |
+| FCAF-13 | `AligningOverlay` | `preview` có landmark; `preview = null`; `px = []` | Có landmark thì vẽ khung xương (`testID="pose-skeleton"`), hai trường hợp còn lại không vẽ |
+| FCAF-14 | `framingDetail`, `AligningOverlay` | `no_person`, `low_visibility`, `body_clipped`, `wrong_angle`, `null`, đang đếm ngược | Đúng dòng phụ §2.4; câu chính §2.3 giữ nguyên; đang đếm ngược không có dòng phụ |
+| FCAF-15 | `AligningOverlay` | `isStalled = true` | Hiện `AI chưa nhận được hình ảnh từ camera`; nút "Thử lại" gọi `onRetry` |
+| FCAF-16 | `useTrainerFlow` | Không có khung trong `NO_FRAME_TIMEOUT_MS`; rồi có khung; rồi `restartAligning` | `isPoseStalled` bật đúng mốc, tắt khi có khung (kể cả khung không người), `preview` được lưu; vào lại căn khung thì đếm lại từ đầu |
 | FCAF-12 | Tương thích ngược | Toàn bộ bộ test `fe-ai-trainer-logic.test.ts` và `fe-ai-trainer-tracking.test.tsx` cũ | Pass 100% không cần chỉnh sửa test cũ |
 
 ## 6. Quyết định đã chốt / trả lời câu hỏi của agent
