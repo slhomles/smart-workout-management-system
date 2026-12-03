@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
@@ -15,6 +15,7 @@ import { MAX_RECENT_EXERCISES, useRecentExercises } from '@/store/recent-exercis
 import { useSession } from '@/store/session';
 import {
   cleanupClients,
+  EQUIPMENT_LIST,
   exerciseSummary,
   LAT_PULLDOWN_SUMMARY,
   LOCAL_T,
@@ -23,6 +24,7 @@ import {
   renderWithClient,
   RESULT_PAGE_1,
   T,
+  WIKI_ME,
   WIKI_SESSION_USER,
 } from '../test-utils/exercise-wiki-fixtures';
 import { EMPTY_PAGE, ME_DEMO, ME_NOAI } from '../test-utils/fe-scan-fixtures';
@@ -275,5 +277,140 @@ describe('ExerciseFilters (2 lối tắt gọn)', () => {
     expect(screen.queryByRole('button', { name: 'AI Chỉnh tư thế' })).toBeNull();
     expect(mockedGetMe).toHaveBeenCalledTimes(1);
     expect(mockedSearch).toHaveBeenCalledTimes(1);
+  });
+});
+
+type JsonNode = string | number | null | { type: string; props?: Record<string, unknown>; children?: JsonNode[] };
+
+function collectRenderedText(node: JsonNode | JsonNode[] | null): string[] {
+  if (node == null) return [];
+  if (Array.isArray(node)) return node.flatMap(collectRenderedText);
+  if (typeof node !== 'object') return [String(node)];
+  const placeholder = typeof node.props?.placeholder === 'string' ? [node.props.placeholder] : [];
+  return [...placeholder, ...collectRenderedText(node.children ?? null)];
+}
+
+function expectInOrder(labels: readonly string[]): void {
+  const rendered = collectRenderedText(screen.toJSON() as JsonNode | JsonNode[] | null);
+  let prevIndex = -1;
+  for (const label of labels) {
+    const index = rendered.findIndex((text, idx) => idx > prevIndex && text === label);
+    expect(index).toBeGreaterThan(prevIndex);
+    prevIndex = index;
+  }
+}
+
+describe('ExploreScreen: tích hợp Bài tập gần đây, tiêu đề Tất cả bài tập và tương thích ngược', () => {
+  const RECENT_SECOND = makeExercise(2);
+
+  beforeEach(() => {
+    for (const mock of [mockedGetMe, mockedSearch, mockedListMuscleGroups, mockedListEquipment]) {
+      mock.mockReset();
+    }
+    useSession.setState({ status: 'signedIn', user: WIKI_SESSION_USER });
+    mockedGetMe.mockResolvedValue(ME_DEMO);
+    mockedSearch.mockResolvedValue(RESULT_PAGE_1);
+    mockedListMuscleGroups.mockResolvedValue(MUSCLE_GROUPS);
+    mockedListEquipment.mockResolvedValue(EQUIPMENT_LIST);
+  });
+
+  it('FEXP-07 ẩn mục Bài tập gần đây khi gõ tìm kiếm hoặc chọn chip lọc, hiện lại khi Huỷ hoặc Xoá bộ lọc', async () => {
+    useRecentExercises.getState().addRecent(RECENT_SECOND);
+    useRecentExercises.getState().addRecent(SQUAT_SUMMARY);
+
+    await renderWithClient(<ExploreScreen />);
+    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Lưng' })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId('image:' + LOCAL_T).length).toBeGreaterThan(0));
+
+    const initialSection = screen.getByTestId('recent-exercises-section');
+    expect(screen.getByText('Bài tập gần đây')).toBeTruthy();
+    expect(within(initialSection).getByText('Squat gánh tạ đòn')).toBeTruthy();
+    expect(within(initialSection).getByText('Bài tập 2')).toBeTruthy();
+
+    // (a) Gõ từ khoá tìm kiếm -> ẩn ngay; bấm "Huỷ" -> hiện lại.
+    await fireEvent.changeText(screen.getByLabelText('Ô tìm kiếm'), 'Chèo');
+    expect(screen.queryByTestId('recent-exercises-section')).toBeNull();
+    expect(screen.queryByText('Bài tập gần đây')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Huỷ' }));
+    const afterCancelSection = screen.getByTestId('recent-exercises-section');
+    expect(screen.getByText('Bài tập gần đây')).toBeTruthy();
+    expect(within(afterCancelSection).getByText('Squat gánh tạ đòn')).toBeTruthy();
+    expect(within(afterCancelSection).getByText('Bài tập 2')).toBeTruthy();
+
+    // (b) Chọn 1 chip lọc -> ẩn ngay; bấm "Xoá bộ lọc" -> hiện lại đủ 2 bài.
+    await fireEvent.press(screen.getByRole('button', { name: 'Lưng' }));
+    expect(screen.queryByTestId('recent-exercises-section')).toBeNull();
+    expect(screen.queryByText('Bài tập gần đây')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Xoá bộ lọc' }));
+    const afterResetSection = screen.getByTestId('recent-exercises-section');
+    expect(screen.getByText('Bài tập gần đây')).toBeTruthy();
+    expect(within(afterResetSection).getByText('Squat gánh tạ đòn')).toBeTruthy();
+    expect(within(afterResetSection).getByText('Bài tập 2')).toBeTruthy();
+  });
+
+  it('FEXP-08 có quyền exercise:read hiện tiêu đề Tất cả bài tập phía trên danh sách (và dưới Bài tập gần đây); thiếu quyền thì ẩn', async () => {
+    useRecentExercises.getState().addRecent(RECENT_SECOND);
+    useRecentExercises.getState().addRecent(SQUAT_SUMMARY);
+
+    await renderWithClient(<ExploreScreen />);
+    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId('image:' + LOCAL_T).length).toBeGreaterThan(0));
+    expect(screen.getByRole('header', { name: 'Tất cả bài tập' })).toBeTruthy();
+    expectInOrder(['Bài tập gần đây', 'Tất cả bài tập', 'Chèo tạ đơn một tay']);
+
+    await cleanupClients();
+    useRecentExercises.getState().clearRecent();
+    mockedGetMe.mockResolvedValue({ ...WIKI_ME, permissions: ['equipment:read', 'muscle_group:read'] });
+    mockedSearch.mockClear();
+
+    await renderWithClient(<ExploreScreen />);
+    expect(await screen.findByText('Bạn không có quyền xem thư viện bài tập')).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'Tất cả bài tập' })).toBeNull();
+    expect(screen.queryByText('Tất cả bài tập')).toBeNull();
+    expect(mockedSearch).not.toHaveBeenCalled();
+  });
+
+  it('FEXP-12 tương thích ngược với các ràng buộc của FEWIKI-05, FEWIKI-11, FESCAN-05 và AIHUB-07', async () => {
+    expect(useRecentExercises.getState().items).toEqual([]);
+
+    await renderWithClient(<ExploreScreen />);
+    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Lưng' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Tạ đơn' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('image:' + LOCAL_T)).toBeTruthy());
+
+    expect(screen.queryByTestId('recent-exercises-section')).toBeNull();
+    expect(screen.queryByText('Bài tập gần đây')).toBeNull();
+
+    // Tiêu đề bộ lọc cũ và thứ tự 2 lối tắt + mô tả trước ô tìm kiếm.
+    expect(screen.getByRole('header', { name: 'Nhóm cơ' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Thiết bị' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Cấp độ tối đa' })).toBeTruthy();
+    expect(screen.getByText('Chụp máy tập để biết cách dùng và bài tập phù hợp')).toBeTruthy();
+    expect(screen.getByText('Chọn bài tập để camera AI đếm rep và chỉnh form')).toBeTruthy();
+    expectInOrder([
+      'Quét thiết bị',
+      'AI Chỉnh tư thế',
+      'Tìm bài tập, nhóm cơ, thiết bị...',
+      'Tất cả bài tập',
+      'Chèo tạ đơn một tay',
+    ]);
+
+    // Không làm trùng tên bài hay lệch số lượng nhãn độ khó của FEWIKI-05.
+    const exerciseNames = ['Chèo tạ đơn một tay', 'Kéo xô máy', 'Chèo tạ đòn'];
+    const shownNames = screen
+      .getAllByText(new RegExp(`^(${exerciseNames.join('|')})$`))
+      .map((node) => node.props.children);
+    expect(shownNames).toEqual(exerciseNames);
+    expect(screen.getAllByText('Cơ bản')).toHaveLength(3);
+    expect(screen.getAllByText('Trung cấp')).toHaveLength(2);
+
+    // Bấm 2 bài khác nhau liên tiếp điều hướng đúng slug (FEWIKI-11).
+    await fireEvent.press(screen.getByText('Chèo tạ đơn một tay'));
+    await fireEvent.press(screen.getByText('Chèo tạ đòn'));
+    expect(jest.mocked(router.push).mock.calls).toEqual([['/exercises/dumbbell-row'], ['/exercises/barbell-row']]);
   });
 });
