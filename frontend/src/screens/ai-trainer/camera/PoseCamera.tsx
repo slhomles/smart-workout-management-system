@@ -21,8 +21,9 @@ import { toPoseFrame, type Size } from './pose-frame';
 /** File model đặt ở `assets/models/` (xem README cùng thư mục). */
 const POSE_MODEL_FILE = 'pose_landmarker_full.task';
 
-// CPU thay cho GPU: trên máy thật (Samsung Exynos, Android 17) GPU delegate làm `createDetector` ném
-// `ExceptionInInitializerError` và không có khung nào. CPU là mặc định của binding, chạy được trên mọi máy.
+// CPU (mặc định của binding) thay cho GPU để chạy ổn định trên mọi máy Android, kể cả máy thiếu OpenCL/driver GPU.
+// Lỗi `ExceptionInInitializerError` khi tạo detector trên máy thật là do R8 đổi tên Flogger trong bản release,
+// không phải do GPU; xem `frontend/plugins/withReleaseKeepRules.js`.
 const DETECTION_OPTIONS = { numPoses: 1, delegate: Delegate.CPU, mirrorMode: 'no-mirror' } as const;
 
 export type PoseCameraProps = {

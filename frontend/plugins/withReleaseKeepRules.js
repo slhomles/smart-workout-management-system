@@ -1,19 +1,27 @@
-// Config plugin: giữ các class native bị R8 xoá hoặc đổi tên trong bản APK release.
+// Config plugin cho bản APK release: TẮT R8 (thu gọn + làm rối mã) và giữ sẵn luật keep.
 //
-// `expo prebuild` bật R8 cho bản release (`android.enableMinifyInReleaseBuilds=true`). Ba thư viện camera AI
-// (spec fe-ai-trainer §6 ý 12) không kèm luật ProGuard nên bị hỏng ở bản release:
-// - VisionCamera: phần C++ của frame processor gọi `Frame.getOrientation()` qua JNI → R8 xoá → NoSuchMethodError.
-// - MediaPipe Tasks: đọc cấu hình model bằng protobuf lite, tìm field theo TÊN → R8 đổi tên → "Field platform_
-//   for sv2 not found", Pose Landmarker không nạp được model.
-// - worklets-core, binding posedetection: được gọi từ JSI/JNI.
-// `frontend/android/` không nằm trong git và CI chạy `prebuild --clean`, nên luật phải được ghi lại ở mỗi lần
-// prebuild bằng plugin này (không sửa tay `proguard-rules.pro`). Thêm thư viện native mới thì xem lại danh sách.
+// `expo prebuild` mặc định bật R8 cho bản release (`android.enableMinifyInReleaseBuilds=true`). Thư viện camera AI
+// (spec fe-ai-trainer §6 ý 12) dùng nhiều JNI và reflection theo TÊN lớp/field, không kèm luật ProGuard. Trên máy
+// thật (log adb 03/12/2026) R8 đã làm hỏng lần lượt:
+// - VisionCamera: C++ của frame processor gọi `Frame.getOrientation()` qua JNI → R8 xoá → NoSuchMethodError.
+// - MediaPipe Tasks: protobuf lite tìm field theo tên → R8 đổi tên → "Field platform_ for sv2 not found".
+// - MediaPipe `com.google.mediapipe.framework.Graph`: `<clinit>` gọi `FluentLogger.forEnclosingClass()` của Flogger;
+//   Flogger nạp backend theo tên lớp → R8 đổi tên (`qg1`) → ExceptionInInitializerError, không tạo được detector.
+// Sửa từng chỗ bằng luật keep tốn một lần build APK (~25 phút) cho mỗi lỗi ẩn, nên bản release tắt hẳn R8; APK lớn
+// hơn một chút nhưng không còn nhóm lỗi này. Luật keep vẫn được ghi vào `proguard-rules.pro` để bật lại R8 sau này.
+// `frontend/android/` không nằm trong git và CI chạy `prebuild --clean`, nên mọi thứ phải đi qua plugin này.
 const fs = require('fs');
 const path = require('path');
-const { withDangerousMod } = require('expo/config-plugins');
+const { withDangerousMod, withGradleProperties } = require('expo/config-plugins');
 
 const BEGIN = '# >>> smart-workout keep rules (plugins/withReleaseKeepRules.js) >>>';
 const END = '# <<< smart-workout keep rules <<<';
+
+/** Thuộc tính Gradle do template Expo đọc trong `android/app/build.gradle`. */
+const RELEASE_GRADLE_PROPERTIES = {
+  'android.enableMinifyInReleaseBuilds': 'false',
+  'android.enableShrinkResourcesInReleaseBuilds': 'false',
+};
 
 const RULES = [
   '# VisionCamera: frame processor gọi method của Frame/FrameProcessor từ C++ qua JNI',
@@ -27,6 +35,9 @@ const RULES = [
   '-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }',
   '-keep class com.google.protobuf.** { *; }',
   '-dontwarn com.google.mediapipe.**',
+  '# Flogger (logger của MediaPipe Graph): nạp backend theo tên lớp',
+  '-keep class com.google.common.flogger.** { *; }',
+  '-dontwarn com.google.common.flogger.**',
   '# Google Sign-In: class native gọi từ JS/JNI trong bản release',
   '-keep class com.reactnativegooglesignin.** { *; }',
 ];
@@ -42,8 +53,19 @@ function applyKeepRules(contents) {
   return `${contents.replace(/\s*$/, '')}\n\n${block}\n`;
 }
 
+/** Đặt (hoặc ghi đè) các thuộc tính trong `RELEASE_GRADLE_PROPERTIES` trên danh sách mục của gradle.properties. */
+function applyReleaseGradleProperties(items) {
+  const keys = Object.keys(RELEASE_GRADLE_PROPERTIES);
+  const kept = items.filter((item) => !(item.type === 'property' && keys.includes(item.key)));
+  return [...kept, ...keys.map((key) => ({ type: 'property', key, value: RELEASE_GRADLE_PROPERTIES[key] }))];
+}
+
 function withReleaseKeepRules(config) {
-  return withDangerousMod(config, [
+  const withProps = withGradleProperties(config, (modConfig) => {
+    modConfig.modResults = applyReleaseGradleProperties(modConfig.modResults);
+    return modConfig;
+  });
+  return withDangerousMod(withProps, [
     'android',
     (modConfig) => {
       const file = path.join(modConfig.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
@@ -56,3 +78,4 @@ function withReleaseKeepRules(config) {
 
 module.exports = withReleaseKeepRules;
 module.exports.applyKeepRules = applyKeepRules;
+module.exports.applyReleaseGradleProperties = applyReleaseGradleProperties;
