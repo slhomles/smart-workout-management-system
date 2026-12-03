@@ -7,6 +7,7 @@ import {
   formatExerciseCategory,
   RESULT_THUMB_SIZE,
 } from '@/screens/exercise-wiki/ExerciseResultItem';
+import { RecentExercisesSection } from '@/screens/exercise-wiki/RecentExercisesSection';
 import { getMedia } from '@/services/exercise-wiki';
 import { MAX_RECENT_EXERCISES, useRecentExercises } from '@/store/recent-exercises';
 import {
@@ -134,6 +135,67 @@ describe('ExerciseResultItem', () => {
     expect(useRecentExercises.getState().items).toEqual([SQUAT_SUMMARY]);
     expect(jest.mocked(router.push)).toHaveBeenCalledTimes(1);
     expect(jest.mocked(router.push)).toHaveBeenCalledWith('/exercises/barbell-back-squat');
+  });
+});
+
+describe('RecentExercisesSection', () => {
+  it('FEXP-05 ẩn khi store rỗng hoặc hidden=true; khi có 2 bài hiện tiêu đề, nút Xoá gần đây và đúng thứ tự mới nhất trước', async () => {
+    await renderWithClient(<RecentExercisesSection />);
+    expect(screen.queryByTestId('recent-exercises-section')).toBeNull();
+    expect(screen.queryByText('Bài tập gần đây')).toBeNull();
+    expect(screen.queryByText('Xoá gần đây')).toBeNull();
+
+    await cleanupClients();
+    useRecentExercises.getState().addRecent(LAT_PULLDOWN_SUMMARY);
+    useRecentExercises.getState().addRecent(SQUAT_SUMMARY);
+
+    await renderWithClient(<RecentExercisesSection hidden />);
+    expect(screen.queryByTestId('recent-exercises-section')).toBeNull();
+    expect(screen.queryByText('Bài tập gần đây')).toBeNull();
+
+    await cleanupClients();
+    await renderWithClient(<RecentExercisesSection />);
+    await waitFor(() => expect(screen.getByTestId('image:' + LOCAL_T)).toBeTruthy());
+    expect(screen.getByTestId('recent-exercises-section')).toBeTruthy();
+    expect(screen.getByText('Bài tập gần đây')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Xoá gần đây' })).toBeTruthy();
+
+    const titles = screen.getAllByText(/Squat gánh tạ đòn|Kéo xô máy/);
+    expect(titles.map((node) => node.props.children)).toEqual(['Squat gánh tạ đòn', 'Kéo xô máy']);
+  });
+
+  it('FEXP-06 bấm nút Xoá gần đây gọi clearRecent và ẩn ngay mục Bài tập gần đây', async () => {
+    useRecentExercises.getState().addRecent(LAT_PULLDOWN_SUMMARY);
+    useRecentExercises.getState().addRecent(SQUAT_SUMMARY);
+
+    await renderWithClient(<RecentExercisesSection />);
+    await waitFor(() => expect(screen.getByTestId('image:' + LOCAL_T)).toBeTruthy());
+    expect(screen.getByText('Bài tập gần đây')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Xoá gần đây' }));
+
+    expect(useRecentExercises.getState().items).toEqual([]);
+    expect(screen.queryByTestId('recent-exercises-section')).toBeNull();
+    expect(screen.queryByText('Bài tập gần đây')).toBeNull();
+    expect(screen.queryByText('Xoá gần đây')).toBeNull();
+    expect(screen.queryByText('Squat gánh tạ đòn')).toBeNull();
+    expect(screen.queryByText('Kéo xô máy')).toBeNull();
+  });
+
+  it('FEXP-10 bấm 1 bài trong mục Bài tập gần đây điều hướng tới /exercises/{slug}', async () => {
+    useRecentExercises.getState().addRecent(LAT_PULLDOWN_SUMMARY);
+    useRecentExercises.getState().addRecent(SQUAT_SUMMARY);
+
+    await renderWithClient(<RecentExercisesSection />);
+    await waitFor(() => expect(screen.getByTestId('image:' + LOCAL_T)).toBeTruthy());
+    await fireEvent.press(screen.getByText('Kéo xô máy'));
+
+    expect(jest.mocked(router.push)).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(router.push)).toHaveBeenCalledWith('/exercises/lat-pulldown');
+    expect(useRecentExercises.getState().items.map((item) => item.slug)).toEqual([
+      'lat-pulldown',
+      'barbell-back-squat',
+    ]);
   });
 });
 
