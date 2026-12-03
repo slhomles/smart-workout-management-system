@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, LoadingState, Screen, ScreenHeader } from '@/co
 import { useDashboard } from '@/hooks/dashboard/useDashboard';
 import { MeStates } from '@/screens/profile/MeStates';
 import { screenErrorMessage } from '@/screens/profile/screen-error';
+import { ProgressGalleryEntry } from '@/screens/progress-gallery/ProgressGalleryEntry';
 import type { Me, UnitSystem } from '@/types/auth';
 import type { Dashboard } from '@/types/dashboard';
 
@@ -20,11 +21,12 @@ const WORKOUT_PERMISSION = 'workout:manage_own';
 const REPORT_EXPORT_PERMISSION = 'report:export_own';
 
 type Access = { canViewRecovery: boolean; canExport: boolean };
-type ContentProps = { unitSystem: UnitSystem | null; access: Access };
+type ContentProps = { me: Me; unitSystem: UnitSystem | null; access: Access };
 
-function ReportSections({ dashboard, unitSystem, access }: ContentProps & { dashboard: Dashboard }) {
+function ReportSections({ me, dashboard, unitSystem, access }: ContentProps & { dashboard: Dashboard }) {
   return (
     <>
+      <ProgressGalleryEntry me={me} />
       <TodaySection today={dashboard.today} unitSystem={unitSystem} />
       <HistorySection week={dashboard.this_week} canOpenReports={access.canExport} />
       <WeightSection metrics={dashboard.latest_metrics} isPlateau={dashboard.is_plateau} unitSystem={unitSystem} />
@@ -36,9 +38,11 @@ function ReportSections({ dashboard, unitSystem, access }: ContentProps & { dash
 }
 
 /** Đã có dữ liệu thì luôn hiện nội dung, kể cả khi lần tải lại sau đó lỗi. */
-function DashboardContent({ unitSystem, access }: ContentProps) {
+function DashboardContent({ me, unitSystem, access }: ContentProps) {
   const dashboard = useDashboard();
-  if (dashboard.data) return <ReportSections dashboard={dashboard.data} unitSystem={unitSystem} access={access} />;
+  if (dashboard.data) {
+    return <ReportSections me={me} dashboard={dashboard.data} unitSystem={unitSystem} access={access} />;
+  }
   if (dashboard.isError) {
     return <ErrorState message={screenErrorMessage(dashboard.error)} onRetry={() => dashboard.refetch()} />;
   }
@@ -52,7 +56,7 @@ function ReportContent({ me }: { me: Me }) {
     return <EmptyState title="Bạn không có quyền xem báo cáo" icon="lock-closed-outline" />;
   }
   const access = { canViewRecovery: permissions.has(WORKOUT_PERMISSION), canExport: permissions.has(REPORT_EXPORT_PERMISSION) };
-  return <DashboardContent unitSystem={me.unit_system} access={access} />;
+  return <DashboardContent me={me} unitSystem={me.unit_system} access={access} />;
 }
 
 export default function ReportScreen() {
