@@ -780,6 +780,64 @@
         "fe-pose-rules-v2"
       ],
       "notes": "Spec viết sẵn: docs/features/fe-ai-trainer-hub.md. Thêm thẻ lối tắt 'AI Chỉnh tư thế' trên tab Tập luyện (HomeSections.tsx) và tab Khám phá (ExerciseFilters.tsx, không gọi thêm /auth/me khi mount), cùng màn hình chọn bài AI chuyên biệt /ai-trainer (AiTrainerHubScreen) lọc các bài có luật trong shared/constants/pose-rules.json qua phân trang searchExercises, hỗ trợ tìm kiếm không dấu, lọc chip Đếm rep/Giữ tĩnh/Quay ngang/Chính diện, banner hướng dẫn riêng trên web và điều hướng thẳng vào /ai-trainer/<slug>. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-theme-pro-compact": {
+      "title": "FE hệ giao diện chuyên nghiệp (Obsidian Pro) & cỡ chữ gọn",
+      "target": "frontend",
+      "feature": null,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "phuc",
+      "depends_on": [
+        "fe-ui-polish"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-theme-pro-compact.md. Tham chiếu ảnh mẫu docs/ui-refs/pro-dark/ (README.md + 01-fitai-exercises.jpg, 02-fitai-workouts.jpg, 03-skulpt-overview.jpg). Thu gọn cỡ chữ/spacing/radius/sizes (display 21, title 18, itemTitle 15, body 14, meta 12, label 11, thumb 64, button 46), bảng màu Obsidian Pro tối mặc định + Slate Clean sáng (giữ primary #1E5EFF, badgeYellow, flame cho MuscleHeatmap), thêm store useThemeMode + mục đổi Giao diện ở ProfileSettings, nền trắng mediaCanvas cho MediaThumb, tinh gọn ListItem/DifficultyBolts/HeroCard/TabBar. allow_core_changes: yes, allow_new_dependencies: no."
+    },
+    "fe-exercise-gallery-rich": {
+      "title": "FE bộ sưu tập 4 ảnh S3 (GIF + người thật) & thông số kỹ thuật bài tập",
+      "target": "frontend",
+      "feature": 1,
+      "routes": [
+        "/exercises"
+      ],
+      "db_schemas": [],
+      "owner": "member2",
+      "depends_on": [
+        "fe-theme-pro-compact",
+        "fe-pose-rules-v2"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-exercise-gallery-rich.md. Tham chiếu docs/ui-refs/pro-dark/. Tận dụng toàn bộ media S3 trong detail.media (GIF động + 2 ảnh người thật image-0/image-1, tải lười slide đang xem để giữ tương thích FEWIKI-13), bổ sung khối thông số kỹ thuật ExerciseSpecBadges (category, mechanic, force_type, is_unilateral, met_value, AI Camera) và thanh % kích hoạt cơ activation_ratio trong MuscleSection. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-explore-pro-list": {
+      "title": "FE màn Khám phá & danh sách bài tập gọn chuyên nghiệp",
+      "target": "frontend",
+      "feature": 1,
+      "routes": [
+        "/exercises"
+      ],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "fe-theme-pro-compact",
+        "fe-ai-trainer-hub"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-explore-pro-list.md. Tham chiếu docs/ui-refs/pro-dark/01-fitai-exercises.jpg. Nâng cấp ExploreScreen & ExerciseResultItem: thumbnail 64x64 nền trắng, hàng chỉ báo gọn (loại bài + badge AI), mục 'Bài tập gần đây' + 'Xoá gần đây' (Zustand store tối đa 5 bài, ẩn khi đang lọc/tìm), 2 lối tắt Quét thiết bị + AI Chỉnh tư thế gọn gàng, giữ tương thích 100% FEWIKI-04..09. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-workout-cards-pro": {
+      "title": "FE thẻ buổi tập, giáo án & lịch tuần phong cách chuyên nghiệp",
+      "target": "frontend",
+      "feature": 2,
+      "routes": [
+        "/workout-plans",
+        "/plan-templates",
+        "/scheduled-workouts"
+      ],
+      "db_schemas": [],
+      "owner": "phuc",
+      "depends_on": [
+        "fe-theme-pro-compact"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-workout-cards-pro.md. Tham chiếu docs/ui-refs/pro-dark/02-fitai-workouts.jpg và 03-skulpt-overview.jpg. Nâng cấp SectionCard, PlanCardPro, MyPlansSection, PlanTemplatesSection, TodayScheduleSection và WeekStrip gọn sắc nét với viền mảnh, nút hành động viền mảnh và metadata pill; giữ nguyên thứ tự section UIP-11 và toàn bộ test fe-workout-* cũ. allow_core_changes: no, allow_new_dependencies: no."
     }
   }
 }
