@@ -1,0 +1,222 @@
+/**
+ * Kiểm thử module `fe-theme-pro-compact` (spec `docs/features/fe-theme-pro-compact.md` §5).
+ * Tổ chức theo nhóm `describe` để các task tiếp theo bổ sung FTHM-07..12 vào cùng file.
+ */
+import { act, renderHook } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
+import { useColorScheme } from 'react-native';
+
+import { isThemeMode, themeModeLabel, useThemeMode } from '@/store/theme-mode';
+import {
+  palettes,
+  radius,
+  sizes,
+  spacing,
+  typography,
+  useIsDarkTheme,
+  useTheme,
+} from '@/styles/theme';
+
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+  __esModule: true,
+  default: jest.fn(() => 'light'),
+}));
+
+const mockedColorScheme = jest.mocked(useColorScheme);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockedColorScheme.mockReturnValue('light');
+  useThemeMode.setState({ mode: 'dark' });
+});
+
+describe('Theme tokens pro-dark', () => {
+  it('FTHM-01 typography dùng thang cỡ chữ gọn mới và bỏ ép viết hoa ở display', () => {
+    expect(typography.display).toMatchObject({ fontSize: 21, lineHeight: 27 });
+    expect('textTransform' in typography.display).toBe(false);
+    expect(typography.title).toMatchObject({ fontSize: 18, lineHeight: 24 });
+    expect(typography.itemTitle).toMatchObject({ fontSize: 15, lineHeight: 20 });
+    expect(typography.body).toMatchObject({ fontSize: 14, lineHeight: 20 });
+    expect(typography.meta).toMatchObject({ fontSize: 12, lineHeight: 17 });
+    expect(typography.label).toMatchObject({ fontSize: 11, lineHeight: 15 });
+    expect(typography.button).toMatchObject({ fontSize: 15, lineHeight: 20 });
+    expect(typography.number).toMatchObject({ fontSize: 30, lineHeight: 36 });
+    expect(typography.numberXL).toMatchObject({ fontSize: 48, lineHeight: 54 });
+  });
+
+  it('FTHM-02 sizes, radius và spacing khớp thang kích thước gọn mới', () => {
+    expect(sizes).toEqual({
+      touch: 44,
+      button: 46,
+      thumb: 64,
+      thumbSmall: 48,
+      tabIcon: 22,
+    });
+    expect(radius).toEqual({
+      card: 14,
+      hero: 18,
+      thumb: 12,
+      icon: 10,
+      pill: 999,
+    });
+    expect(spacing).toEqual({
+      xs: 4,
+      sm: 6,
+      md: 10,
+      lg: 14,
+      xl: 18,
+      section: 24,
+    });
+  });
+
+  it('FTHM-03 palettes.dark và palettes.light khớp bảng màu pro-dark và giữ màu tương thích MuscleHeatmap', () => {
+    expect(palettes.dark).toMatchObject({
+      primary: '#1E5EFF',
+      badgeYellow: '#FFD84D',
+      flame: '#FF4D4F',
+      background: '#090C12',
+      surface: '#121722',
+      surfaceElevated: '#171E2E',
+      surfaceMuted: '#1A2130',
+      border: '#222A3A',
+      divider: '#222A3A',
+      boltOff: '#222A3A',
+      primarySoft: '#162344',
+      text: '#F4F7FB',
+      textMuted: '#8B95A8',
+      mediaCanvas: '#FFFFFF',
+      accentSuccess: '#22C55E',
+      primaryGradient: ['#2B6BFF', '#1E5EFF'],
+      heroGradient: ['#182442', '#121722'],
+      orangeGradient: ['#2B2118', '#1A1614'],
+      tooltip: '#E7E9EE',
+    });
+
+    expect(palettes.light).toMatchObject({
+      primary: '#1E5EFF',
+      badgeYellow: '#FFD84D',
+      flame: '#FF4D4F',
+      background: '#F6F8FB',
+      surface: '#FFFFFF',
+      surfaceElevated: '#FFFFFF',
+      surfaceMuted: '#EEF2F7',
+      border: '#E2E8F0',
+      divider: '#E2E8F0',
+      boltOff: '#D5D9E0',
+      primarySoft: '#EAF0FF',
+      text: '#0F172A',
+      textMuted: '#64748B',
+      mediaCanvas: '#FFFFFF',
+      accentSuccess: '#16A34A',
+      primaryGradient: ['#2B6BFF', '#1E5EFF'],
+      heroGradient: ['#1D3B8B', '#142654'],
+      orangeGradient: ['#C2410C', '#9A3412'],
+      tooltip: '#3B3F48',
+    });
+
+    expect(Object.keys(palettes.dark).sort()).toEqual(Object.keys(palettes.light).sort());
+  });
+});
+
+describe('useThemeMode store', () => {
+  it('FTHM-04 mặc định dark, setMode/cycleMode xoay vòng đúng và themeModeLabel trả nhãn tiếng Việt', async () => {
+    expect(useThemeMode.getState().mode).toBe('dark');
+    expect(themeModeLabel('dark')).toBe('Tối');
+    expect(themeModeLabel('light')).toBe('Sáng');
+    expect(themeModeLabel('system')).toBe('Theo hệ thống');
+
+    expect(isThemeMode('dark')).toBe(true);
+    expect(isThemeMode('light')).toBe(true);
+    expect(isThemeMode('system')).toBe(true);
+    expect(isThemeMode('purple')).toBe(false);
+    expect(isThemeMode(null)).toBe(false);
+
+    await useThemeMode.getState().cycleMode();
+    expect(useThemeMode.getState().mode).toBe('light');
+
+    await useThemeMode.getState().cycleMode();
+    expect(useThemeMode.getState().mode).toBe('system');
+
+    await useThemeMode.getState().cycleMode();
+    expect(useThemeMode.getState().mode).toBe('dark');
+
+    await useThemeMode.getState().setMode('light');
+    expect(useThemeMode.getState().mode).toBe('light');
+  });
+
+  it('FTHM-05 hydrate khôi phục đúng chế độ đã lưu, bỏ qua giá trị rác và không ném lỗi khi storage lỗi', async () => {
+    await useThemeMode.getState().setMode('light');
+    useThemeMode.setState({ mode: 'dark' });
+    await useThemeMode.getState().hydrate();
+    expect(useThemeMode.getState().mode).toBe('light');
+
+    await useThemeMode.getState().setMode('system');
+    useThemeMode.setState({ mode: 'dark' });
+    await useThemeMode.getState().hydrate();
+    expect(useThemeMode.getState().mode).toBe('system');
+
+    await useThemeMode.getState().setMode('dark');
+    useThemeMode.setState({ mode: 'light' });
+    await useThemeMode.getState().hydrate();
+    expect(useThemeMode.getState().mode).toBe('dark');
+
+    await SecureStore.setItemAsync('theme_mode', 'purple');
+    useThemeMode.setState({ mode: 'dark' });
+    await expect(useThemeMode.getState().hydrate()).resolves.toBeUndefined();
+    expect(useThemeMode.getState().mode).toBe('dark');
+
+    jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('storage read failed'));
+    useThemeMode.setState({ mode: 'dark' });
+    await expect(useThemeMode.getState().hydrate()).resolves.toBeUndefined();
+    expect(useThemeMode.getState().mode).toBe('dark');
+
+    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('storage write failed'));
+    await expect(useThemeMode.getState().setMode('light')).resolves.toBeUndefined();
+    expect(useThemeMode.getState().mode).toBe('light');
+  });
+});
+
+describe('useTheme và useIsDarkTheme', () => {
+  it('FTHM-06 trả đúng palette và boolean theo mode dark, light và system khi hệ thống sáng hoặc tối', async () => {
+    mockedColorScheme.mockReturnValue('light');
+    useThemeMode.setState({ mode: 'dark' });
+
+    const { result, rerender } = await renderHook(() => ({
+      palette: useTheme(),
+      isDark: useIsDarkTheme(),
+    }));
+
+    // mode = 'dark' luôn trả palettes.dark bất kể hệ thống sáng hay tối.
+    expect(result.current.palette).toBe(palettes.dark);
+    expect(result.current.isDark).toBe(true);
+
+    mockedColorScheme.mockReturnValue('dark');
+    await rerender(undefined);
+    expect(result.current.palette).toBe(palettes.dark);
+    expect(result.current.isDark).toBe(true);
+
+    // mode = 'light' luôn trả palettes.light bất kể hệ thống sáng hay tối.
+    await act(async () => {
+      await useThemeMode.getState().setMode('light');
+    });
+    expect(result.current.palette).toBe(palettes.light);
+    expect(result.current.isDark).toBe(false);
+
+    mockedColorScheme.mockReturnValue('light');
+    await rerender(undefined);
+    expect(result.current.palette).toBe(palettes.light);
+    expect(result.current.isDark).toBe(false);
+
+    // mode = 'system' đi theo useColorScheme().
+    await act(async () => {
+      await useThemeMode.getState().setMode('system');
+    });
+    expect(result.current.palette).toBe(palettes.light);
+    expect(result.current.isDark).toBe(false);
+
+    mockedColorScheme.mockReturnValue('dark');
+    await rerender(undefined);
+    expect(result.current.palette).toBe(palettes.dark);
+    expect(result.current.isDark).toBe(true);
+  });
+});
