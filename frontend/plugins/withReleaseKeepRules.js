@@ -27,6 +27,8 @@ const RULES = [
   '-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }',
   '-keep class com.google.protobuf.** { *; }',
   '-dontwarn com.google.mediapipe.**',
+  '# Google Sign-In: class native gọi từ JS/JNI trong bản release',
+  '-keep class com.reactnativegooglesignin.** { *; }',
 ];
 
 /** Thay khối cũ (nếu có) bằng khối mới, nên chạy prebuild nhiều lần không bị lặp. */

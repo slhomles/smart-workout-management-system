@@ -53,6 +53,12 @@ class LoginFailureReason(StrEnum):
     OAUTH_ERROR = "oauth_error"
 
 
+class OAuthProvider(StrEnum):
+    GOOGLE = "google"
+    APPLE = "apple"
+    FACEBOOK = "facebook"
+
+
 # --- catalog ---
 class ContentStatus(StrEnum):
     DRAFT = "draft"

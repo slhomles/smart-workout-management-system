@@ -81,6 +81,7 @@ jobs:
         env:
           CI: "1"
           EXPO_PUBLIC_API_URL: https://${{ vars.STAGING_APP_DOMAIN }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
           EXPO_UPDATES_CHANNEL: ${{ inputs.channel || 'preview' }}
           INPUT_MESSAGE: ${{ inputs.message }}
         run: |

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Smart Workout",
     "slug": "smart-workout",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "scheme": "smartworkout",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -62,6 +62,12 @@
         {
           "assetsPaths": ["./assets/models/"],
           "ignoredPattern": "\\.md$"
+        }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.smartworkout"
         }
       ],
       "./plugins/withReleaseKeepRules"

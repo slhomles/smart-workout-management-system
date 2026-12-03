@@ -6,13 +6,21 @@ Mỗi hàm là một transaction: commit ở cuối, kể cả khi cần ghi log
 import math
 import uuid
 from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import AppException, ConflictError, DataValidationError, NotFoundError, UnauthorizedError
+from app.core.exceptions import (
+    AppException,
+    ConflictError,
+    DataValidationError,
+    NotFoundError,
+    ServiceUnavailableError,
+    UnauthorizedError,
+)
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
@@ -21,22 +29,25 @@ from app.core.security import (
     verify_password,
 )
 from app.crud import auth as crud
-from app.models.auth import RefreshToken, User, UserDevice, UserProfile, UserRole
-from app.models.enums import LoginFailureReason, RoleCode, TokenRevokeReason, UserStatus
+from app.models.auth import OAuthAccount, RefreshToken, User, UserDevice, UserProfile, UserRole
+from app.models.enums import LoginFailureReason, OAuthProvider, RoleCode, TokenRevokeReason, UserStatus
 from app.schemas.auth import (
     AuthUserSchema,
     ChangePasswordRequest,
     DeviceInfoSchema,
+    GoogleLoginRequest,
     LoginRequest,
     LoginResponse,
     MeResponse,
+    OAuthLoginResponse,
     RegisterRequest,
     RegisterResponse,
     TokenPairResponse,
     UpdateMeRequest,
 )
 from app.schemas.base import ErrorDetail
-from app.services import permission_service
+from app.services import google_oauth, permission_service
+from app.services.google_oauth import GoogleIdentity, GoogleTokenInvalidError
 
 settings = get_settings()
 
@@ -117,8 +128,7 @@ async def _insert_user(db: AsyncSession, req: RegisterRequest) -> User:
         # Hai request cùng email có thể cùng qua bước kiểm tra email trong register; request sau vướng uq_users_email_alive.
         # Savepoint giữ session dùng được để vẫn trả email_already_exists thay cho 409 conflict chung.
         async with db.begin_nested():
-            db.add(user)
-            await db.flush()
+            await crud.add_user(db, user)
     except IntegrityError:
         if await crud.get_user_by_email(db, req.email) is not None:
             raise _email_taken() from None
@@ -154,58 +164,42 @@ async def register(db: AsyncSession, req: RegisterRequest) -> RegisterResponse:
     return result
 
 
-async def login(db: AsyncSession, req: LoginRequest, ip: str | None, user_agent: str | None) -> LoginResponse:
-    now = await _db_now(db)
-    user = await crud.get_user_by_email(db, req.email)
+class _ClientMeta(NamedTuple):
+    ip: str | None
+    user_agent: str | None
+    email_attempted: str
 
-    async def fail(reason: LoginFailureReason, error: AppException) -> AppException:
-        await crud.add_login_attempt(
-            db, user_id=user.id if user else None, email=req.email, ip=ip, user_agent=user_agent, failure_reason=reason
-        )
-        await db.commit()
-        return error
 
-    # Khoá tạm vì brute-force: kiểm tra trước để không tốn CPU bcrypt (doc 04 §4.3, §6.2).
-    if user and user.locked_until and user.locked_until > now:
-        raise await fail(LoginFailureReason.ACCOUNT_LOCKED, _account_locked(user.locked_until, now))
-
-    # Sai email/mật khẩu/không có mật khẩu → cùng một thông báo.
-    # verify_password luôn chạy (kể cả khi không có user) để thời gian phản hồi không lộ email nào tồn tại.
-    password_ok = verify_password(req.password, user.password_hash if user else None)
-    if user is None:
-        raise await fail(
-            LoginFailureReason.INVALID_CREDENTIALS,
-            UnauthorizedError("invalid_credentials", "Email hoặc mật khẩu không đúng"),
-        )
-    if not password_ok:
-        await crud.add_login_attempt(
-            db, user_id=user.id, email=req.email, ip=ip, user_agent=user_agent,
-            failure_reason=LoginFailureReason.INVALID_CREDENTIALS,
-        )
-        since = now - timedelta(minutes=settings.LOGIN_FAILURE_WINDOW_MINUTES)
-        if await crud.count_recent_failures(db, user.id, since) >= settings.LOGIN_MAX_FAILED_ATTEMPTS:
-            user.locked_until = now + timedelta(minutes=settings.LOGIN_LOCK_MINUTES)
-        await db.commit()
-        raise UnauthorizedError("invalid_credentials", "Email hoặc mật khẩu không đúng")
-
-    # Chỉ báo lỗi trạng thái cụ thể sau khi mật khẩu đúng.
+def _check_account_status(
+    user: User, now: datetime, *, allow_pending: bool = False
+) -> tuple[LoginFailureReason, AppException] | None:
+    """Kiểm tra trạng thái tài khoản trước khi cấp phiên (dùng chung cho login mật khẩu và Google OAuth)."""
     if user.status == UserStatus.DISABLED:
-        raise await fail(
+        return (
             LoginFailureReason.ACCOUNT_DISABLED,
             AppException(403, "account_disabled", "Tài khoản đã bị vô hiệu hoá, vui lòng liên hệ hỗ trợ"),
         )
-    if user.status == UserStatus.LOCKED:
-        raise await fail(LoginFailureReason.ACCOUNT_LOCKED, _account_locked(user.locked_until, now))
-    if user.status == UserStatus.PENDING_VERIFICATION:
-        raise await fail(
+    if user.status == UserStatus.LOCKED or (user.locked_until and user.locked_until > now):
+        return (LoginFailureReason.ACCOUNT_LOCKED, _account_locked(user.locked_until, now))
+    if not allow_pending and user.status == UserStatus.PENDING_VERIFICATION:
+        return (
             LoginFailureReason.EMAIL_NOT_VERIFIED,
             AppException(403, "email_not_verified", "Email chưa được xác thực"),
         )
+    return None
 
-    await crud.add_login_attempt(db, user_id=user.id, email=req.email, ip=ip, user_agent=user_agent, failure_reason=None)
-    device = await _upsert_device(db, user, req.device, now)
+
+async def _start_session(
+    db: AsyncSession, user: User, device_info: DeviceInfoSchema, meta: _ClientMeta
+) -> LoginResponse:
+    """Ghi login thành công, upsert thiết bị, cấp refresh + access token và commit."""
+    now = await _db_now(db)
+    await crud.add_login_attempt(
+        db, user_id=user.id, email=meta.email_attempted, ip=meta.ip, user_agent=meta.user_agent, failure_reason=None
+    )
+    device = await _upsert_device(db, user, device_info, now)
     refresh_raw = await _issue_refresh_token(
-        db, device_id=device.id, family_id=uuid.uuid4(), parent_id=None, now=now, ip=ip, user_agent=user_agent
+        db, device_id=device.id, family_id=uuid.uuid4(), parent_id=None, now=now, ip=meta.ip, user_agent=meta.user_agent
     )
     roles = await permission_service.get_role_codes(db, user.id)
     profile = await crud.get_profile(db, user.id)
@@ -220,6 +214,145 @@ async def login(db: AsyncSession, req: LoginRequest, ip: str | None, user_agent:
             id=user.id, email=user.email, display_name=profile.display_name if profile else None, roles=roles
         ),
     )
+
+
+async def _record_failure(
+    db: AsyncSession, user_id: uuid.UUID | None, meta: _ClientMeta, reason: LoginFailureReason
+) -> None:
+    await crud.add_login_attempt(
+        db, user_id=user_id, email=meta.email_attempted, ip=meta.ip, user_agent=meta.user_agent, failure_reason=reason
+    )
+    await db.commit()
+
+
+async def login(db: AsyncSession, req: LoginRequest, ip: str | None, user_agent: str | None) -> LoginResponse:
+    now = await _db_now(db)
+    user = await crud.get_user_by_email(db, req.email)
+    meta = _ClientMeta(ip=ip, user_agent=user_agent, email_attempted=req.email)
+
+    # Khoá tạm vì brute-force: kiểm tra trước để không tốn CPU bcrypt (doc 04 §4.3, §6.2).
+    if user and user.locked_until and user.locked_until > now:
+        await _record_failure(db, user.id, meta, LoginFailureReason.ACCOUNT_LOCKED)
+        raise _account_locked(user.locked_until, now)
+
+    # Sai email/mật khẩu/không có mật khẩu → cùng một thông báo.
+    # verify_password luôn chạy (kể cả khi không có user) để thời gian phản hồi không lộ email nào tồn tại.
+    password_ok = verify_password(req.password, user.password_hash if user else None)
+    if user is None:
+        await _record_failure(db, None, meta, LoginFailureReason.INVALID_CREDENTIALS)
+        raise UnauthorizedError("invalid_credentials", "Email hoặc mật khẩu không đúng")
+    if not password_ok:
+        await crud.add_login_attempt(
+            db, user_id=user.id, email=req.email, ip=ip, user_agent=user_agent,
+            failure_reason=LoginFailureReason.INVALID_CREDENTIALS,
+        )
+        since = now - timedelta(minutes=settings.LOGIN_FAILURE_WINDOW_MINUTES)
+        if await crud.count_recent_failures(db, user.id, since) >= settings.LOGIN_MAX_FAILED_ATTEMPTS:
+            user.locked_until = now + timedelta(minutes=settings.LOGIN_LOCK_MINUTES)
+        await db.commit()
+        raise UnauthorizedError("invalid_credentials", "Email hoặc mật khẩu không đúng")
+
+    # Chỉ báo lỗi trạng thái cụ thể sau khi mật khẩu đúng.
+    status_error = _check_account_status(user, now)
+    if status_error is not None:
+        reason, exc = status_error
+        await _record_failure(db, user.id, meta, reason)
+        raise exc
+
+    return await _start_session(db, user, req.device, meta)
+
+
+def _display_name_from_google(identity: GoogleIdentity) -> str:
+    raw = (identity.name or identity.email.split("@", 1)[0]).strip()
+    return (raw or "User")[:50]
+
+
+async def _create_google_user(db: AsyncSession, identity: GoogleIdentity, now: datetime) -> User:
+    role_id = await crud.get_role_id(db, RoleCode.USER)
+    if role_id is None:
+        raise RuntimeError("auth.roles thiếu role 'user' (database/postgresql/seeds/01_rbac.sql)")
+    user = await crud.add_user(
+        db, User(email=identity.email, password_hash=None, status=UserStatus.ACTIVE, email_verified_at=now)
+    )
+    full_name = identity.name[:100] if identity.name else None
+    db.add(UserProfile(user_id=user.id, display_name=_display_name_from_google(identity), full_name=full_name))
+    db.add(UserRole(user_id=user.id, role_id=role_id, granted_by=None, expires_at=None))
+    await crud.add_oauth_account(
+        db,
+        OAuthAccount(
+            user_id=user.id,
+            provider=OAuthProvider.GOOGLE,
+            provider_subject=identity.sub,
+            provider_email=identity.email,
+            linked_at=now,
+        ),
+    )
+    return user
+
+
+async def _resolve_google_user(
+    db: AsyncSession, identity: GoogleIdentity, meta: _ClientMeta, now: datetime
+) -> tuple[User, bool]:
+    linked = await crud.get_oauth_account(db, OAuthProvider.GOOGLE, identity.sub)
+    if linked is not None:
+        user = await crud.get_user(db, linked.user_id)
+        if user is None:
+            await _record_failure(db, None, meta, LoginFailureReason.OAUTH_ERROR)
+            raise UnauthorizedError("oauth_token_invalid", "Tài khoản liên kết không còn khả dụng")
+        status_error = _check_account_status(user, now)
+        if status_error is not None:
+            await _record_failure(db, user.id, meta, status_error[0])
+            raise status_error[1]
+        return user, False
+
+    existing = await crud.get_user_by_email(db, identity.email)
+    if not identity.email_verified:
+        await _record_failure(db, existing.id if existing else None, meta, LoginFailureReason.EMAIL_NOT_VERIFIED)
+        raise AppException(403, "email_not_verified", "Email Google chưa được xác thực")
+    if existing is None:
+        return await _create_google_user(db, identity, now), True
+
+    status_error = _check_account_status(existing, now, allow_pending=True)
+    if status_error is not None:
+        await _record_failure(db, existing.id, meta, status_error[0])
+        raise status_error[1]
+    await crud.add_oauth_account(
+        db,
+        OAuthAccount(
+            user_id=existing.id,
+            provider=OAuthProvider.GOOGLE,
+            provider_subject=identity.sub,
+            provider_email=identity.email,
+            linked_at=now,
+        ),
+    )
+    if existing.email_verified_at is None:
+        existing.email_verified_at = now
+    if existing.status == UserStatus.PENDING_VERIFICATION:
+        existing.status = UserStatus.ACTIVE
+    await db.flush()
+    return existing, False
+
+
+async def login_with_google(
+    db: AsyncSession, req: GoogleLoginRequest, ip: str | None, user_agent: str | None
+) -> OAuthLoginResponse:
+    """Đăng nhập bằng Google ID token (doc 04 §4.11): xác minh, tự liên kết hoặc tạo tài khoản, cấp phiên."""
+    if not get_settings().GOOGLE_OAUTH_CLIENT_IDS:
+        raise ServiceUnavailableError("Đăng nhập Google chưa được cấu hình")
+
+    try:
+        identity = await google_oauth.verify_google_id_token(req.id_token)
+    except GoogleTokenInvalidError:
+        invalid_meta = _ClientMeta(ip=ip, user_agent=user_agent, email_attempted="google_oauth")
+        await _record_failure(db, None, invalid_meta, LoginFailureReason.OAUTH_ERROR)
+        raise UnauthorizedError("oauth_token_invalid", "Token Google không hợp lệ hoặc đã hết hạn") from None
+
+    now = await _db_now(db)
+    meta = _ClientMeta(ip=ip, user_agent=user_agent, email_attempted=identity.email)
+    user, is_new_user = await _resolve_google_user(db, identity, meta, now)
+    session = await _start_session(db, user, req.device, meta)
+    return OAuthLoginResponse(**session.model_dump(), is_new_user=is_new_user)
 
 
 async def refresh(db: AsyncSession, raw_token: str, ip: str | None, user_agent: str | None) -> TokenPairResponse:

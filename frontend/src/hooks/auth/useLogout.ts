@@ -1,4 +1,5 @@
-/** Đăng xuất thiết bị này (doc 04 §4.5, §7 ý 6; spec fe-auth §2.2 "Đăng xuất"). */
+/** Đăng xuất thiết bị này (doc 04 §4.5, §7 ý 6, §7 ý 9; spec fe-auth §2.2 "Đăng xuất"). */
+import { signOutGoogle } from '@/screens/auth/sign-in';
 import { getRefreshToken } from '@/services/api/session-storage';
 import { logout } from '@/services/auth';
 
@@ -20,6 +21,7 @@ export function useLogout() {
   const endSession = useEndSession();
   const { run, isPending } = useSingleFlight(async () => {
     await revokeRefreshToken();
+    await signOutGoogle();
     await endSession('/login');
   });
   return { logout: run, isPending };

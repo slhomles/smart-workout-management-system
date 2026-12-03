@@ -65,7 +65,7 @@ Hiện trạng code (đã merge cùng Core):
 - `POST /auth/verify-email`, `POST /auth/forgot-password`, `POST /auth/reset-password`, và nhánh `REQUIRE_EMAIL_VERIFICATION=true` của register. Chưa có hạ tầng gửi email, và status của `token_invalid` đang mâu thuẫn (câu hỏi Q1, Q2).
 - `GET /auth/devices`, `DELETE /auth/devices/{device_id}`, `PUT /auth/devices/{device_id}/push-token`: chờ đăng ký mã 404 (câu hỏi Q3).
 - Rate limit Redis `rl:*` (doc 04 §6.3) và giới hạn đăng nhập theo IP (§6.2). Mã `rate_limit_exceeded` đã có, nhưng phần này để một nhánh sau cho gọn phạm vi.
-- OAuth Google/Apple, 2FA, `premium`, thu hồi tức thời access token (doc 04 §12).
+- OAuth Apple/Facebook (OAuth Google làm ở nhánh riêng `feat/add-google-sign-in`, doc 04 §4.11), 2FA, `premium`, thu hồi tức thời access token (doc 04 §12).
 - `PATCH /users/{id}` (`user:update`) và `DELETE /users/{id}` (`user:delete`): doc 04 §4.1 chưa đặc tả.
 - Job dọn dẹp `refresh_tokens`/`login_attempts` (doc 04 §6.5).
 - Sửa file core (`app/core/*`, `app/middleware/*`, `app/schemas/base.py`, `app/main.py`, `tests/conftest.py`). Fixture riêng của module được định nghĩa ngay trong file test.

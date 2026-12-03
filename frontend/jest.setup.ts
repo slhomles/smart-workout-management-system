@@ -12,6 +12,24 @@ jest.mock('expo-secure-store', () => ({
   }),
 }));
 
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPlayServices: jest.fn(async () => true),
+    signIn: jest.fn(async () => ({ type: 'cancelled', data: null })),
+    signOut: jest.fn(async () => null),
+  },
+  statusCodes: {
+    SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED',
+    IN_PROGRESS: 'IN_PROGRESS',
+    PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE',
+  },
+  isSuccessResponse: (res: { type?: string } | null | undefined) => res?.type === 'success',
+  isCancelledResponse: (res: { type?: string } | null | undefined) => res?.type === 'cancelled',
+  isErrorWithCode: (err: unknown): err is { code: string } =>
+    typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code?: unknown }).code === 'string',
+}));
+
 beforeEach(() => {
   mockSecureStore.clear();
 });

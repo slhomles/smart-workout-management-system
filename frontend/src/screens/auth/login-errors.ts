@@ -18,6 +18,8 @@ const RETRY_AFTER_SECONDS = 'retry_after_seconds';
 
 const LOGIN_MESSAGES: Record<string, string> = {
   invalid_credentials: 'Email hoặc mật khẩu không đúng',
+  oauth_token_invalid: 'Đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.',
+  service_unavailable: 'Đăng nhập Google tạm thời chưa sẵn sàng. Vui lòng thử lại sau.',
   account_disabled: 'Tài khoản đã bị vô hiệu hoá. Vui lòng liên hệ hỗ trợ.',
   email_not_verified: 'Email chưa được xác thực. Vui lòng kiểm tra hộp thư.',
   // Không có `retry_after_seconds` nghĩa là admin khoá (spec fe-auth §6 ý 7).

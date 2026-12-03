@@ -13,6 +13,7 @@ from app.models.common import pg_enum
 from app.models.enums import (
     DevicePlatform,
     LoginFailureReason,
+    OAuthProvider,
     TokenRevokeReason,
     UnitSystem,
     UserStatus,
@@ -100,6 +101,22 @@ class UserRole(Base):
     granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("auth.users.id"))
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OAuthAccount(Base):
+    """Tài khoản đăng nhập ngoài (OAuth/OIDC) được liên kết với user (`auth.oauth_accounts`)."""
+
+    __tablename__ = "oauth_accounts"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("auth.users.id"), nullable=False)
+    provider: Mapped[OAuthProvider] = mapped_column(pg_enum(OAuthProvider, "oauth_provider", SCHEMA), nullable=False)
+    provider_subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    provider_email: Mapped[str | None] = mapped_column(CITEXT)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
 
 
 class UserDevice(Base):
