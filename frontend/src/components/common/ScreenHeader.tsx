@@ -8,7 +8,7 @@ import { AppText } from './AppText';
 
 type Props = { title: string; streakDays?: number | null; right?: ReactNode };
 
-/** Tiêu đề màn VIẾT HOA đậm; bên phải là ngọn lửa + số ngày tập liên tiếp (ảnh mẫu 01, 11). */
+/** Tiêu đề màn đậm gọn; bên phải là ngọn lửa + số ngày tập liên tiếp (ảnh mẫu 01, 11). */
 export function ScreenHeader({ title, streakDays, right }: Props) {
   const theme = useTheme();
   return (
@@ -18,7 +18,7 @@ export function ScreenHeader({ title, streakDays, right }: Props) {
       </AppText>
       {streakDays != null && (
         <View style={styles.streak} accessibilityLabel={`Chuỗi ${streakDays} ngày tập`}>
-          <Ionicons name="flame" size={30} color={theme.flame} />
+          <Ionicons name="flame" size={22} color={theme.flame} />
           <AppText variant="label">{streakDays}</AppText>
         </View>
       )}
@@ -28,7 +28,7 @@ export function ScreenHeader({ title, streakDays, right }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.lg },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   title: { flex: 1 },
   streak: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginLeft: spacing.md },
 });

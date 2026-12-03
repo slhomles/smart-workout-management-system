@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View, type DimensionValue } from 'react-native';
 
-import { radius, useTheme } from '@/styles/theme';
+import { radius, sizes, useTheme } from '@/styles/theme';
 
 import type { IconName } from './FilterTile';
 
@@ -34,10 +34,18 @@ function useFrameSource(uri: string | null | undefined, frames: string[] | undef
 }
 
 /**
- * Ảnh/GIF bài tập. GIF nguồn chỉ 180px nên không phóng quá ~2 lần (AGENT_RESOURCES.md §1.1);
+ * Ảnh/GIF bài tập trên nền trắng `mediaCanvas` có viền mảnh (spec `fe-theme-pro-compact` §2.1).
+ * GIF nguồn chỉ 180px nên không phóng quá ~2 lần (AGENT_RESOURCES.md §1.1);
  * thiếu media thì hiện khối gradient kèm icon.
  */
-export function MediaThumb({ uri, frames, size = 104, aspectRatio = 1, fallbackIcon = 'barbell', rounded = radius.thumb }: Props) {
+export function MediaThumb({
+  uri,
+  frames,
+  size = sizes.thumb,
+  aspectRatio = 1,
+  fallbackIcon = 'barbell',
+  rounded = radius.thumb,
+}: Props) {
   const theme = useTheme();
   const source = useFrameSource(uri, frames);
   const box = { width: size, aspectRatio, borderRadius: rounded };
@@ -49,7 +57,10 @@ export function MediaThumb({ uri, frames, size = 104, aspectRatio = 1, fallbackI
     );
   }
   return (
-    <View style={[box, styles.clip, { backgroundColor: theme.surfaceMuted }]}>
+    <View
+      testID="media-thumb"
+      style={[box, styles.clip, { backgroundColor: theme.mediaCanvas, borderColor: theme.border }]}
+    >
       <Image source={{ uri: source }} style={styles.fill} contentFit="contain" transition={150} />
     </View>
   );
@@ -57,6 +68,6 @@ export function MediaThumb({ uri, frames, size = 104, aspectRatio = 1, fallbackI
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  clip: { overflow: 'hidden' },
+  clip: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   fill: { width: '100%', height: '100%' },
 });

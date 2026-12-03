@@ -1,4 +1,4 @@
-// Layout gốc: font, React Query, phiên đăng nhập (frontend-standards §2). File core.
+// Layout gốc: font, React Query, phiên đăng nhập, chế độ giao diện (frontend-standards §2). File core.
 import {
   BeVietnamPro_400Regular,
   BeVietnamPro_600SemiBold,
@@ -15,6 +15,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { setSessionExpiredHandler } from '@/services/api/client';
 import { useSession } from '@/store/session';
+import { useThemeMode } from '@/store/theme-mode';
+import { useIsDarkTheme } from '@/styles/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -29,15 +31,18 @@ export default function RootLayout() {
   });
   const hydrate = useSession((s) => s.hydrate);
   const markExpired = useSession((s) => s.markExpired);
+  const hydrateThemeMode = useThemeMode((s) => s.hydrate);
+  const isDark = useIsDarkTheme();
 
   useEffect(() => {
     hydrate().catch(() => undefined);
+    hydrateThemeMode().catch(() => undefined);
     setSessionExpiredHandler(() => {
       markExpired();
       queryClient.clear();
       router.replace('/login');
     });
-  }, [hydrate, markExpired]);
+  }, [hydrate, hydrateThemeMode, markExpired]);
 
   useEffect(() => {
     if (fontsLoaded) SplashScreen.hideAsync().catch(() => undefined);
@@ -47,7 +52,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <StatusBar style="auto" />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false }} />
       </QueryClientProvider>
     </SafeAreaProvider>
