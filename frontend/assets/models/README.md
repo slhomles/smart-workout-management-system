@@ -29,9 +29,14 @@ Nguồn chính thức: trang MediaPipe Pose Landmarker
 
 ## Bản APK release (R8)
 
-`expo prebuild` bật R8 cho bản release (`android.enableMinifyInReleaseBuilds=true`). R8 xoá hoặc đổi tên class
-mà VisionCamera, MediaPipe (protobuf lite) và worklets gọi qua JNI/reflection. Hậu quả: model không nạp được
-("Field platform_ for sv2 not found") và frame processor báo `NoSuchMethodError: Frame.getOrientation()`.
-Config plugin `frontend/plugins/withReleaseKeepRules.js` (khai báo trong `app.json`) ghi luật `-keep` vào
-`android/app/proguard-rules.pro` ở mỗi lần prebuild. Thêm thư viện native mới thì kiểm tra lại danh sách luật trong
-plugin, rồi build release và thử camera AI trên máy thật. Lỗi này chỉ xuất hiện ở bản release, dev build không gặp.
+`expo prebuild` mặc định bật R8 cho bản release (`android.enableMinifyInReleaseBuilds=true`). R8 xoá hoặc đổi tên
+class mà VisionCamera, MediaPipe (protobuf lite, Flogger) và worklets gọi qua JNI/reflection. Trên máy thật đã gặp:
+model không nạp được ("Field platform_ for sv2 not found"), frame processor báo `NoSuchMethodError:
+Frame.getOrientation()`, và `com.google.mediapipe.framework.Graph` ném `ExceptionInInitializerError` (Flogger bị đổi tên)
+nên không tạo được detector, camera AI không có khung xương.
+
+Vì vậy config plugin `frontend/plugins/withReleaseKeepRules.js` (khai báo trong `app.json`) **tắt R8** cho bản release
+(`android.enableMinifyInReleaseBuilds=false`, `android.enableShrinkResourcesInReleaseBuilds=false`) và vẫn ghi sẵn luật
+`-keep` vào `android/app/proguard-rules.pro` để bật lại R8 sau này. Muốn bật lại R8 thì phải bổ sung luật cho mọi thư
+viện dùng JNI/reflection, rồi build release và thử camera AI trên máy thật. Lỗi này chỉ xuất hiện ở bản release, dev
+build không gặp.
