@@ -63,7 +63,8 @@
           "assetsPaths": ["./assets/models/"],
           "ignoredPattern": "\\.md$"
         }
-      ]
+      ],
+      "./plugins/withReleaseKeepRules"
     ],
     "experiments": {
       "typedRoutes": false

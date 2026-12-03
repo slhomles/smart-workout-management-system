@@ -26,3 +26,12 @@ Nguồn chính thức: trang MediaPipe Pose Landmarker
 
 Đổi biến thể (vd dùng Lite cho máy yếu) thì đặt file tương ứng vào đây và sửa hằng `POSE_MODEL_FILE` trong
 `PoseCamera.tsx`. Owner chọn biến thể theo độ trễ đo trên máy thật (Q5).
+
+## Bản APK release (R8)
+
+`expo prebuild` bật R8 cho bản release (`android.enableMinifyInReleaseBuilds=true`). R8 xoá hoặc đổi tên class
+mà VisionCamera, MediaPipe (protobuf lite) và worklets gọi qua JNI/reflection. Hậu quả: model không nạp được
+("Field platform_ for sv2 not found") và frame processor báo `NoSuchMethodError: Frame.getOrientation()`.
+Config plugin `frontend/plugins/withReleaseKeepRules.js` (khai báo trong `app.json`) ghi luật `-keep` vào
+`android/app/proguard-rules.pro` ở mỗi lần prebuild. Thêm thư viện native mới thì kiểm tra lại danh sách luật trong
+plugin, rồi build release và thử camera AI trên máy thật. Lỗi này chỉ xuất hiện ở bản release, dev build không gặp.
