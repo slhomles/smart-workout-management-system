@@ -1,12 +1,15 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
   MistakesSection,
   MuscleSection,
   StepsSection,
 } from '@/screens/exercise-wiki/DetailSections';
+import ExerciseDetailScreen from '@/screens/exercise-wiki/ExerciseDetailScreen';
 import { ExerciseMediaGallery } from '@/screens/exercise-wiki/ExerciseMediaGallery';
 import {
   ExerciseSpecBadges,
@@ -22,9 +25,13 @@ import {
   formatMechanic,
   formatMetValue,
 } from '@/screens/exercise-wiki/media-gallery';
-import { getMedia } from '@/services/exercise-wiki';
+import { pickHeroMedia } from '@/screens/exercise-wiki/wiki-utils';
+import { getMe } from '@/services/auth';
+import { getExercise, getMedia, listAlternatives } from '@/services/exercise-wiki';
+import { useSession } from '@/store/session';
 import { palettes, radius } from '@/styles/theme';
 import type {
+  ExerciseDetail,
   ExerciseInstruction,
   ExerciseMedia,
   ExerciseMistake,
@@ -33,19 +40,34 @@ import type {
 } from '@/types/exercise-wiki';
 
 import {
+  ALT_BARBELL_ROW,
+  ALT_SEATED_CABLE_ROW,
+  ALTERNATIVES_DUMBBELL_ROW,
   apiError,
   cleanupClients,
+  DUMBBELL_ROW_DETAIL,
   flushPromises,
   G,
   G_URL,
+  LAT_PULLDOWN_DETAIL,
   LOCAL_T,
   MEDIA_G,
   MEDIA_T,
+  mediaById,
+  page,
   renderWithClient,
   T,
+  WIKI_ME,
+  WIKI_SESSION_USER,
 } from '../test-utils/exercise-wiki-fixtures';
 
+jest.mock('@/services/auth');
 jest.mock('@/services/exercise-wiki');
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({ slug: 'barbell-back-squat' })),
+  Redirect: () => null,
+}));
 // `Image` giả hiện URL nguồn trong testID để test đọc được ảnh nào được tải (như fe-exercise-wiki-detail.test.tsx).
 // Dùng `createElement` vì factory của `jest.mock` không được tham chiếu biến ngoài (kể cả `_jsx`).
 jest.mock('expo-image', () => {
@@ -60,7 +82,11 @@ jest.mock('expo-image', () => {
 // test đầu có thể vượt timeout 5s mặc định. jest.config.js là file core nên nâng timeout tại đây.
 jest.setTimeout(20_000);
 
+const mockedGetMe = jest.mocked(getMe);
+const mockedGetExercise = jest.mocked(getExercise);
+const mockedListAlternatives = jest.mocked(listAlternatives);
 const mockedGetMedia = jest.mocked(getMedia);
+const mockedParams = jest.mocked(useLocalSearchParams);
 
 const ID_THUMB = '00000000-0000-4000-8000-000000000001';
 const ID_IMG_0 = '00000000-0000-4000-8000-000000000002';
@@ -720,5 +746,228 @@ describe('DetailSections: thanh kích hoạt cơ và thẻ bước/lỗi (spec f
     await rerender(<MistakesSection mistakes={[]} />);
     expect(screen.queryByRole('header', { name: 'Lỗi thường gặp' })).toBeNull();
     expect(screen.queryByTestId('mistake-card-1')).toBeNull();
+  });
+});
+
+const SAFE_AREA_METRICS = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, left: 0, right: 0, bottom: 0 },
+};
+
+const ID_BENCH_GIF = '00000000-0000-4000-8000-000000000011';
+const ID_BENCH_IMG = '00000000-0000-4000-8000-000000000012';
+const URL_BENCH_GIF = 'https://s3.test/catalog/exercises/bench-press/demo.gif?X-Amz-Signature=fake';
+const URL_BENCH_IMG = 'https://s3.test/catalog/exercises/bench-press/image-0.jpg?X-Amz-Signature=fake';
+
+const MEDIA_BENCH_GIF: MediaFile = {
+  ...MEDIA_G,
+  id: ID_BENCH_GIF,
+  url: URL_BENCH_GIF,
+};
+
+const MEDIA_BENCH_IMG: MediaFile = {
+  ...MEDIA_IMG_0,
+  id: ID_BENCH_IMG,
+  url: URL_BENCH_IMG,
+};
+
+async function detailMedia(mediaId: string): Promise<MediaFile> {
+  if (mediaId === ID_BENCH_GIF) return MEDIA_BENCH_GIF;
+  if (mediaId === ID_BENCH_IMG) return MEDIA_BENCH_IMG;
+  return galleryMedia(mediaId);
+}
+
+const BARBELL_SQUAT_DETAIL: ExerciseDetail = {
+  id: 1,
+  slug: 'barbell-back-squat',
+  name: 'Squat gánh tạ sau',
+  name_en: 'Barbell Back Squat',
+  description: 'Đặt thanh tạ trên vai sau, hạ hông sâu rồi đạp đứng lên.',
+  category: 'strength',
+  mechanic: 'compound',
+  force_type: 'push',
+  is_unilateral: false,
+  met_value: 5.0,
+  supports_ai_tracking: true,
+  difficulty: { id: 2, code: 'intermediate', name: 'Trung cấp', rank: 2 },
+  muscles: [
+    muscle({ muscle_group_id: 31, code: 'quads', name: 'Đùi trước', role: 'primary', activation_ratio: 1.0 }),
+    muscle({ muscle_group_id: 32, code: 'glutes', name: 'Mông', role: 'secondary', activation_ratio: 0.6 }),
+  ],
+  equipment: [{ equipment_id: 1, code: 'barbell', name: 'Tạ đòn', name_en: null, is_optional: false }],
+  instructions: [
+    { step_no: 1, content: 'Đứng rộng bằng vai, siết chặt cơ lõi trước khi hạ người.' },
+    { step_no: 2, content: 'Hạ hông xuống song song sàn rồi đạp mạnh gót chân đứng lên.' },
+  ],
+  mistakes: [
+    mistakeItem({
+      id: 11,
+      code: 'KNEE_VALGUS',
+      title: 'Gối chụm vào trong',
+      description: 'Đầu gối đổ vào trong khi đẩy tạ lên.',
+      correction_cue: 'Mở gối theo hướng mũi chân.',
+    }),
+  ],
+  media: [THUMB_MEDIA, IMG_0_MEDIA, IMG_1_MEDIA, GIF_MEDIA],
+};
+
+const BENCH_PRESS_DETAIL: ExerciseDetail = {
+  ...BARBELL_SQUAT_DETAIL,
+  id: 2,
+  slug: 'bench-press',
+  name: 'Đẩy ngực tạ đòn',
+  name_en: 'Barbell Bench Press',
+  media: [
+    media({ media_id: ID_BENCH_GIF, media_role: 'gif', is_primary: true, display_order: 0, mime_type: 'image/gif' }),
+    media({ media_id: ID_BENCH_IMG, media_role: 'image', display_order: 1 }),
+  ],
+};
+
+async function renderDetailScreen() {
+  return renderWithClient(
+    <SafeAreaProvider initialMetrics={SAFE_AREA_METRICS}>
+      <ExerciseDetailScreen />
+    </SafeAreaProvider>,
+  );
+}
+
+describe('ExerciseDetailScreen: tích hợp đầy đủ và tương thích ngược (spec fe-exercise-gallery-rich §2.1, §3)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    for (const mock of [mockedGetMe, mockedGetExercise, mockedListAlternatives, mockedGetMedia]) mock.mockReset();
+    useSession.setState({ status: 'signedIn', user: WIKI_SESSION_USER });
+    mockedParams.mockReturnValue({ slug: 'barbell-back-squat' });
+    mockedGetMe.mockResolvedValue(WIKI_ME);
+    mockedGetExercise.mockResolvedValue(BARBELL_SQUAT_DETAIL);
+    mockedListAlternatives.mockResolvedValue(page([ALT_BARBELL_ROW, ALT_SEATED_CABLE_ROW]));
+    mockedGetMedia.mockImplementation(detailMedia);
+  });
+
+  afterEach(cleanupClients);
+
+  it('FEGAL-13 hiển thị đồng thời gallery (chuyển ảnh người thật), thông số kỹ thuật, thanh kích hoạt cơ, bước và lỗi sai', async () => {
+    await renderDetailScreen();
+
+    expect(await screen.findByText('Squat gánh tạ sau')).toBeTruthy();
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    await flushPromises();
+
+    // Gallery ban đầu chỉ gọi getMedia(G), không gọi thumbnail/image-0/image-1.
+    expect(mockedGetMedia).toHaveBeenCalledTimes(1);
+    expect(mockedGetMedia).toHaveBeenCalledWith(G);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(T);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(ID_IMG_0);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(ID_IMG_1);
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+
+    // Chuyển sang ảnh người thật 1.
+    await fireEvent.press(screen.getByRole('button', { name: 'Người thật 1' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_0)).toBeTruthy();
+    expect(mockedGetMedia).toHaveBeenCalledWith(ID_IMG_0);
+    expect(screen.getByText('2 / 3')).toBeTruthy();
+
+    // Khối thông số kỹ thuật ExerciseSpecBadges.
+    const specContainer = screen.getByTestId('exercise-spec-badges');
+    for (const label of ['Sức mạnh', 'Đa khớp', 'Đẩy', 'Hai bên', 'MET 5,0', 'AI · Đếm rep']) {
+      expect(within(specContainer).getByText(label)).toBeTruthy();
+    }
+
+    // Nút "Tập với AI" điều hướng đúng slug.
+    await fireEvent.press(screen.getByRole('button', { name: 'Tập với AI' }));
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith('/ai-trainer/barbell-back-squat');
+
+    // MuscleSection giữ dòng cũ + nhãn % + thanh progressbar.
+    expect(screen.getByText('Cơ chính: Đùi trước')).toBeTruthy();
+    expect(screen.getByText('Cơ phụ: Mông')).toBeTruthy();
+    expect(screen.getByText('100%')).toBeTruthy();
+    expect(screen.getByText('60%')).toBeTruthy();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(2);
+
+    // Các bước thực hiện và lỗi sai trong thẻ viền mảnh.
+    expect(within(screen.getByTestId('step-card-1')).getByText('1. Đứng rộng bằng vai, siết chặt cơ lõi trước khi hạ người.')).toBeTruthy();
+    expect(within(screen.getByTestId('step-card-2')).getByText('2. Hạ hông xuống song song sàn rồi đạp mạnh gót chân đứng lên.')).toBeTruthy();
+    const mistakeCard = screen.getByTestId('mistake-card-11');
+    expect(within(mistakeCard).getByText('Gối chụm vào trong')).toBeTruthy();
+    expect(within(mistakeCard).getByText('Cách sửa: Mở gối theo hướng mũi chân.')).toBeTruthy();
+  });
+
+  it('đổi sang bài khác tự reset gallery về slide 1 và tải ảnh đầu của bài mới (spec §6)', async () => {
+    const client = await renderDetailScreen();
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+
+    // Chuyển bài A sang slide 2 ('2 / 3').
+    await fireEvent.press(screen.getByRole('button', { name: 'Người thật 1' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_0)).toBeTruthy();
+    expect(screen.getByText('2 / 3')).toBeTruthy();
+
+    // Đổi sang bài B (id & slug khác, có 2 slide) → phải reset về '1 / 2' thay vì giữ index 1 ('2 / 2').
+    mockedParams.mockReturnValue({ slug: 'bench-press' });
+    mockedGetExercise.mockResolvedValue(BENCH_PRESS_DETAIL);
+    await screen.rerender(
+      <QueryClientProvider client={client}>
+        <SafeAreaProvider initialMetrics={SAFE_AREA_METRICS}>
+          <ExerciseDetailScreen />
+        </SafeAreaProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Đẩy ngực tạ đòn')).toBeTruthy();
+    expect(await screen.findByTestId('image:' + URL_BENCH_GIF)).toBeTruthy();
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ảnh động' })).toBeSelected();
+    expect(mockedGetMedia).toHaveBeenCalledWith(ID_BENCH_GIF);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(ID_BENCH_IMG);
+  });
+
+  it('FEGAL-14 giữ tương thích ngược pickHeroMedia và hợp đồng ExerciseDetailScreen với fixture cũ', async () => {
+    // 1. pickHeroMedia giữ hành vi chọn GIF trước thumbnail, fallback về thumbnail và trả null khi rỗng.
+    expect(pickHeroMedia([THUMB_MEDIA, GIF_MEDIA])).toEqual(GIF_MEDIA);
+    expect(pickHeroMedia([THUMB_MEDIA])).toEqual(THUMB_MEDIA);
+    expect(pickHeroMedia([])).toBeNull();
+
+    // 2. Fixture DUMBBELL_ROW_DETAIL ([thumbnail, gif]): tải mỗi GIF, ẩn điều khiển gallery, giữ nguyên hợp đồng cũ.
+    mockedParams.mockReturnValue({ slug: 'dumbbell-row' });
+    mockedGetExercise.mockResolvedValue(DUMBBELL_ROW_DETAIL);
+    mockedListAlternatives.mockResolvedValue(ALTERNATIVES_DUMBBELL_ROW);
+    mockedGetMedia.mockImplementation(mediaById);
+
+    const client = await renderDetailScreen();
+    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    await flushPromises();
+
+    expect(mockedGetMedia).toHaveBeenCalledTimes(1);
+    expect(mockedGetMedia).toHaveBeenCalledWith(G);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(T);
+    expect(screen.queryByTestId('gallery-tabs')).toBeNull();
+    expect(screen.queryByLabelText('Ảnh sau')).toBeNull();
+    expect(screen.queryByLabelText('Ảnh trước')).toBeNull();
+    expect(screen.getByText('Cơ chính: Lưng xô')).toBeTruthy();
+    expect(screen.getAllByText(/^\d\. /)).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Tập với AI' })).toBeTruthy();
+    expect(screen.getAllByLabelText('Quay lại')).toHaveLength(1);
+
+    // 3. Fixture LAT_PULLDOWN_DETAIL (media rỗng, supports_ai_tracking false): không gọi getMedia, hiện "Chưa có ảnh".
+    mockedGetMedia.mockClear();
+    mockedParams.mockReturnValue({ slug: 'lat-pulldown' });
+    mockedGetExercise.mockResolvedValue(LAT_PULLDOWN_DETAIL);
+    mockedListAlternatives.mockResolvedValue(page([ALT_BARBELL_ROW, ALT_SEATED_CABLE_ROW]));
+
+    await screen.rerender(
+      <QueryClientProvider client={client}>
+        <SafeAreaProvider initialMetrics={SAFE_AREA_METRICS}>
+          <ExerciseDetailScreen />
+        </SafeAreaProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Kéo xô máy')).toBeTruthy();
+    await flushPromises();
+    expect(mockedGetMedia).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Chưa có ảnh')).toBeTruthy();
+    expect(screen.queryByText('Tập với AI')).toBeNull();
+    expect(screen.getAllByText('Máy kéo xô')).toHaveLength(2);
   });
 });
