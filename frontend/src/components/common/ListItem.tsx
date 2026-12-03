@@ -12,13 +12,33 @@ type Props = {
   meta?: string;
   thumb?: ReactNode;
   difficultyRank?: number;
+  subtitleExtra?: ReactNode;
   badge?: string;
   showArrow?: boolean;
   onPress?: () => void;
 };
 
-/** Dòng danh sách (ảnh mẫu 02, 04): ảnh vuông bo góc, tên đậm, dòng phụ xám, tia sét độ khó. */
-export function ListItem({ title, meta, thumb, difficultyRank, badge, showArrow = false, onPress }: Props) {
+function IndicatorRow({ difficultyRank, subtitleExtra }: Pick<Props, 'difficultyRank' | 'subtitleExtra'>) {
+  if (difficultyRank == null && (subtitleExtra == null || subtitleExtra === false)) return null;
+  return (
+    <View style={styles.indicatorRow}>
+      {difficultyRank != null && <DifficultyBolts rank={difficultyRank} />}
+      {subtitleExtra}
+    </View>
+  );
+}
+
+/** Dòng danh sách gọn (ảnh mẫu `01-fitai-exercises.jpg`): ảnh bo góc, tên đậm, dòng phụ, hàng chỉ báo, chevron. */
+export function ListItem({
+  title,
+  meta,
+  thumb,
+  difficultyRank,
+  subtitleExtra,
+  badge,
+  showArrow = false,
+  onPress,
+}: Props) {
   const theme = useTheme();
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={styles.row}>
@@ -41,22 +61,20 @@ export function ListItem({ title, meta, thumb, difficultyRank, badge, showArrow 
             {meta}
           </AppText>
         )}
-        {difficultyRank != null && <DifficultyBolts rank={difficultyRank} />}
+        <IndicatorRow difficultyRank={difficultyRank} subtitleExtra={subtitleExtra} />
       </View>
       {showArrow && (
-        <View style={[styles.arrow, { backgroundColor: theme.text }]}>
-          <Ionicons name="arrow-forward" size={18} color={theme.surface} />
-        </View>
+        <Ionicons name="chevron-forward" size={18} color={theme.textMuted} testID="list-item-chevron" />
       )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   body: { flex: 1, gap: spacing.xs, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  indicatorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   flex: { flex: 1 },
   badge: { borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2 },
-  arrow: { width: 32, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

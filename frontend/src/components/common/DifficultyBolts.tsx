@@ -1,21 +1,27 @@
-import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
 
-import { useTheme } from '@/styles/theme';
+import { spacing, useTheme } from '@/styles/theme';
 
 type Props = { rank: number; max?: number };
 
-/** 1–3 tia sét độ khó (ảnh mẫu 02); `rank` lấy từ `difficulty.rank` của bài/giáo án. */
+/** Thanh mức độ khó gọn (ảnh mẫu `01-fitai-exercises.jpg`); `rank` lấy từ `difficulty.rank` của bài/giáo án. */
 export function DifficultyBolts({ rank, max = 3 }: Props) {
   const theme = useTheme();
   const filled = Math.max(0, Math.min(rank, max));
   return (
     <View style={styles.row} accessibilityLabel={`Độ khó ${filled}/${max}`}>
       {Array.from({ length: max }, (_, i) => (
-        <Ionicons key={i} name="flash" size={18} color={i < filled ? theme.primary : theme.boltOff} />
+        <View
+          key={i}
+          testID="difficulty-bar"
+          style={[styles.bar, { backgroundColor: i < filled ? theme.primary : theme.boltOff }]}
+        />
       ))}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ row: { flexDirection: 'row', gap: 2 } });
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  bar: { width: spacing.sm, height: spacing.md, borderRadius: 2 },
+});

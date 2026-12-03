@@ -4,8 +4,9 @@
  */
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
-import { useColorScheme } from 'react-native';
+import { StyleSheet, useColorScheme } from 'react-native';
 
+import { AppText, DifficultyBolts, ListItem, MediaThumb } from '@/components/common';
 import { ProfileSettings } from '@/screens/profile/ProfileSettings';
 import { isThemeMode, themeModeLabel, useThemeMode } from '@/store/theme-mode';
 import {
@@ -283,5 +284,84 @@ describe('ProfileSettings – chuyển giao diện', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Giao diện' }));
     expect(await screen.findByText('Sáng')).toBeTruthy();
     expect(useThemeMode.getState().mode).toBe('light');
+  });
+});
+
+describe('MediaThumb, DifficultyBolts và ListItem (pro-dark)', () => {
+  it('FTHM-07 MediaThumb có uri dùng nền mediaCanvas, viền border và rộng 64 mặc định; không có ảnh vẫn hiện nhãn Chưa có ảnh', async () => {
+    const { rerender } = await render(<MediaThumb uri="https://example.com/a.gif" />);
+
+    expect(StyleSheet.flatten(screen.getByTestId('media-thumb').props.style)).toMatchObject({
+      backgroundColor: palettes.dark.mediaCanvas,
+      width: 64,
+      borderColor: palettes.dark.border,
+    });
+
+    await rerender(<MediaThumb uri="https://example.com/a.gif" size={48} />);
+    expect(StyleSheet.flatten(screen.getByTestId('media-thumb').props.style)).toMatchObject({
+      backgroundColor: palettes.dark.mediaCanvas,
+      width: 48,
+      borderColor: palettes.dark.border,
+    });
+
+    await rerender(<MediaThumb />);
+    expect(screen.getByLabelText('Chưa có ảnh')).toBeTruthy();
+    expect(screen.queryByTestId('media-thumb')).toBeNull();
+  });
+
+  it('FTHM-08 DifficultyBolts giới hạn rank trong 0..3, giữ nhãn độ khó và tô đúng số thanh', async () => {
+    const cases: readonly [number, number][] = [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [0, 0],
+      [5, 3],
+    ];
+    const { rerender } = await render(<DifficultyBolts rank={1} />);
+
+    for (const [rank, clamped] of cases) {
+      await rerender(<DifficultyBolts rank={rank} />);
+      expect(screen.getByLabelText(`Độ khó ${clamped}/3`)).toBeTruthy();
+
+      const bars = screen.getAllByTestId('difficulty-bar');
+      expect(bars).toHaveLength(3);
+
+      const colors = bars.map((bar) => StyleSheet.flatten(bar.props.style).backgroundColor);
+      expect(colors.filter((color) => color === palettes.dark.primary)).toHaveLength(clamped);
+      expect(colors.filter((color) => color === palettes.dark.boltOff)).toHaveLength(3 - clamped);
+    }
+  });
+
+  it('FTHM-09 ListItem hiển thị đủ nội dung, subtitleExtra, chevron và bấm gọi onPress đúng 1 lần', async () => {
+    const onPress = jest.fn();
+    await render(
+      <ListItem
+        title="Chống đẩy"
+        meta="Cơ ngực"
+        difficultyRank={2}
+        showArrow
+        subtitleExtra={<AppText testID="subtitle-extra">AI gợi ý</AppText>}
+        onPress={onPress}
+      />,
+    );
+
+    expect(screen.getByText('Chống đẩy')).toBeTruthy();
+    expect(screen.getByText('Cơ ngực')).toBeTruthy();
+    expect(screen.getByLabelText('Độ khó 2/3')).toBeTruthy();
+    expect(screen.getByTestId('subtitle-extra')).toBeTruthy();
+    expect(screen.getByText('AI gợi ý')).toBeTruthy();
+    expect(screen.getByTestId('list-item-chevron')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('FTHM-09 ListItem ẩn chevron và không gán role button khi không truyền showArrow và onPress', async () => {
+    await render(<ListItem title="Plank" meta="Cơ bụng" />);
+
+    expect(screen.getByText('Plank')).toBeTruthy();
+    expect(screen.getByText('Cơ bụng')).toBeTruthy();
+    expect(screen.queryByTestId('list-item-chevron')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
