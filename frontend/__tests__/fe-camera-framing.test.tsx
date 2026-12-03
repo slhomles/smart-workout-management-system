@@ -251,13 +251,24 @@ describe('evaluateFraming', () => {
       issue: null,
     });
 
-    // Spec §6 ý 3: vai và hông trùng y (torsoHeight = 0) bỏ qua kiểm tra wrong_angle, không chia 0.
+    // Spec §6 ý 3 (sửa 03/12/2026): độ dài thân đo bằng khoảng cách thật; vai trùng hông cả hai bên
+    // (torsoHeight = 0) bỏ qua kiểm tra wrong_angle, không chia 0. Vai và hông chỉ trùng y là thân nằm ngang (FCAF-17).
+    // Vai trùng hông cũng làm góc hông không đo được nên low_visibility đứng trước; điều cần là không báo wrong_angle.
     let zeroTorso = uprightFrame({ span: 0.2, leftTorso: 0.2, rightTorso: 0.2 });
     zeroTorso = withPoint(zeroTorso, 'shoulder', 'left', { x: 0.3, y: 0.6, visibility: VISIBLE_VISIBILITY });
-    zeroTorso = withPoint(zeroTorso, 'hip', 'left', { x: 0.5, y: 0.6, visibility: VISIBLE_VISIBILITY });
+    zeroTorso = withPoint(zeroTorso, 'hip', 'left', { x: 0.3, y: 0.6, visibility: VISIBLE_VISIBILITY });
     zeroTorso = withPoint(zeroTorso, 'shoulder', 'right', { x: 0.7, y: 0.6, visibility: VISIBLE_VISIBILITY });
     zeroTorso = withPoint(zeroTorso, 'hip', 'right', { x: 0.7, y: 0.6, visibility: VISIBLE_VISIBILITY });
     expect(evaluateFraming(TR, px(zeroTorso), sizeOf(zeroTorso), MIN_VISIBILITY)).toEqual({
+      is_ready: false,
+      issue: 'low_visibility',
+    });
+
+    // Chỉ một bên suy biến (vai phải trùng hông phải) thì bỏ bên đó khỏi trung bình: thân 0,2, vai 0,1 → 0,5 hợp lệ
+    // (nếu tính cả bên 0 thì thân còn 0,1 và tỉ lệ 1,0 bị báo nhầm wrong_angle).
+    let oneDegenerate = uprightFrame({ span: 0.1, leftTorso: 0.2, rightTorso: 0.2 });
+    oneDegenerate = withPoint(oneDegenerate, 'hip', 'right', { x: 0.6, y: 0.3, visibility: VISIBLE_VISIBILITY });
+    expect(evaluateFraming(TR, px(oneDegenerate), sizeOf(oneDegenerate), MIN_VISIBILITY)).toEqual({
       is_ready: true,
       issue: null,
     });
@@ -590,5 +601,68 @@ describe('Nối dây màn AiTrainerScreen truyền view tới AligningOverlay (s
     expect(screen.getByText(READY_HINT)).toBeTruthy();
     expect(screen.getByText('3')).toBeTruthy();
     expect(screen.queryByText(WRONG_ANGLE_SIDE_HINT)).toBeNull();
+  });
+});
+
+type Point = { x: number; y: number };
+type TorsoPoints = { leftShoulder: Point; rightShoulder: Point; leftHip: Point; rightHip: Point };
+
+/** Khung có hai vai, hai hông rõ ở vị trí cho trước (khung vuông nên toạ độ chuẩn hoá tỉ lệ với pixel). */
+function torsoFrame(points: TorsoPoints): PoseFrame {
+  let frame = sq(0, 170, 170);
+  frame = withPoint(frame, 'shoulder', 'left', { ...points.leftShoulder, visibility: VISIBLE_VISIBILITY });
+  frame = withPoint(frame, 'shoulder', 'right', { ...points.rightShoulder, visibility: VISIBLE_VISIBILITY });
+  frame = withPoint(frame, 'hip', 'left', { ...points.leftHip, visibility: VISIBLE_VISIBILITY });
+  frame = withPoint(frame, 'hip', 'right', { ...points.rightHip, visibility: VISIBLE_VISIBILITY });
+  return frame;
+}
+
+function issueOf(rule: ExerciseRule, frame: PoseFrame) {
+  return evaluateFraming(rule, px(frame), sizeOf(frame), MIN_VISIBILITY).issue;
+}
+
+describe('wrong_angle đo bằng khoảng cách thật, không phụ thuộc thân đứng/cúi/nằm (spec fe-camera-framing §2.2 ý 4)', () => {
+  it('FCAF-17 nằm ngang nhìn nghiêng (chống đẩy, plank): không báo wrong_angle cho bài side', () => {
+    // Thân nằm ngang: hiệu dọc vai–hông chỉ 0,01 (cách đo cũ cho tỉ lệ 3,0 > 0,55); độ dài thân thật ≈ 0,35.
+    const lying = torsoFrame({
+      leftShoulder: { x: 0.3, y: 0.6 },
+      rightShoulder: { x: 0.33, y: 0.6 },
+      leftHip: { x: 0.65, y: 0.61 },
+      rightHip: { x: 0.68, y: 0.61 },
+    });
+    expect(issueOf(TR, lying)).not.toBe('wrong_angle');
+  });
+
+  it('FCAF-18 cúi người (chèo tạ, deadlift): không báo wrong_angle cho bài side', () => {
+    // Thân nghiêng ~68°: hiệu dọc 0,10 (cách đo cũ: 0,08/0,10 = 0,8 > 0,55); độ dài thân thật ≈ 0,27 → tỉ lệ ≈ 0,30.
+    const bentOver = torsoFrame({
+      leftShoulder: { x: 0.35, y: 0.45 },
+      rightShoulder: { x: 0.43, y: 0.45 },
+      leftHip: { x: 0.6, y: 0.55 },
+      rightHip: { x: 0.68, y: 0.55 },
+    });
+    expect(issueOf(TR, bentOver)).not.toBe('wrong_angle');
+  });
+
+  it('FCAF-19 tỉ lệ không đổi khi xoay thân 90°: chính diện vẫn bị bắt dù đang nằm', () => {
+    // Chính diện đứng thẳng: vai rộng 0,15, thân 0,2 → 0,75 > 0,55 → wrong_angle cho bài side.
+    const upright = torsoFrame({
+      leftShoulder: { x: 0.45, y: 0.3 },
+      rightShoulder: { x: 0.6, y: 0.3 },
+      leftHip: { x: 0.45, y: 0.5 },
+      rightHip: { x: 0.6, y: 0.5 },
+    });
+    // Cùng tư thế xoay 90° (nằm, mặt hướng camera): cách đo cũ thấy vai rộng 0 nên bỏ sót.
+    const rotated = torsoFrame({
+      leftShoulder: { x: 0.3, y: 0.45 },
+      rightShoulder: { x: 0.3, y: 0.6 },
+      leftHip: { x: 0.5, y: 0.45 },
+      rightHip: { x: 0.5, y: 0.6 },
+    });
+    expect(issueOf(TR, upright)).toBe('wrong_angle');
+    expect(issueOf(TR, rotated)).toBe('wrong_angle');
+    // Bài front: chính diện là đúng góc ở cả hai tư thế.
+    expect(issueOf(TR_FRONT, upright)).not.toBe('wrong_angle');
+    expect(issueOf(TR_FRONT, rotated)).not.toBe('wrong_angle');
   });
 });
