@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     LOGIN_FAILURE_WINDOW_MINUTES: int = 15
     LOGIN_LOCK_MINUTES: int = 15
 
+    # --- Google OAuth (doc 04 §4.11, §6.4) ---
+    # Danh sách Google OAuth Client ID hợp lệ cho claim `aud`; không phải bí mật.
+    GOOGLE_OAUTH_CLIENT_IDS: list[str] = []
+
     # --- AWS S3 ---
     AWS_ACCESS_KEY_ID: str = ""
     AWS_SECRET_ACCESS_KEY: str = ""

@@ -96,6 +96,36 @@ class LoginResponse(TokenPairResponse):
     user: AuthUserSchema
 
 
+class GoogleLoginRequest(BaseModel):
+    """Body `POST /auth/oauth/google` (doc 04 §4.11)."""
+
+    id_token: str = Field(..., min_length=1, max_length=4096)
+    device: DeviceInfoSchema
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "id_token": "<google-id-token>",
+                "device": {
+                    "device_id": None,
+                    "platform": "android",
+                    "device_name": "Pixel 8",
+                    "os_version": "14",
+                    "app_version": "0.2.0",
+                    "push_token": None,
+                },
+            }
+        },
+    )
+
+
+class OAuthLoginResponse(LoginResponse):
+    """Phản hồi `POST /auth/oauth/{provider}` (doc 04 §4.11): giống `LoginResponse`, thêm `is_new_user`."""
+
+    is_new_user: bool = Field(..., description="TRUE nếu tài khoản mới được tạo trong lần đăng nhập này")
+
+
 class RefreshRequest(BaseModel):
     refresh_token: str = Field(..., min_length=1, max_length=512)
 

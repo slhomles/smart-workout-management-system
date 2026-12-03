@@ -1,6 +1,6 @@
 """Endpoint /auth (doc 04 §4). Chỉ nhận request, gọi service, trả kết quả."""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,11 +9,13 @@ from app.core.database import get_db
 from app.core.dependencies import CurrentUser, get_current_user
 from app.schemas.auth import (
     ChangePasswordRequest,
+    GoogleLoginRequest,
     LoginRequest,
     LoginResponse,
     LogoutRequest,
     LogoutResponse,
     MeResponse,
+    OAuthLoginResponse,
     RefreshRequest,
     RegisterRequest,
     RegisterResponse,
@@ -31,6 +33,15 @@ LOGIN_RESPONSES = {
     401: {"model": ErrorResponse, "description": "invalid_credentials"},
     403: {"model": ErrorResponse, "description": "account_disabled | email_not_verified"},
     423: {"model": ErrorResponse, "description": "account_locked (details: retry_after_seconds)"},
+}
+
+OAUTH_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    401: {"model": ErrorResponse, "description": "oauth_token_invalid"},
+    403: {"model": ErrorResponse, "description": "account_disabled | email_not_verified"},
+    422: {"model": ErrorResponse, "description": "validation_error (provider không phải google hoặc body sai)"},
+    423: {"model": ErrorResponse, "description": "account_locked (details: retry_after_seconds)"},
+    503: {"model": ErrorResponse, "description": "service_unavailable (server chưa cấu hình Google OAuth)"},
 }
 
 REGISTER_RESPONSES: dict[int | str, dict[str, Any]] = {
@@ -102,6 +113,29 @@ async def register(body: RegisterRequest, response: Response, db: AsyncSession =
 async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)) -> LoginResponse:
     ip, user_agent = _client(request)
     return await auth_service.login(db, body, ip, user_agent)
+
+
+@router.post(
+    "/oauth/{provider}",
+    response_model=OAuthLoginResponse,
+    status_code=200,
+    responses=OAUTH_RESPONSES,
+    summary="Đăng nhập bằng tài khoản OAuth (Google)",
+    description=(
+        "Quyền: **công khai**. Hiện chỉ hỗ trợ `provider=google` cho app mobile. "
+        "Xác minh Google ID token, tự liên kết theo email đã xác thực hoặc tạo tài khoản mới (`is_new_user=true`), "
+        "trả access token (30 phút) và refresh token (7 ngày)."
+    ),
+)
+async def oauth_login(
+    provider: Literal["google"],
+    body: GoogleLoginRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> OAuthLoginResponse:
+    _ = provider
+    ip, user_agent = _client(request)
+    return await auth_service.login_with_google(db, body, ip, user_agent)
 
 
 @router.post(

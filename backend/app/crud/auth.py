@@ -9,8 +9,8 @@ from sqlalchemy import Text, cast, delete, exists, func, literal, or_, select, t
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.auth import LoginAttempt, RefreshToken, Role, User, UserDevice, UserProfile, UserRole
-from app.models.enums import LoginFailureReason, RoleCode, TokenRevokeReason, UserStatus
+from app.models.auth import LoginAttempt, OAuthAccount, RefreshToken, Role, User, UserDevice, UserProfile, UserRole
+from app.models.enums import LoginFailureReason, OAuthProvider, RoleCode, TokenRevokeReason, UserStatus
 
 
 async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
@@ -26,6 +26,30 @@ async def get_user(db: AsyncSession, user_id: uuid.UUID) -> User | None:
 
 async def get_profile(db: AsyncSession, user_id: uuid.UUID) -> UserProfile | None:
     return await db.get(UserProfile, user_id)
+
+
+async def add_user(db: AsyncSession, user: User) -> User:
+    """Thêm bản ghi `auth.users` (có hoặc không có `password_hash`) rồi flush."""
+    db.add(user)
+    await db.flush()
+    return user
+
+
+async def get_oauth_account(db: AsyncSession, provider: OAuthProvider, subject: str) -> OAuthAccount | None:
+    """Tìm liên kết OAuth theo `(provider, provider_subject)`."""
+    return await db.scalar(
+        select(OAuthAccount).where(
+            OAuthAccount.provider == provider,
+            OAuthAccount.provider_subject == subject,
+        )
+    )
+
+
+async def add_oauth_account(db: AsyncSession, account: OAuthAccount) -> OAuthAccount:
+    """Lưu bản ghi liên kết `auth.oauth_accounts` rồi flush."""
+    db.add(account)
+    await db.flush()
+    return account
 
 
 async def timezone_exists(db: AsyncSession, name: str) -> bool:
