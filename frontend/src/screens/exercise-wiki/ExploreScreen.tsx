@@ -1,19 +1,43 @@
-// Tab Khám phá: tìm kiếm và lọc thư viện bài tập (spec fe-exercise-wiki §2.1, §2.2; frontend-standards §8.3;
-// ảnh mẫu 06, 02). Quyền chỉ theo `me.permissions` (doc 04 §7 ý 7). Một `FlatList` cuộn vô hạn, bộ lọc nằm
-// trong `ListHeaderComponent` để không lồng `FlatList` trong `ScrollView`.
-import { FlatList, StyleSheet } from 'react-native';
+// Tab Khám phá: tìm kiếm và lọc thư viện bài tập (spec fe-exercise-wiki §2.1, §2.2; fe-explore-pro-list §2.1;
+// ảnh mẫu 01-fitai-exercises.jpg). Quyền chỉ theo `me.permissions` (doc 04 §7 ý 7). Một `FlatList` cuộn vô hạn,
+// bộ lọc, mục gần đây và tiêu đề phụ nằm trong `ListHeaderComponent` để không lồng `FlatList` trong `ScrollView`.
+import { Ionicons } from '@expo/vector-icons';
+import { FlatList, StyleSheet, View } from 'react-native';
 
-import { EmptyState, Screen, ScreenHeader } from '@/components/common';
+import { AppText, EmptyState, Screen, ScreenHeader } from '@/components/common';
 import { useExerciseSearch } from '@/hooks/exercise-wiki/useExerciseSearch';
 import { MeStates } from '@/screens/profile/MeStates';
-import { spacing } from '@/styles/theme';
+import { spacing, useTheme } from '@/styles/theme';
 import type { Me } from '@/types/auth';
 
 import { ExerciseFilters, type FilterAccess } from './ExerciseFilters';
 import { ExerciseListFooter, ExerciseListStatus } from './ExerciseListStatus';
 import { ExerciseResultItem } from './ExerciseResultItem';
-import { useExploreFilters } from './useExploreFilters';
+import { RecentExercisesSection } from './RecentExercisesSection';
+import { type ExploreFiltersState, useExploreFilters } from './useExploreFilters';
 import { hasPermission } from './wiki-utils';
+
+function ExploreListHeader({ explore, access }: { explore: ExploreFiltersState; access: FilterAccess }) {
+  const theme = useTheme();
+  return (
+    <View>
+      <ExerciseFilters explore={explore} access={access} />
+      <RecentExercisesSection hidden={explore.hasActiveFilters} />
+      <View style={styles.allHeader}>
+        <Ionicons
+          name="list-outline"
+          size={18}
+          color={theme.text}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+        <AppText variant="title" accessibilityRole="header">
+          Tất cả bài tập
+        </AppText>
+      </View>
+    </View>
+  );
+}
 
 function ExploreContent({ access }: { access: FilterAccess }) {
   const explore = useExploreFilters();
@@ -31,7 +55,7 @@ function ExploreContent({ access }: { access: FilterAccess }) {
       data={exercises}
       keyExtractor={(exercise) => String(exercise.id)}
       renderItem={({ item }) => <ExerciseResultItem exercise={item} />}
-      ListHeaderComponent={<ExerciseFilters explore={explore} access={access} />}
+      ListHeaderComponent={<ExploreListHeader explore={explore} access={access} />}
       ListEmptyComponent={<ExerciseListStatus query={query} />}
       ListFooterComponent={<ExerciseListFooter query={query} />}
       onEndReached={loadMore}
@@ -62,4 +86,12 @@ export default function ExploreScreen() {
   );
 }
 
-const styles = StyleSheet.create({ list: { paddingBottom: spacing.section } });
+const styles = StyleSheet.create({
+  list: { paddingBottom: spacing.section },
+  allHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+});
