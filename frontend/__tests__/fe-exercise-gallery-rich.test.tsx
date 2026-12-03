@@ -1,3 +1,9 @@
+import { render, screen } from '@testing-library/react-native';
+
+import {
+  ExerciseSpecBadges,
+  type SpecBadgeSource,
+} from '@/screens/exercise-wiki/ExerciseSpecBadges';
 import {
   buildExerciseGallery,
   formatActivationPct,
@@ -189,5 +195,141 @@ describe('hàm định dạng thông số kỹ thuật (spec fe-exercise-gallery
     expect(formatActivationPct(0.4)).toBe('40%');
     expect(formatActivationPct(0)).toBe('0%');
     expect(formatActivationPct(0.667)).toBe('67%');
+  });
+});
+
+function specSource(overrides: Partial<SpecBadgeSource> = {}): SpecBadgeSource {
+  return {
+    slug: 'barbell-back-squat',
+    category: 'strength',
+    mechanic: 'compound',
+    force_type: 'push',
+    is_unilateral: false,
+    met_value: 5.0,
+    supports_ai_tracking: true,
+    ...overrides,
+  };
+}
+
+describe('ExerciseSpecBadges (spec fe-exercise-gallery-rich §2.4)', () => {
+  it('FEGAL-09 bài barbell-back-squat hiển thị đủ 6 nhãn thông số đúng thứ tự và chip AI Đếm rep', async () => {
+    await render(<ExerciseSpecBadges detail={specSource()} />);
+
+    expect(screen.getByTestId('exercise-spec-badges')).toBeTruthy();
+    expect(screen.getByText('Sức mạnh')).toBeTruthy();
+    expect(screen.getByText('Đa khớp')).toBeTruthy();
+    expect(screen.getByText('Đẩy')).toBeTruthy();
+    expect(screen.getByText('Hai bên')).toBeTruthy();
+    expect(screen.getByText('MET 5,0')).toBeTruthy();
+    expect(screen.getByText('AI · Đếm rep')).toBeTruthy();
+    expect(screen.queryByText('AI · Giữ tĩnh')).toBeNull();
+
+    const badges = screen.getAllByTestId(/^spec-badge-/);
+    expect(badges).toHaveLength(6);
+    expect(badges.map((node) => node.props.testID)).toEqual([
+      'spec-badge-category',
+      'spec-badge-mechanic',
+      'spec-badge-force',
+      'spec-badge-laterality',
+      'spec-badge-met',
+      'spec-badge-ai',
+    ]);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('FEGAL-10 bài dumbbell-row hiển thị Từng bên và ẩn gọn các mục null không in null hay undefined', async () => {
+    await render(
+      <ExerciseSpecBadges
+        detail={specSource({
+          slug: 'dumbbell-row',
+          is_unilateral: true,
+          mechanic: null,
+          force_type: null,
+          met_value: null,
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Từng bên')).toBeTruthy();
+    expect(screen.getByText('Sức mạnh')).toBeTruthy();
+    expect(screen.getByText('AI · Đếm rep')).toBeTruthy();
+    expect(screen.queryByText(/null|undefined/i)).toBeNull();
+    expect(screen.queryByText(/^MET/)).toBeNull();
+    expect(screen.queryByText('Đa khớp')).toBeNull();
+    expect(screen.queryByText('Cô lập')).toBeNull();
+    expect(screen.queryByText('Đẩy')).toBeNull();
+    expect(screen.queryByText('Kéo')).toBeNull();
+
+    const badges = screen.getAllByTestId(/^spec-badge-/);
+    expect(badges.map((node) => node.props.testID)).toEqual([
+      'spec-badge-category',
+      'spec-badge-laterality',
+      'spec-badge-ai',
+    ]);
+  });
+
+  it('FEGAL-11 bài plank có mode isometric hiển thị nhãn AI Giữ tĩnh', async () => {
+    await render(
+      <ExerciseSpecBadges
+        detail={specSource({
+          slug: 'plank',
+          force_type: 'static',
+          mechanic: 'isolation',
+          supports_ai_tracking: true,
+        })}
+      />,
+    );
+
+    expect(screen.getByText('AI · Giữ tĩnh')).toBeTruthy();
+    expect(screen.queryByText('AI · Đếm rep')).toBeNull();
+    expect(screen.getByText('Cô lập')).toBeTruthy();
+    expect(screen.getByText('Giữ tĩnh')).toBeTruthy();
+  });
+
+  it('ẩn chip AI khi supports_ai_tracking là true nhưng slug không có luật tư thế', async () => {
+    await render(
+      <ExerciseSpecBadges
+        detail={specSource({
+          slug: 'jumping-jack',
+          supports_ai_tracking: true,
+        })}
+      />,
+    );
+
+    expect(screen.queryByTestId('spec-badge-ai')).toBeNull();
+    expect(screen.queryByText(/^AI/)).toBeNull();
+    expect(screen.getAllByTestId(/^spec-badge-/)).toHaveLength(5);
+  });
+
+  it('ẩn chip AI khi supports_ai_tracking là false dù slug có luật tư thế', async () => {
+    await render(
+      <ExerciseSpecBadges
+        detail={specSource({
+          slug: 'barbell-back-squat',
+          supports_ai_tracking: false,
+        })}
+      />,
+    );
+
+    expect(screen.queryByTestId('spec-badge-ai')).toBeNull();
+    expect(screen.queryByText(/^AI/)).toBeNull();
+    expect(screen.getAllByTestId(/^spec-badge-/)).toHaveLength(5);
+  });
+
+  it('hiển thị đúng category stretching và fallback an toàn cho category ngoài bảng', async () => {
+    const { rerender } = await render(
+      <ExerciseSpecBadges detail={specSource({ category: 'stretching', supports_ai_tracking: false })} />,
+    );
+    expect(screen.getByText('Giãn cơ')).toBeTruthy();
+
+    await rerender(
+      <ExerciseSpecBadges
+        detail={specSource({
+          category: 'olympic_lifting' as SpecBadgeSource['category'],
+          supports_ai_tracking: false,
+        })}
+      />,
+    );
+    expect(screen.getByText('olympic_lifting')).toBeTruthy();
   });
 });
