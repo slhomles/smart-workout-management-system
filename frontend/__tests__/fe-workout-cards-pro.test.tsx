@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { router } from 'expo-router';
 import { StyleSheet, Text } from 'react-native';
 
+import { buildWeek, WeekStrip } from '@/components/common';
 import { MyPlansSection } from '@/screens/home/MyPlansSection';
 import { PlanCardPro } from '@/screens/home/PlanCardPro';
 import { PlanTemplatesSection } from '@/screens/home/PlanTemplatesSection';
 import { SectionCard } from '@/screens/home/SectionCard';
-import { createWorkoutPlan, listPlanTemplates, listWorkoutPlans } from '@/services/workout';
+import { TodayScheduleSection } from '@/screens/home/TodayScheduleSection';
+import { createWorkoutPlan, listPlanTemplates, listSchedules, listWorkoutPlans } from '@/services/workout';
 import { useThemeMode } from '@/store/theme-mode';
 import { palettes, radius, sizes, spacing } from '@/styles/theme';
 import type { WorkoutPlan } from '@/types/workout';
@@ -15,14 +17,18 @@ import {
   apiError,
   cleanupClients,
   deferred,
+  fakeDateOnly,
   flushPromises,
+  NOW,
   page,
   PLAN_DRAFT,
   PLAN_OLD,
   PLAN_PPL,
   renderWithClient,
+  schedule,
   T1,
   T2,
+  WEEK_SCHEDULES,
 } from '../test-utils/fe-workout-fixtures';
 
 jest.mock('@/services/workout');
@@ -35,6 +41,7 @@ jest.mock('expo-router', () => ({
 
 jest.setTimeout(20_000);
 
+const mockedListSchedules = jest.mocked(listSchedules);
 const mockedListWorkoutPlans = jest.mocked(listWorkoutPlans);
 const mockedListPlanTemplates = jest.mocked(listPlanTemplates);
 const mockedCreateWorkoutPlan = jest.mocked(createWorkoutPlan);
@@ -48,6 +55,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanupClients();
+  jest.useRealTimers();
   useThemeMode.setState({ mode: 'dark' });
 });
 
@@ -254,5 +262,101 @@ describe('PlanTemplatesSection (pro-dark)', () => {
 
     expect(await retrySection.findByText('Giáo án mẫu không dùng được', {}, WAIT)).toBeTruthy();
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe('TodayScheduleSection (pro-dark)', () => {
+  it('FWCP-07 hiện tiêu đề buổi tập gọn, trạng thái, đúng 1 nút Xem buổi tập chuẩn chạm, điều hướng đúng và trạng thái rỗng', async () => {
+    fakeDateOnly(NOW);
+    mockedListWorkoutPlans.mockResolvedValue(page([PLAN_PPL]));
+    mockedListSchedules.mockResolvedValue(WEEK_SCHEDULES);
+    await renderWithClient(<TodayScheduleSection />);
+
+    const section = within(screen.getByTestId('today-section'));
+    expect(await section.findByText('Tập bù Push', {}, WAIT)).toBeTruthy();
+    expect(section.getByText('PPL của An')).toBeTruthy();
+    expect(section.getByText('Đã xác nhận tập dù nhóm cơ chưa hồi phục')).toBeTruthy();
+    expect(section.getByText('Chạy bộ công viên')).toBeTruthy();
+    expect(section.getByText('Buổi tự do')).toBeTruthy();
+
+    const buttons = section.getAllByRole('button', { name: 'Xem buổi tập' });
+    expect(buttons).toHaveLength(1);
+    const actionStyle = StyleSheet.flatten(buttons[0]!.props.style);
+    expect(actionStyle.minHeight).toBeGreaterThanOrEqual(sizes.touch);
+    expect(actionStyle).toMatchObject({
+      backgroundColor: palettes.dark.primary,
+      borderRadius: radius.icon,
+    });
+
+    await fireEvent.press(buttons[0]!);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith('/workout/plans/plan-ppl?day=day-push');
+
+    // Kiểm tra pill trạng thái đã hoàn thành.
+    await cleanupClients();
+    mockedListSchedules.mockResolvedValue(
+      page([schedule({ id: 'sc-done', scheduled_date: '2026-11-26', title: 'Buổi hoàn thành', is_completed: true })]),
+    );
+    await renderWithClient(<TodayScheduleSection />);
+    const doneSection = within(screen.getByTestId('today-section'));
+    expect(await doneSection.findByText('Đã hoàn thành', {}, WAIT)).toBeTruthy();
+
+    // Kiểm tra trạng thái rỗng.
+    await cleanupClients();
+    mockedListSchedules.mockResolvedValue(page([]));
+    await renderWithClient(<TodayScheduleSection />);
+    const emptySection = within(screen.getByTestId('today-section'));
+    expect(await emptySection.findByText('Hôm nay chưa có lịch tập', {}, WAIT)).toBeTruthy();
+  });
+});
+
+describe('WeekStrip (pro-dark)', () => {
+  it('FWCP-08 render đủ 7 ngày (T2–CN) ô tròn 32×32, tô màu ngày đã tập, viền nhấn hôm nay và đúng nhãn trợ năng', async () => {
+    const days = buildWeek(new Date(2026, 10, 26), ['2026-11-23', '2026-11-25']);
+    const { unmount } = await render(<WeekStrip days={days} />);
+
+    for (const label of ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+
+    expect(screen.getByLabelText('T2 ngày 23, đã tập')).toBeTruthy();
+    expect(screen.getByLabelText('T4 ngày 25, đã tập')).toBeTruthy();
+    expect(screen.getByLabelText('T5 ngày 26, hôm nay')).toBeTruthy();
+
+    const mondayStyle = StyleSheet.flatten(screen.getByTestId('week-strip-day-0').props.style);
+    expect(mondayStyle).toMatchObject({ width: 32, height: 32, backgroundColor: palettes.dark.primary });
+
+    const tuesdayStyle = StyleSheet.flatten(screen.getByTestId('week-strip-day-1').props.style);
+    expect(tuesdayStyle).toMatchObject({
+      width: 32,
+      height: 32,
+      backgroundColor: palettes.dark.surfaceMuted,
+      borderColor: palettes.dark.border,
+      borderWidth: 1,
+    });
+
+    const thursdayStyle = StyleSheet.flatten(screen.getByTestId('week-strip-day-3').props.style);
+    expect(thursdayStyle).toMatchObject({
+      width: 32,
+      height: 32,
+      backgroundColor: palettes.dark.primarySoft,
+      borderColor: palettes.dark.primary,
+      borderWidth: 2,
+    });
+
+    await unmount();
+
+    // Kiểm tra ngày hôm nay đồng thời đã tập: giữ cả hai hậu tố và có viền phân biệt hôm nay.
+    const todayDoneDays = buildWeek(new Date(2026, 10, 26), ['2026-11-26']);
+    await render(<WeekStrip days={todayDoneDays} />);
+    expect(screen.getByLabelText('T5 ngày 26, đã tập, hôm nay')).toBeTruthy();
+    const todayDoneStyle = StyleSheet.flatten(screen.getByTestId('week-strip-day-3').props.style);
+    expect(todayDoneStyle).toMatchObject({
+      width: 32,
+      height: 32,
+      backgroundColor: palettes.dark.primary,
+      borderColor: palettes.dark.text,
+      borderWidth: 2,
+    });
   });
 });
