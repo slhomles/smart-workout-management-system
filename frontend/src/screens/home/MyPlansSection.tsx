@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { EmptyState, ListItem, SectionHeader } from '@/components/common';
+import { EmptyState, SectionHeader } from '@/components/common';
 import { useWorkoutPlans } from '@/hooks/workout/useWorkoutPlans';
+import { spacing } from '@/styles/theme';
 import type { WorkoutPlan } from '@/types/workout';
 
 import { planMeta, visiblePlans } from './home-logic';
+import { PlanCardPro } from './PlanCardPro';
 import { QueryStates } from './QueryStates';
-import { SectionCard } from './SectionCard';
 
 function PlanList({ plans }: { plans: WorkoutPlan[] }) {
   if (plans.length === 0) {
@@ -20,22 +21,24 @@ function PlanList({ plans }: { plans: WorkoutPlan[] }) {
     );
   }
   return (
-    <SectionCard>
+    <View style={styles.list}>
       {plans.map((plan) => (
-        <ListItem
+        <PlanCardPro
           key={plan.id}
+          testID={`my-plan-card-${plan.id}`}
           title={plan.name}
-          meta={planMeta(plan)}
+          pills={[planMeta(plan)]}
           badge={plan.status === 'draft' ? 'Nháp' : undefined}
-          showArrow
+          actionLabel="Mở"
+          actionIcon="arrow-forward"
           onPress={() => router.push('/workout/plans/' + plan.id)}
         />
       ))}
-    </SectionCard>
+    </View>
   );
 }
 
-/** "Giáo án của tôi": các `ListItem` trong thẻ trắng lớn, có mũi tên tròn (ảnh mẫu 04; spec §2.2 ý 4). */
+/** "Giáo án của tôi": danh sách thẻ `PlanCardPro` gọn kiểu `02-fitai-workouts.jpg` (spec fe-workout-cards-pro). */
 export function MyPlansSection() {
   const plans = useWorkoutPlans();
   return (
@@ -45,3 +48,7 @@ export function MyPlansSection() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  list: { gap: spacing.sm },
+});
