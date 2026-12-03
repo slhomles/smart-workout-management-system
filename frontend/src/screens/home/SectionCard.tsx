@@ -3,12 +3,26 @@ import { StyleSheet, View } from 'react-native';
 
 import { radius, spacing, useTheme } from '@/styles/theme';
 
-/** Thẻ `surface` bo `card` chứa nội dung một mục (ảnh mẫu 01 "Mục tiêu hàng tuần", 04 danh sách trong thẻ trắng). */
-export function SectionCard({ children }: { children: ReactNode }) {
+type SectionCardProps = {
+  children: ReactNode;
+  testID?: string;
+};
+
+/** Thẻ nền `surface` viền mảnh `border`, bo `radius.card` theo phong cách `pro-dark`. */
+export function SectionCard({ children, testID = 'section-card' }: SectionCardProps) {
   const theme = useTheme();
-  return <View style={[styles.card, { backgroundColor: theme.surface }]}>{children}</View>;
+  return (
+    <View testID={testID} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      {children}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.card, padding: spacing.lg, gap: spacing.md },
+  card: {
+    borderRadius: radius.card,
+    padding: spacing.md,
+    gap: spacing.md,
+    borderWidth: 1,
+  },
 });
