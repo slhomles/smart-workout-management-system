@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react-native';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { ExerciseMediaGallery } from '@/screens/exercise-wiki/ExerciseMediaGallery';
 import {
   ExerciseSpecBadges,
   type SpecBadgeSource,
@@ -14,7 +16,38 @@ import {
   formatMechanic,
   formatMetValue,
 } from '@/screens/exercise-wiki/media-gallery';
-import type { ExerciseMedia } from '@/types/exercise-wiki';
+import { getMedia } from '@/services/exercise-wiki';
+import type { ExerciseMedia, MediaFile } from '@/types/exercise-wiki';
+
+import {
+  apiError,
+  cleanupClients,
+  flushPromises,
+  G,
+  G_URL,
+  LOCAL_T,
+  MEDIA_G,
+  MEDIA_T,
+  renderWithClient,
+  T,
+} from '../test-utils/exercise-wiki-fixtures';
+
+jest.mock('@/services/exercise-wiki');
+// `Image` giả hiện URL nguồn trong testID để test đọc được ảnh nào được tải (như fe-exercise-wiki-detail.test.tsx).
+// Dùng `createElement` vì factory của `jest.mock` không được tham chiếu biến ngoài (kể cả `_jsx`).
+jest.mock('expo-image', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    Image: ({ source }: { source: { uri: string } }) => createElement(View, { testID: 'image:' + source.uri }),
+  };
+});
+
+// Lần render đầu của suite nạp lười module React Native; khi cổng chạy cả suite song song với --coverage,
+// test đầu có thể vượt timeout 5s mặc định. jest.config.js là file core nên nâng timeout tại đây.
+jest.setTimeout(20_000);
+
+const mockedGetMedia = jest.mocked(getMedia);
 
 const ID_THUMB = '00000000-0000-4000-8000-000000000001';
 const ID_IMG_0 = '00000000-0000-4000-8000-000000000002';
@@ -331,5 +364,202 @@ describe('ExerciseSpecBadges (spec fe-exercise-gallery-rich §2.4)', () => {
       />,
     );
     expect(screen.getByText('olympic_lifting')).toBeTruthy();
+  });
+});
+
+const URL_IMG_0 = 'https://s3.test/catalog/exercises/dumbbell-row/image-0.jpg?X-Amz-Signature=fake';
+const URL_IMG_1 = 'https://s3.test/catalog/exercises/dumbbell-row/image-1.jpg?X-Amz-Signature=fake';
+
+const MEDIA_IMG_0: MediaFile = {
+  ...MEDIA_G,
+  id: ID_IMG_0,
+  mime_type: 'image/jpeg',
+  duration_ms: null,
+  url: URL_IMG_0,
+};
+
+const MEDIA_IMG_1: MediaFile = {
+  ...MEDIA_G,
+  id: ID_IMG_1,
+  mime_type: 'image/jpeg',
+  duration_ms: null,
+  url: URL_IMG_1,
+};
+
+async function galleryMedia(mediaId: string): Promise<MediaFile> {
+  if (mediaId === G) return MEDIA_G;
+  if (mediaId === T) return MEDIA_T;
+  if (mediaId === ID_IMG_0) return MEDIA_IMG_0;
+  if (mediaId === ID_IMG_1) return MEDIA_IMG_1;
+  throw apiError(404, 'not_found');
+}
+
+const THUMB_MEDIA = media({ media_id: T, media_role: 'thumbnail', is_primary: true, display_order: 0 });
+const GIF_MEDIA = media({
+  media_id: G,
+  media_role: 'gif',
+  is_primary: true,
+  display_order: 1,
+  mime_type: 'image/gif',
+  duration_ms: 4310,
+});
+const IMG_0_MEDIA = media({ media_id: ID_IMG_0, media_role: 'image', display_order: 2 });
+const IMG_1_MEDIA = media({ media_id: ID_IMG_1, media_role: 'image', display_order: 3 });
+
+const FOUR_MEDIA: ExerciseMedia[] = [THUMB_MEDIA, GIF_MEDIA, IMG_0_MEDIA, IMG_1_MEDIA];
+
+describe('ExerciseMediaGallery (spec fe-exercise-gallery-rich §2.3)', () => {
+  beforeEach(() => {
+    mockedGetMedia.mockReset();
+    mockedGetMedia.mockImplementation(galleryMedia);
+  });
+
+  afterEach(cleanupClients);
+
+  it('FEGAL-05 mở bài có 4 media chỉ tải lười GIF đầu, hiện chỉ báo 1 / 3, đủ 3 tab và nút trước/sau', async () => {
+    await renderWithClient(<ExerciseMediaGallery media={FOUR_MEDIA} />);
+
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    await flushPromises();
+
+    expect(mockedGetMedia).toHaveBeenCalledTimes(1);
+    expect(mockedGetMedia).toHaveBeenCalledWith(G);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(T);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(ID_IMG_0);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(ID_IMG_1);
+
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ảnh động' })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'Người thật 1' })).not.toBeSelected();
+    expect(screen.getByRole('button', { name: 'Người thật 2' })).not.toBeSelected();
+    expect(screen.getByRole('button', { name: 'Ảnh trước' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ảnh sau' })).toBeTruthy();
+  });
+
+  it('FEGAL-06 bấm tab Người thật 1 rồi Người thật 2 tải đúng ảnh và cập nhật chỉ báo 2 / 3, 3 / 3', async () => {
+    await renderWithClient(<ExerciseMediaGallery media={FOUR_MEDIA} />);
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Người thật 1' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_0)).toBeTruthy();
+    expect(screen.getByText('2 / 3')).toBeTruthy();
+    expect(screen.queryByTestId('image:' + G_URL)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Người thật 1' })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'Ảnh động' })).not.toBeSelected();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Người thật 2' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_1)).toBeTruthy();
+    expect(screen.getByText('3 / 3')).toBeTruthy();
+    expect(screen.queryByTestId('image:' + URL_IMG_0)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Người thật 2' })).toBeSelected();
+
+    expect(mockedGetMedia.mock.calls.map(([id]) => id)).toEqual([G, ID_IMG_0, ID_IMG_1]);
+  });
+
+  it('FEGAL-07 bấm Ảnh sau quay vòng 1 → 2 → 3 → 1, bấm Ảnh trước 1 → 3 và tái dùng cache', async () => {
+    await renderWithClient(<ExerciseMediaGallery media={FOUR_MEDIA} />);
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ảnh sau' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_0)).toBeTruthy();
+    expect(screen.getByText('2 / 3')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ảnh sau' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_1)).toBeTruthy();
+    expect(screen.getByText('3 / 3')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ảnh sau' }));
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ảnh trước' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_1)).toBeTruthy();
+    expect(screen.getByText('3 / 3')).toBeTruthy();
+
+    await flushPromises();
+    expect(mockedGetMedia.mock.calls.filter(([id]) => id === G)).toHaveLength(1);
+    expect(mockedGetMedia.mock.calls.map(([id]) => id)).toEqual([G, ID_IMG_0, ID_IMG_1]);
+  });
+
+  it('FEGAL-08 bài chỉ có 1 slide (thumbnail + gif) ẩn nút trước/sau, thanh tab và chỉ báo', async () => {
+    const singleSlideMedia: ExerciseMedia[] = [THUMB_MEDIA, GIF_MEDIA];
+    await renderWithClient(<ExerciseMediaGallery media={singleSlideMedia} />);
+
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    await flushPromises();
+
+    expect(screen.getAllByTestId('media-thumb')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Ảnh trước' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ảnh sau' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ảnh động' })).toBeNull();
+    expect(screen.queryByTestId('gallery-tabs')).toBeNull();
+    expect(screen.queryByText(/\d+ \/ \d+/)).toBeNull();
+
+    expect(mockedGetMedia).toHaveBeenCalledTimes(1);
+    expect(mockedGetMedia).toHaveBeenCalledWith(G);
+    expect(mockedGetMedia).not.toHaveBeenCalledWith(T);
+  });
+
+  it('mảng media rỗng không gọi getMedia, hiện Chưa có ảnh và ẩn toàn bộ điều khiển', async () => {
+    await renderWithClient(<ExerciseMediaGallery media={[]} />);
+    await flushPromises();
+
+    expect(mockedGetMedia).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Chưa có ảnh')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ảnh trước' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ảnh sau' })).toBeNull();
+    expect(screen.queryByTestId('gallery-tabs')).toBeNull();
+    expect(screen.queryByText(/\d+ \/ \d+/)).toBeNull();
+  });
+
+  it('ảnh người thật lỗi 404 hiện Chưa có ảnh không hiện nút Thử lại và vẫn chuyển về slide trước được', async () => {
+    mockedGetMedia.mockImplementation(async (mediaId) => {
+      if (mediaId === ID_IMG_0) throw apiError(404, 'not_found');
+      return galleryMedia(mediaId);
+    });
+
+    await renderWithClient(<ExerciseMediaGallery media={FOUR_MEDIA} />);
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Người thật 1' }));
+    await waitFor(() => expect(mockedGetMedia).toHaveBeenCalledWith(ID_IMG_0));
+    expect(await screen.findByLabelText('Chưa có ảnh')).toBeTruthy();
+    expect(screen.queryByText(/Thử lại/)).toBeNull();
+    expect(screen.getByText('2 / 3')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ảnh trước' }));
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+  });
+
+  it('bài chỉ có thumbnail gọi getMedia(thumbnail), hiện ảnh local và ẩn điều khiển', async () => {
+    await renderWithClient(<ExerciseMediaGallery media={[THUMB_MEDIA]} />);
+
+    expect(await screen.findByTestId('image:' + LOCAL_T)).toBeTruthy();
+    await flushPromises();
+
+    expect(mockedGetMedia).toHaveBeenCalledTimes(1);
+    expect(mockedGetMedia).toHaveBeenCalledWith(T);
+    expect(screen.queryByRole('button', { name: 'Ảnh trước' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ảnh sau' })).toBeNull();
+    expect(screen.queryByTestId('gallery-tabs')).toBeNull();
+  });
+
+  it('kẹp lại chỉ số slide về 0 khi danh sách media rút ngắn hơn chỉ số đang xem', async () => {
+    const client = await renderWithClient(<ExerciseMediaGallery media={FOUR_MEDIA} />);
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Người thật 2' }));
+    expect(await screen.findByTestId('image:' + URL_IMG_1)).toBeTruthy();
+    expect(screen.getByText('3 / 3')).toBeTruthy();
+
+    await screen.rerender(
+      <QueryClientProvider client={client}>
+        <ExerciseMediaGallery media={[THUMB_MEDIA, GIF_MEDIA]} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
+    expect(screen.queryByTestId('gallery-tabs')).toBeNull();
   });
 });
