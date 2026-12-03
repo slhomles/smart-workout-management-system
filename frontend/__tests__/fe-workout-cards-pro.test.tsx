@@ -2,35 +2,53 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { router } from 'expo-router';
 import { StyleSheet, Text } from 'react-native';
 
-import { buildWeek, WeekStrip } from '@/components/common';
+import { buildWeek, startOfWeek, WeekStrip } from '@/components/common';
+import HomeScreen from '@/screens/home/HomeScreen';
 import { MyPlansSection } from '@/screens/home/MyPlansSection';
 import { PlanCardPro } from '@/screens/home/PlanCardPro';
 import { PlanTemplatesSection } from '@/screens/home/PlanTemplatesSection';
 import { SectionCard } from '@/screens/home/SectionCard';
 import { TodayScheduleSection } from '@/screens/home/TodayScheduleSection';
-import { createWorkoutPlan, listPlanTemplates, listSchedules, listWorkoutPlans } from '@/services/workout';
+import { getMe } from '@/services/auth';
+import {
+  createWorkoutPlan,
+  listMuscleRecovery,
+  listPlanTemplates,
+  listSchedules,
+  listSessions,
+  listWorkoutPlans,
+} from '@/services/workout';
 import { useThemeMode } from '@/store/theme-mode';
 import { palettes, radius, sizes, spacing } from '@/styles/theme';
+import type { Me } from '@/types/auth';
 import type { WorkoutPlan } from '@/types/workout';
 
 import {
   apiError,
   cleanupClients,
   deferred,
+  DEMO_ME,
   fakeDateOnly,
   flushPromises,
+  meWithout,
+  networkError,
   NOW,
   page,
   PLAN_DRAFT,
   PLAN_OLD,
   PLAN_PPL,
+  RECOVERY_DEMO,
   renderWithClient,
+  resetWorkoutState,
   schedule,
   T1,
   T2,
+  toSummary,
   WEEK_SCHEDULES,
+  WS_CUR,
 } from '../test-utils/fe-workout-fixtures';
 
+jest.mock('@/services/auth');
 jest.mock('@/services/workout');
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
@@ -38,15 +56,72 @@ jest.mock('expo-router', () => ({
   Redirect: () => null,
   Stack: () => null,
 }));
+// Thư viện vẽ SVG không cần khi test (như fe-workout-home.test.tsx và fe-ui-polish-layout.test.tsx).
+jest.mock('react-native-body-highlighter', () => ({ __esModule: true, default: jest.fn(() => null) }));
 
 jest.setTimeout(20_000);
 
+const mockedGetMe = jest.mocked(getMe);
+const mockedListSessions = jest.mocked(listSessions);
 const mockedListSchedules = jest.mocked(listSchedules);
 const mockedListWorkoutPlans = jest.mocked(listWorkoutPlans);
 const mockedListPlanTemplates = jest.mocked(listPlanTemplates);
+const mockedListMuscleRecovery = jest.mocked(listMuscleRecovery);
 const mockedCreateWorkoutPlan = jest.mocked(createWorkoutPlan);
 
 const WAIT = { timeout: 5000 };
+const NETWORK_MESSAGE = 'Không kết nối được máy chủ';
+const MAIN_SECTIONS = ['Mục tiêu tuần', 'Hôm nay', 'Giáo án của tôi', 'Giáo án mẫu', 'Trạng thái phục hồi'];
+
+/** Gom mọi chuỗi chữ theo thứ tự duyệt cây (giống fe-ui-polish-layout.test.tsx §UIP-11). */
+function collectTexts(node: unknown, out: string[] = []): string[] {
+  if (typeof node === 'string') out.push(node);
+  else if (Array.isArray(node)) node.forEach((child) => collectTexts(child, out));
+  else if (node !== null && typeof node === 'object' && 'children' in node) collectTexts(node.children, out);
+  return out;
+}
+
+function headerTitles(): string[] {
+  return screen.getAllByRole('header').map((node) => collectTexts(node).join(''));
+}
+
+function positionsOf(texts: string[], expected: string[]): number[] {
+  return expected.map((text) => {
+    const index = texts.indexOf(text);
+    if (index < 0) throw new Error(`Không thấy "${text}" trong cây render`);
+    return index;
+  });
+}
+
+function expectIncreasing(positions: number[]) {
+  const sorted = [...positions].sort((a, b) => a - b);
+  expect(positions).toEqual(sorted);
+  expect(new Set(positions).size).toBe(positions.length);
+}
+
+async function renderHomeLoaded(options: { me?: Me; hasInProgress?: boolean } = {}) {
+  const { me = DEMO_ME, hasInProgress = true } = options;
+  fakeDateOnly(NOW);
+  resetWorkoutState();
+  mockedGetMe.mockResolvedValue(me);
+  mockedListSessions.mockResolvedValue(hasInProgress ? page([toSummary(WS_CUR)]) : page([]));
+  mockedListSchedules.mockResolvedValue(WEEK_SCHEDULES);
+  mockedListWorkoutPlans.mockResolvedValue(page([PLAN_PPL, PLAN_DRAFT]));
+  mockedListPlanTemplates.mockResolvedValue(page([T1, T2]));
+  mockedListMuscleRecovery.mockResolvedValue(RECOVERY_DEMO);
+
+  await renderWithClient(<HomeScreen />);
+  await screen.findByText('Mục tiêu tuần', {}, WAIT);
+  if (hasInProgress) {
+    await screen.findByText('Buổi tập đang dở', {}, WAIT);
+  }
+  await within(screen.getByTestId('my-plans-section')).findByText('PPL của An', {}, WAIT);
+  if (me.permissions.includes('plan_template:read')) {
+    await within(screen.getByTestId('plan-templates-section')).findByText(T1.name, {}, WAIT);
+  }
+  await within(screen.getByTestId('recovery-section')).findByText('Ngực', {}, WAIT);
+  await waitFor(() => expect(screen.queryAllByLabelText('Đang tải...')).toHaveLength(0), WAIT);
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -358,5 +433,101 @@ describe('WeekStrip (pro-dark)', () => {
       borderColor: palettes.dark.text,
       borderWidth: 2,
     });
+  });
+});
+
+describe('HomeScreen tổng thể (FWCP-09)', () => {
+  it('FWCP-09 render đủ 5 mục chính đúng thứ tự với user đầy đủ quyền, buổi đang dở đứng trước và không có nhãn ngoài phạm vi', async () => {
+    await renderHomeLoaded({ me: DEMO_ME, hasInProgress: true });
+
+    expect(headerTitles()).toEqual(['Tập luyện', 'Buổi tập đang dở', ...MAIN_SECTIONS]);
+    expectIncreasing(positionsOf(collectTexts(screen.toJSON()), ['Tập luyện', 'Buổi tập đang dở', ...MAIN_SECTIONS]));
+
+    expect(screen.queryByText('Tạo bằng AI')).toBeNull();
+    expect(screen.queryByText('Dùng thử miễn phí')).toBeNull();
+  });
+
+  it('FWCP-09 ẩn Giáo án mẫu và không gọi listPlanTemplates khi thiếu quyền plan_template:read, 4 mục còn lại đúng thứ tự', async () => {
+    await renderHomeLoaded({ me: meWithout('plan_template:read'), hasInProgress: false });
+
+    expect(screen.queryByText('Buổi tập đang dở')).toBeNull();
+    expect(screen.queryByText('Giáo án mẫu')).toBeNull();
+    expect(screen.queryByTestId('plan-templates-section')).toBeNull();
+    expect(mockedListPlanTemplates).not.toHaveBeenCalled();
+
+    const expectedSections = ['Mục tiêu tuần', 'Hôm nay', 'Giáo án của tôi', 'Trạng thái phục hồi'];
+    expect(headerTitles()).toEqual(['Tập luyện', ...expectedSections]);
+    expectIncreasing(positionsOf(collectTexts(screen.toJSON()), ['Tập luyện', ...expectedSections]));
+  });
+});
+
+describe('Tương thích ngược với 5 suite test cũ (FWCP-10)', () => {
+  it('FWCP-10 giữ export và hành vi WeekStrip (startOfWeek, buildWeek tuần 23–29/11 và nhãn trợ năng)', async () => {
+    const sunday = new Date(2026, 10, 29);
+    expect(startOfWeek(sunday).getDate()).toBe(23);
+
+    const days = buildWeek(new Date(2026, 10, 26), ['2026-11-23']);
+    expect(days.map((day) => day.date.getDate())).toEqual([23, 24, 25, 26, 27, 28, 29]);
+    expect(days.find((day) => day.isToday)?.date.getDate()).toBe(26);
+    expect(days.filter((day) => day.isDone).map((day) => day.date.getDate())).toEqual([23]);
+
+    await render(<WeekStrip days={days} />);
+    expect(screen.getByLabelText('T2 ngày 23, đã tập')).toBeTruthy();
+    expect(screen.getByLabelText('T5 ngày 26, hôm nay')).toBeTruthy();
+  });
+
+  it('FWCP-10 giữ tương thích ngược TodayScheduleSection (lỗi mạng có Thử lại tải lại thành công và đúng 1 nút Xem buổi tập)', async () => {
+    fakeDateOnly(NOW);
+    mockedListWorkoutPlans.mockResolvedValue(page([PLAN_PPL]));
+    mockedListSchedules.mockRejectedValueOnce(networkError());
+    mockedListSchedules.mockResolvedValueOnce(WEEK_SCHEDULES);
+    await renderWithClient(<TodayScheduleSection />);
+
+    const section = within(screen.getByTestId('today-section'));
+    expect(await section.findByText(NETWORK_MESSAGE, {}, WAIT)).toBeTruthy();
+    await fireEvent.press(section.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await section.findByText('Tập bù Push', {}, WAIT)).toBeTruthy();
+    expect(mockedListSchedules).toHaveBeenCalledTimes(2);
+    expect(section.getAllByRole('button', { name: 'Xem buổi tập' })).toHaveLength(1);
+  });
+
+  it('FWCP-10 giữ tương thích ngược MyPlansSection (lỗi mạng có Thử lại, bấm tên giáo án mở chi tiết)', async () => {
+    mockedListWorkoutPlans.mockRejectedValueOnce(networkError());
+    mockedListWorkoutPlans.mockResolvedValueOnce(page([PLAN_PPL]));
+    await renderWithClient(<MyPlansSection />);
+
+    const section = within(screen.getByTestId('my-plans-section'));
+    expect(await section.findByText(NETWORK_MESSAGE, {}, WAIT)).toBeTruthy();
+    await fireEvent.press(section.getByRole('button', { name: 'Thử lại' }));
+
+    const planTitle = await section.findByText('PPL của An', {}, WAIT);
+    expect(mockedListWorkoutPlans).toHaveBeenCalledTimes(2);
+    await fireEvent.press(planTitle);
+    expect(router.push).toHaveBeenCalledWith('/workout/plans/plan-ppl');
+  });
+
+  it('FWCP-10 giữ tương thích ngược PlanTemplatesSection (Thử lại khi tải lỗi, nhãn cấp độ, 2 nút Dùng giáo án, lỗi 403 và mạng)', async () => {
+    mockedListPlanTemplates.mockRejectedValueOnce(networkError());
+    mockedListPlanTemplates.mockResolvedValueOnce(page([T1, T2]));
+    mockedCreateWorkoutPlan.mockRejectedValueOnce(apiError(403, 'permission_denied'));
+    mockedCreateWorkoutPlan.mockRejectedValueOnce(networkError());
+    await renderWithClient(<PlanTemplatesSection />);
+
+    const section = within(screen.getByTestId('plan-templates-section'));
+    expect(await section.findByText(NETWORK_MESSAGE, {}, WAIT)).toBeTruthy();
+    await fireEvent.press(section.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await section.findByText('CƠ BẢN', {}, WAIT)).toBeTruthy();
+    expect(section.getByText('TRUNG CẤP')).toBeTruthy();
+    expect(section.getAllByRole('button', { name: 'Dùng giáo án' })).toHaveLength(2);
+
+    await fireEvent.press(section.getAllByRole('button', { name: 'Dùng giáo án' })[0]!);
+    expect(await section.findByText('Bạn không có quyền thực hiện thao tác này', {}, WAIT)).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
+
+    await fireEvent.press(section.getAllByRole('button', { name: 'Dùng giáo án' })[0]!);
+    expect(await section.findByText(NETWORK_MESSAGE, {}, WAIT)).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
