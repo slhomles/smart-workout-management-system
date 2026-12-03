@@ -1,16 +1,53 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { StyleSheet, Text } from 'react-native';
 
+import { MyPlansSection } from '@/screens/home/MyPlansSection';
 import { PlanCardPro } from '@/screens/home/PlanCardPro';
+import { PlanTemplatesSection } from '@/screens/home/PlanTemplatesSection';
 import { SectionCard } from '@/screens/home/SectionCard';
+import { createWorkoutPlan, listPlanTemplates, listWorkoutPlans } from '@/services/workout';
 import { useThemeMode } from '@/store/theme-mode';
 import { palettes, radius, sizes, spacing } from '@/styles/theme';
+import type { WorkoutPlan } from '@/types/workout';
+
+import {
+  apiError,
+  cleanupClients,
+  deferred,
+  flushPromises,
+  page,
+  PLAN_DRAFT,
+  PLAN_OLD,
+  PLAN_PPL,
+  renderWithClient,
+  T1,
+  T2,
+} from '../test-utils/fe-workout-fixtures';
+
+jest.mock('@/services/workout');
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({})),
+  Redirect: () => null,
+  Stack: () => null,
+}));
+
+jest.setTimeout(20_000);
+
+const mockedListWorkoutPlans = jest.mocked(listWorkoutPlans);
+const mockedListPlanTemplates = jest.mocked(listPlanTemplates);
+const mockedCreateWorkoutPlan = jest.mocked(createWorkoutPlan);
+
+const WAIT = { timeout: 5000 };
 
 beforeEach(() => {
+  jest.clearAllMocks();
   useThemeMode.setState({ mode: 'dark' });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await cleanupClients();
   useThemeMode.setState({ mode: 'dark' });
 });
 
@@ -118,5 +155,104 @@ describe('PlanCardPro (pro-dark)', () => {
     await fireEvent.press(disabledButton);
     await fireEvent.press(screen.getByText('Full Body'));
     expect(onDisabledPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('MyPlansSection (pro-dark)', () => {
+  it('FWCP-04 render 2 thẻ PlanCardPro cho active và draft, ẩn archived, hiện Nháp và điều hướng đúng', async () => {
+    mockedListWorkoutPlans.mockResolvedValue(page([PLAN_PPL, PLAN_OLD, PLAN_DRAFT]));
+    await renderWithClient(<MyPlansSection />);
+
+    const section = within(screen.getByTestId('my-plans-section'));
+    const activeCard = await section.findByTestId('my-plan-card-plan-ppl', {}, WAIT);
+    const draftCard = section.getByTestId('my-plan-card-plan-draft');
+
+    expect(section.queryByTestId('my-plan-card-plan-old')).toBeNull();
+    expect(section.queryByText('PPL (giai đoạn trước)')).toBeNull();
+    expect(section.getAllByRole('button', { name: 'Mở' })).toHaveLength(2);
+    expect(section.getByText('PPL của An')).toBeTruthy();
+    expect(section.getByText('3 buổi • 12 tuần')).toBeTruthy();
+    expect(section.getByText('Giáo án cho khách mới (nháp)')).toBeTruthy();
+    expect(section.getByText('1 buổi')).toBeTruthy();
+    expect(within(draftCard).getByText('Nháp')).toBeTruthy();
+    expect(within(activeCard).queryByText('Nháp')).toBeNull();
+
+    await fireEvent.press(activeCard);
+    expect(router.push).toHaveBeenCalledWith('/workout/plans/plan-ppl');
+
+    await fireEvent.press(draftCard);
+    expect(router.push).toHaveBeenCalledWith('/workout/plans/plan-draft');
+    expect(router.push).toHaveBeenCalledTimes(2);
+  });
+
+  it('FWCP-05 hiển thị đúng thông báo rỗng khi danh sách giáo án của tôi trống', async () => {
+    mockedListWorkoutPlans.mockResolvedValue(page([]));
+    await renderWithClient(<MyPlansSection />);
+
+    const section = within(screen.getByTestId('my-plans-section'));
+    expect(await section.findByText('Bạn chưa có giáo án', {}, WAIT)).toBeTruthy();
+    expect(section.getByText('Chọn một giáo án mẫu bên dưới để bắt đầu')).toBeTruthy();
+  });
+});
+
+describe('PlanTemplatesSection (pro-dark)', () => {
+  it('FWCP-06 render thẻ gọn có DifficultyBolts, tag viết hoa, pill, mô tả, khoá nút khi nhân bản và xử lý lỗi', async () => {
+    const pending = deferred<WorkoutPlan>();
+    mockedListPlanTemplates.mockResolvedValue(page([T1, T2]));
+    mockedCreateWorkoutPlan.mockReturnValueOnce(pending.promise);
+    await renderWithClient(<PlanTemplatesSection />);
+
+    const section = within(screen.getByTestId('plan-templates-section'));
+    expect(await section.findByTestId('plan-template-list', {}, WAIT)).toBeTruthy();
+    expect(section.getByTestId(`plan-template-card-${T1.id}`)).toBeTruthy();
+    expect(section.getByTestId(`plan-template-card-${T2.id}`)).toBeTruthy();
+
+    expect(section.getByLabelText('Độ khó 1/3')).toBeTruthy();
+    expect(section.getByLabelText('Độ khó 2/3')).toBeTruthy();
+    for (const text of [
+      T1.name,
+      T1.description!,
+      'CƠ BẢN',
+      '8 tuần',
+      '2 buổi',
+      T2.name,
+      T2.description!,
+      'TRUNG CẤP',
+      '12 tuần',
+      '3 buổi',
+    ]) {
+      expect(section.getByText(text)).toBeTruthy();
+    }
+
+    const useButtons = section.getAllByRole('button', { name: 'Dùng giáo án' });
+    expect(useButtons).toHaveLength(2);
+
+    await fireEvent.press(useButtons[0]!);
+    await flushPromises();
+
+    expect(mockedCreateWorkoutPlan).toHaveBeenCalledTimes(1);
+    expect(mockedCreateWorkoutPlan).toHaveBeenCalledWith({ source_plan_id: T1.id });
+    const lockedButtons = section.getAllByRole('button', { name: 'Dùng giáo án' });
+    expect(lockedButtons[0]!.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(lockedButtons[1]!.props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+
+    await fireEvent.press(lockedButtons[0]!);
+    expect(mockedCreateWorkoutPlan).toHaveBeenCalledTimes(1);
+
+    pending.resolve({ ...PLAN_PPL, id: 'plan-cloned' });
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/workout/plans/plan-cloned'), WAIT);
+
+    // Kiểm tra khi API trả lỗi: hiện thông báo trong mục "Giáo án mẫu" và không điều hướng.
+    await cleanupClients();
+    jest.mocked(router.push).mockClear();
+    mockedCreateWorkoutPlan.mockRejectedValueOnce(apiError(422, 'validation_error', 'Giáo án mẫu không dùng được'));
+    await renderWithClient(<PlanTemplatesSection />);
+
+    const retrySection = within(screen.getByTestId('plan-templates-section'));
+    const retryButtons = await retrySection.findAllByRole('button', { name: 'Dùng giáo án' }, WAIT);
+    await fireEvent.press(retryButtons[0]!);
+
+    expect(await retrySection.findByText('Giáo án mẫu không dùng được', {}, WAIT)).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
