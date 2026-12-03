@@ -28,11 +28,13 @@ export function SectionHeader({ title, isNew = false, onMore, moreLabel = 'Thêm
           accessibilityRole="button"
           accessibilityLabel={moreLabel}
           onPress={onMore}
-          hitSlop={10}
+          hitSlop={spacing.lg}
           style={({ pressed }) => [styles.more, { opacity: pressed ? opacity.pressed : 1 }]}
         >
-          <AppText color={theme.link}>{moreLabel}</AppText>
-          <Ionicons name="chevron-forward" size={18} color={theme.link} />
+          <AppText variant="meta" color={theme.link}>
+            {moreLabel}
+          </AppText>
+          <Ionicons name="chevron-forward" size={16} color={theme.link} />
         </Pressable>
       )}
     </View>
@@ -43,5 +45,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   badge: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 2 },
   spacer: { flex: 1 },
-  more: { flexDirection: 'row', alignItems: 'center' },
+  more: { flexDirection: 'row', alignItems: 'center', gap: 2 },
 });

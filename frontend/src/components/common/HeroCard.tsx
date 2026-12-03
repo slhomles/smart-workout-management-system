@@ -22,7 +22,7 @@ type Props = {
   media?: ReactNode;
 };
 
-/** Thẻ lớn gradient (ảnh mẫu 01, 07): nhãn góc, tiêu đề VIẾT HOA, lưới 2×2 thông số, nút trắng. */
+/** Thẻ lớn gradient gọn (ảnh mẫu 02-fitai-workouts.jpg): nhãn góc, tiêu đề, lưới 2×2 thông số, nút trắng. */
 export function HeroCard({ title, tag, subtitle, stats = [], ctaLabel, onPress, tone = 'blue', media }: Props) {
   const theme = useTheme();
   const colors = tone === 'orange' ? theme.orangeGradient : theme.heroGradient;
@@ -35,7 +35,13 @@ export function HeroCard({ title, tag, subtitle, stats = [], ctaLabel, onPress, 
           </AppText>
         </View>
       )}
-      <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
+      <LinearGradient
+        testID="hero-card"
+        colors={colors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.card, { borderColor: theme.border }]}
+      >
         {media && <View style={styles.media}>{media}</View>}
         <AppText variant="display" color={theme.onPrimary} style={styles.title}>
           {title}
@@ -46,7 +52,7 @@ export function HeroCard({ title, tag, subtitle, stats = [], ctaLabel, onPress, 
             {stats.map((s) => (
               <View key={s.label} style={styles.stat}>
                 <View style={[styles.statIcon, { backgroundColor: theme.glass }]}>
-                  <Ionicons name={s.icon} size={22} color={theme.onPrimary} />
+                  <Ionicons name={s.icon} size={18} color={theme.onPrimary} />
                 </View>
                 <View>
                   <AppText variant="itemTitle" color={theme.onPrimary}>
@@ -77,11 +83,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
-  card: { borderRadius: radius.hero, padding: spacing.xl, paddingTop: spacing.section, gap: spacing.lg, overflow: 'hidden' },
+  card: {
+    borderRadius: radius.hero,
+    padding: spacing.lg,
+    paddingTop: spacing.xl,
+    gap: spacing.md,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   media: { position: 'absolute', right: 0, bottom: 0, top: 0, width: '45%' },
   title: { maxWidth: '65%' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md },
   stat: { width: '50%', flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  statIcon: { width: 40, height: 40, borderRadius: radius.icon, alignItems: 'center', justifyContent: 'center' },
+  statIcon: { width: 34, height: 34, borderRadius: radius.icon, alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.75 },
 });

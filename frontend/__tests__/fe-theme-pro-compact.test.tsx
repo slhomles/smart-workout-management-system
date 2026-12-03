@@ -6,10 +6,24 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import * as SecureStore from 'expo-secure-store';
 import { StyleSheet, useColorScheme } from 'react-native';
 
-import { AppText, DifficultyBolts, ListItem, MediaThumb } from '@/components/common';
+import {
+  AppText,
+  Chip,
+  DifficultyBolts,
+  GradientButton,
+  HeroCard,
+  ListItem,
+  MediaThumb,
+  ScreenHeader,
+  SearchBar,
+  SectionHeader,
+} from '@/components/common';
 import { ProfileSettings } from '@/screens/profile/ProfileSettings';
 import { isThemeMode, themeModeLabel, useThemeMode } from '@/store/theme-mode';
 import {
+  fonts,
+  levelColors,
+  opacity,
   palettes,
   radius,
   sizes,
@@ -363,5 +377,146 @@ describe('MediaThumb, DifficultyBolts và ListItem (pro-dark)', () => {
     expect(screen.getByText('Cơ bụng')).toBeTruthy();
     expect(screen.queryByTestId('list-item-chevron')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('HeroCard và GradientButton (pro-dark)', () => {
+  it('FTHM-11 HeroCard hiển thị đủ title, tag viết hoa, stats, viền border gọn và CTA đạt vùng chạm >= 44', async () => {
+    const onPress = jest.fn();
+    const stats = [
+      { icon: 'time-outline' as const, value: '8 tuần', label: 'Thời lượng' },
+      { icon: 'barbell-outline' as const, value: '3 buổi', label: 'Mỗi tuần' },
+    ];
+    const { rerender } = await render(
+      <HeroCard
+        title="Full Body cho người mới"
+        tag="Cơ bản"
+        stats={stats}
+        ctaLabel="Dùng giáo án"
+        onPress={onPress}
+      />,
+    );
+
+    expect(screen.getByText('Full Body cho người mới')).toBeTruthy();
+    expect(screen.getByText('CƠ BẢN')).toBeTruthy();
+    expect(screen.getByText('8 tuần')).toBeTruthy();
+    expect(screen.getByText('Thời lượng')).toBeTruthy();
+    expect(screen.getByText('3 buổi')).toBeTruthy();
+    expect(screen.getByText('Mỗi tuần')).toBeTruthy();
+
+    expect(StyleSheet.flatten(screen.getByTestId('hero-card').props.style)).toMatchObject({
+      padding: spacing.lg,
+      borderColor: palettes.dark.border,
+    });
+
+    const ctaButton = screen.getByRole('button', { name: 'Dùng giáo án' });
+    const ctaStyle = StyleSheet.flatten(ctaButton.props.style);
+    expect(ctaStyle.minHeight).toBeGreaterThanOrEqual(44);
+    expect(ctaStyle.minHeight).toBe(sizes.button);
+
+    await fireEvent.press(ctaButton);
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    await rerender(<HeroCard title="Full Body cho người mới" tag="Cơ bản" stats={stats} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('FTHM-11 GradientButton bấm gọi onPress, đạt chiều cao >= 44 và khoá bấm khi loading', async () => {
+    const onPress = jest.fn();
+    const { rerender } = await render(<GradientButton label="Bắt đầu" onPress={onPress} />);
+
+    const button = screen.getByRole('button', { name: 'Bắt đầu' });
+    const buttonStyle = StyleSheet.flatten(button.props.style);
+    expect(buttonStyle.minHeight).toBeGreaterThanOrEqual(44);
+    expect(buttonStyle.minHeight).toBe(sizes.button);
+
+    await fireEvent.press(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    await rerender(<GradientButton label="Bắt đầu" onPress={onPress} loading />);
+    const loadingButton = screen.getByRole('button', { name: 'Bắt đầu' });
+    expect(loadingButton.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+
+    await fireEvent.press(loadingButton);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Tương thích ngược toàn app (pro-dark)', () => {
+  it('FTHM-12 giữ nguyên các export cũ của theme.ts', () => {
+    expect(palettes).toBeDefined();
+    expect(levelColors).toBeDefined();
+    expect(fonts).toBeDefined();
+    expect(typography).toBeDefined();
+    expect(radius).toBeDefined();
+    expect(spacing).toBeDefined();
+    expect(sizes).toBeDefined();
+    expect(opacity).toBeDefined();
+    expect(typeof useTheme).toBe('function');
+  });
+
+  it('FTHM-12 SearchBar, SectionHeader, ScreenHeader giữ nguyên props và nhãn trợ năng', async () => {
+    const onChangeText = jest.fn();
+    const onCancel = jest.fn();
+    const onSearchPress = jest.fn();
+    const onMore = jest.fn();
+
+    const { rerender } = await render(
+      <>
+        <ScreenHeader title="Tập luyện" streakDays={5} />
+        <SearchBar value="" onChangeText={onChangeText} onCancel={onCancel} />
+        <SectionHeader title="Gần đây" isNew onMore={onMore} />
+      </>,
+    );
+
+    expect(screen.getByRole('header', { name: 'Tập luyện' })).toBeTruthy();
+    expect(screen.getByLabelText('Chuỗi 5 ngày tập')).toBeTruthy();
+    expect(screen.getByLabelText('Ô tìm kiếm')).toBeTruthy();
+
+    const cancelButton = screen.getByRole('button', { name: 'Huỷ' });
+    expect(StyleSheet.flatten(cancelButton.props.style).minHeight).toBeGreaterThanOrEqual(44);
+    await fireEvent.press(cancelButton);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByRole('header', { name: 'Gần đây' })).toBeTruthy();
+    expect(screen.getByText('MỚI')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Thêm' }));
+    expect(onMore).toHaveBeenCalledTimes(1);
+
+    await rerender(<SearchBar value="" onChangeText={onChangeText} onPress={onSearchPress} />);
+    expect(screen.getByRole('search')).toBeTruthy();
+  });
+
+  it('FTHM-12 Chip giữ trạng thái selected và dùng viền border mảnh khi chưa chọn', async () => {
+    const onPress = jest.fn();
+    await render(
+      <>
+        <Chip label="Ngực" selected onPress={onPress} />
+        <Chip label="Chân" selected solid />
+        <Chip label="Lưng" />
+      </>,
+    );
+
+    const selectedChip = screen.getByRole('button', { name: 'Ngực' });
+    expect(selectedChip.props.accessibilityState).toMatchObject({ selected: true });
+    expect(StyleSheet.flatten(selectedChip.props.style)).toMatchObject({
+      borderColor: palettes.dark.primary,
+      borderWidth: 1,
+    });
+    await fireEvent.press(selectedChip);
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    const solidChip = screen.getByRole('button', { name: 'Chân' });
+    expect(StyleSheet.flatten(solidChip.props.style)).toMatchObject({
+      backgroundColor: palettes.dark.primary,
+      borderColor: 'transparent',
+    });
+
+    const unselectedChip = screen.getByRole('button', { name: 'Lưng' });
+    expect(unselectedChip.props.accessibilityState).toMatchObject({ selected: false });
+    expect(StyleSheet.flatten(unselectedChip.props.style)).toMatchObject({
+      borderColor: palettes.dark.border,
+      borderWidth: 1,
+    });
   });
 });

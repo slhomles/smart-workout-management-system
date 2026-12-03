@@ -1,21 +1,28 @@
 import { Pressable, StyleSheet } from 'react-native';
 
-import { levelColors, opacity, radius, sizes, spacing, useTheme, type LevelCode } from '@/styles/theme';
+import { levelColors, opacity, radius, sizes, spacing, useTheme, type LevelCode, type Palette } from '@/styles/theme';
 
 import { AppText } from './AppText';
 
 type ChipProps = { label: string; selected?: boolean; solid?: boolean; onPress?: () => void };
 
+function chipColors(theme: Palette, selected: boolean, solid: boolean) {
+  if (selected && solid) {
+    return { bg: theme.primary, fg: theme.onPrimary, borderColor: 'transparent' };
+  }
+  if (selected) {
+    return { bg: theme.primarySoft, fg: theme.primary, borderColor: theme.primary };
+  }
+  return { bg: theme.surfaceMuted, fg: theme.textMuted, borderColor: theme.border };
+}
+
 /**
- * Chip viên thuốc (ảnh mẫu 02, 05, 07). Đang chọn: nền xanh nhạt + viền xanh 2px, hoặc `solid` nền xanh đặc.
- * Chưa chọn: nền xám, chữ xám.
+ * Chip viên thuốc (ảnh mẫu 02-fitai-workouts.jpg). Đang chọn: nền xanh nhạt + viền xanh 1px, hoặc `solid` nền xanh đặc.
+ * Chưa chọn: nền xám + viền mảnh `border`, chữ xám.
  */
 export function Chip({ label, selected = false, solid = false, onPress }: ChipProps) {
   const theme = useTheme();
-  const active = selected && !solid;
-  const filled = selected && solid;
-  const bg = filled ? theme.primary : active ? theme.primarySoft : theme.surfaceMuted;
-  const fg = filled ? theme.onPrimary : active ? theme.primary : theme.textMuted;
+  const { bg, fg, borderColor } = chipColors(theme, selected, solid);
   return (
     <Pressable
       onPress={onPress}
@@ -23,7 +30,7 @@ export function Chip({ label, selected = false, solid = false, onPress }: ChipPr
       accessibilityState={{ selected }}
       style={({ pressed }) => [
         styles.chip,
-        { backgroundColor: bg, borderColor: active ? theme.primary : 'transparent', opacity: pressed ? opacity.pressed : 1 },
+        { backgroundColor: bg, borderColor, opacity: pressed ? opacity.pressed : 1 },
       ]}
     >
       <AppText variant="itemTitle" color={fg}>
@@ -37,7 +44,7 @@ type LevelChipProps = { level: LevelCode; label?: string; selected?: boolean; on
 
 /**
  * Chip cấp độ 3 màu (ảnh mẫu 06). Chỉ là nút (có role, nhãn, trạng thái chọn) khi có `onPress`;
- * không có `onPress` thì là nhãn tĩnh như trước. Đang chọn: viền 2px cùng màu chữ của cấp độ.
+ * không có `onPress` thì là nhãn tĩnh như trước. Đang chọn: viền 1px cùng màu chữ của cấp độ.
  */
 export function LevelChip({ level, label, selected = false, onPress }: LevelChipProps) {
   const color = levelColors[level];
@@ -68,8 +75,8 @@ const styles = StyleSheet.create({
     minHeight: sizes.touch,
     justifyContent: 'center',
     borderRadius: radius.pill,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: 'transparent',
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg,
   },
 });

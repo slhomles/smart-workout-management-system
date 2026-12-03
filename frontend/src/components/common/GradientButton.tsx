@@ -55,12 +55,13 @@ function ButtonSurface({ variant, children }: { variant: Variant; children: Reac
 }
 
 const styles = StyleSheet.create({
-  wrap: { borderRadius: radius.pill, overflow: 'hidden' },
+  wrap: { minHeight: sizes.button, borderRadius: radius.pill, overflow: 'hidden' },
   inner: {
     minHeight: sizes.button,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
   },
 });

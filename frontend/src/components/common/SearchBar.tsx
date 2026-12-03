@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { fonts, opacity, radius, sizes, spacing, useTheme } from '@/styles/theme';
+import { fonts, opacity, radius, sizes, spacing, typography, useTheme } from '@/styles/theme';
 
 import { AppText } from './AppText';
 
@@ -21,10 +21,10 @@ export function SearchBar({ value, onChangeText, placeholder = 'Tìm kiếm bài
       <Pressable
         onPress={onPress}
         disabled={!onPress}
-        style={[styles.box, { backgroundColor: theme.surfaceMuted }]}
+        style={[styles.box, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}
         accessibilityRole={onPress ? 'search' : undefined}
       >
-        <Ionicons name="search" size={22} color={theme.textMuted} />
+        <Ionicons name="search" size={18} color={theme.textMuted} />
         <TextInput
           value={value}
           onChangeText={onChangeText}
@@ -42,7 +42,7 @@ export function SearchBar({ value, onChangeText, placeholder = 'Tìm kiếm bài
           accessibilityRole="button"
           onPress={onCancel}
           hitSlop={spacing.sm}
-          style={({ pressed }) => ({ opacity: pressed ? opacity.pressed : 1 })}
+          style={({ pressed }) => [styles.cancel, { opacity: pressed ? opacity.pressed : 1 }]}
         >
           <AppText color={theme.link}>Huỷ</AppText>
         </Pressable>
@@ -58,9 +58,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: sizes.touch + 8,
+    minHeight: sizes.touch,
     borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: spacing.lg,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 16 },
+  input: { flex: 1, fontFamily: fonts.regular, fontSize: typography.body.fontSize },
+  cancel: { minHeight: sizes.touch, justifyContent: 'center' },
 });
