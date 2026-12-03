@@ -1,6 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
+import {
+  MistakesSection,
+  MuscleSection,
+  StepsSection,
+} from '@/screens/exercise-wiki/DetailSections';
 import { ExerciseMediaGallery } from '@/screens/exercise-wiki/ExerciseMediaGallery';
 import {
   ExerciseSpecBadges,
@@ -17,7 +23,14 @@ import {
   formatMetValue,
 } from '@/screens/exercise-wiki/media-gallery';
 import { getMedia } from '@/services/exercise-wiki';
-import type { ExerciseMedia, MediaFile } from '@/types/exercise-wiki';
+import { palettes, radius } from '@/styles/theme';
+import type {
+  ExerciseInstruction,
+  ExerciseMedia,
+  ExerciseMistake,
+  ExerciseMuscle,
+  MediaFile,
+} from '@/types/exercise-wiki';
 
 import {
   apiError,
@@ -561,5 +574,151 @@ describe('ExerciseMediaGallery (spec fe-exercise-gallery-rich §2.3)', () => {
     );
     expect(await screen.findByTestId('image:' + G_URL)).toBeTruthy();
     expect(screen.queryByTestId('gallery-tabs')).toBeNull();
+  });
+});
+
+function muscle(
+  overrides: Partial<ExerciseMuscle> & Pick<ExerciseMuscle, 'muscle_group_id' | 'code' | 'name' | 'role' | 'activation_ratio'>,
+): ExerciseMuscle {
+  return {
+    name_en: null,
+    ...overrides,
+  };
+}
+
+function mistakeItem(
+  overrides: Partial<ExerciseMistake> & Pick<ExerciseMistake, 'id' | 'code' | 'title'>,
+): ExerciseMistake {
+  return {
+    description: null,
+    correction_cue: null,
+    at_risk_joint: null,
+    is_ai_detectable: false,
+    display_order: overrides.id,
+    ...overrides,
+  };
+}
+
+describe('DetailSections: thanh kích hoạt cơ và thẻ bước/lỗi (spec fe-exercise-gallery-rich §2.1)', () => {
+  it('FEGAL-12 MuscleSection giữ nguyên dòng Cơ chính/Cơ phụ và hiện nhãn phần trăm kèm thanh kích hoạt trực quan', async () => {
+    const muscles: ExerciseMuscle[] = [
+      muscle({ muscle_group_id: 16, code: 'lats', name: 'Lưng xô', role: 'primary', activation_ratio: 1.0 }),
+      muscle({ muscle_group_id: 17, code: 'upper_back', name: 'Lưng giữa', role: 'secondary', activation_ratio: 0.6 }),
+    ];
+
+    await render(<MuscleSection muscles={muscles} />);
+
+    expect(screen.getByRole('header', { name: 'Nhóm cơ' })).toBeTruthy();
+    expect(screen.getByText('Cơ chính: Lưng xô')).toBeTruthy();
+    expect(screen.getByText('Cơ phụ: Lưng giữa')).toBeTruthy();
+    expect(screen.queryByText(/Cơ ổn định/)).toBeNull();
+
+    expect(screen.getByText('Lưng xô')).toBeTruthy();
+    expect(screen.getByText('Lưng giữa')).toBeTruthy();
+    expect(screen.getByText('100%')).toBeTruthy();
+    expect(screen.getByText('60%')).toBeTruthy();
+
+    const bars = screen.getAllByRole('progressbar');
+    expect(bars).toHaveLength(2);
+
+    const primaryBar = screen.getByTestId('muscle-activation-bar-16');
+    const secondaryBar = screen.getByTestId('muscle-activation-bar-17');
+    expect(primaryBar.props.accessibilityRole).toBe('progressbar');
+    expect(primaryBar.props.accessibilityLabel).toBe('Lưng xô');
+    expect(primaryBar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 100 });
+    expect(secondaryBar.props.accessibilityRole).toBe('progressbar');
+    expect(secondaryBar.props.accessibilityLabel).toBe('Lưng giữa');
+    expect(secondaryBar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 60 });
+
+    const primaryFillStyle = StyleSheet.flatten(screen.getByTestId('muscle-activation-fill-16').props.style);
+    const secondaryFillStyle = StyleSheet.flatten(screen.getByTestId('muscle-activation-fill-17').props.style);
+    expect(primaryFillStyle.width).toBe('100%');
+    expect(secondaryFillStyle.width).toBe('60%');
+    expect(primaryFillStyle.backgroundColor).toBe(palettes.dark.primary);
+    expect(secondaryFillStyle.backgroundColor).toBe(palettes.dark.textMuted);
+    expect(primaryFillStyle.backgroundColor).not.toBe(secondaryFillStyle.backgroundColor);
+  });
+
+  it('MuscleSection với mảng muscles rỗng không render thanh kích hoạt hay dòng vai trò nào', async () => {
+    await render(<MuscleSection muscles={[]} />);
+
+    expect(screen.getByRole('header', { name: 'Nhóm cơ' })).toBeTruthy();
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(0);
+    expect(screen.queryByTestId(/^muscle-activation-bar-/)).toBeNull();
+    expect(screen.queryByText(/Cơ chính|Cơ phụ|Cơ ổn định/)).toBeNull();
+  });
+
+  it('MuscleSection kẹp chiều rộng thanh kích hoạt về 100% và 0% khi activation_ratio vượt biên', async () => {
+    const muscles: ExerciseMuscle[] = [
+      muscle({ muscle_group_id: 21, code: 'quads', name: 'Đùi trước', role: 'primary', activation_ratio: 1.4 }),
+      muscle({ muscle_group_id: 22, code: 'core', name: 'Cơ lõi', role: 'stabilizer', activation_ratio: -0.25 }),
+    ];
+
+    await render(<MuscleSection muscles={muscles} />);
+
+    expect(screen.getByText('Cơ chính: Đùi trước')).toBeTruthy();
+    expect(screen.getByText('Cơ ổn định: Cơ lõi')).toBeTruthy();
+
+    const overBar = screen.getByTestId('muscle-activation-bar-21');
+    const underBar = screen.getByTestId('muscle-activation-bar-22');
+    expect(overBar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 100 });
+    expect(underBar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 0 });
+
+    expect(StyleSheet.flatten(screen.getByTestId('muscle-activation-fill-21').props.style).width).toBe('100%');
+    expect(StyleSheet.flatten(screen.getByTestId('muscle-activation-fill-22').props.style).width).toBe('0%');
+  });
+
+  it('StepsSection giữ nguyên định dạng số thứ tự bước và bọc mỗi bước trong thẻ viền mảnh', async () => {
+    const instructions: ExerciseInstruction[] = [
+      { step_no: 1, content: 'Đứng rộng bằng vai, siết bụng.' },
+      { step_no: 2, content: 'Hạ hông xuống song song sàn.' },
+    ];
+
+    await render(<StepsSection instructions={instructions} />);
+
+    expect(screen.getByRole('header', { name: 'Các bước thực hiện' })).toBeTruthy();
+    const shownSteps = screen.getAllByText(/^\d\. /).map((node) => node.props.children);
+    expect(shownSteps).toEqual(['1. Đứng rộng bằng vai, siết bụng.', '2. Hạ hông xuống song song sàn.']);
+
+    const firstCard = screen.getByTestId('step-card-1');
+    const secondCard = screen.getByTestId('step-card-2');
+    expect(within(firstCard).getByText('1. Đứng rộng bằng vai, siết bụng.')).toBeTruthy();
+    expect(within(secondCard).getByText('2. Hạ hông xuống song song sàn.')).toBeTruthy();
+
+    const cardStyle = StyleSheet.flatten(firstCard.props.style);
+    expect(cardStyle.backgroundColor).toBe(palettes.dark.surfaceElevated);
+    expect(cardStyle.borderColor).toBe(palettes.dark.border);
+    expect(cardStyle.borderWidth).toBe(StyleSheet.hairlineWidth);
+    expect(cardStyle.borderRadius).toBe(radius.card);
+  });
+
+  it('MistakesSection bọc mỗi lỗi trong thẻ viền mảnh và ẩn hoàn toàn khi danh sách lỗi rỗng', async () => {
+    const mistakes: ExerciseMistake[] = [
+      mistakeItem({
+        id: 1,
+        code: 'ROUNDED_BACK',
+        title: 'Cong lưng',
+        description: 'Lưng cong khi nâng.',
+        correction_cue: 'Ưỡn ngực, giữ lưng thẳng.',
+      }),
+    ];
+
+    const { rerender } = await render(<MistakesSection mistakes={mistakes} />);
+
+    expect(screen.getByRole('header', { name: 'Lỗi thường gặp' })).toBeTruthy();
+    const card = screen.getByTestId('mistake-card-1');
+    expect(within(card).getByText('Cong lưng')).toBeTruthy();
+    expect(within(card).getByText('Lưng cong khi nâng.')).toBeTruthy();
+    expect(within(card).getByText('Cách sửa: Ưỡn ngực, giữ lưng thẳng.')).toBeTruthy();
+
+    const cardStyle = StyleSheet.flatten(card.props.style);
+    expect(cardStyle.backgroundColor).toBe(palettes.dark.surfaceElevated);
+    expect(cardStyle.borderColor).toBe(palettes.dark.border);
+    expect(cardStyle.borderWidth).toBe(StyleSheet.hairlineWidth);
+    expect(cardStyle.borderRadius).toBe(radius.card);
+
+    await rerender(<MistakesSection mistakes={[]} />);
+    expect(screen.queryByRole('header', { name: 'Lỗi thường gặp' })).toBeNull();
+    expect(screen.queryByTestId('mistake-card-1')).toBeNull();
   });
 });
