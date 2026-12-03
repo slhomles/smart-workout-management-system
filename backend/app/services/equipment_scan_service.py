@@ -25,9 +25,29 @@ from app.services import catalog_service, equipment_recognition_client
 logger = logging.getLogger("app.equipment_scan")
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
-ACCEPTED_CONTENT_TYPES = frozenset({"image/jpeg", "image/png"})
-# Định dạng thật do Pillow nhận diện; không tin riêng content type của client.
-ACCEPTED_IMAGE_FORMATS = frozenset({"JPEG", "PNG"})
+# Một số điện thoại/trình duyệt gửi `image/jpg`, kèm tham số `; charset=...`, hoặc `application/octet-stream`/rỗng;
+# chỉ tin định dạng byte thật do Pillow xác thực, vẫn từ chối sớm MIME rõ ràng không hợp lệ (như `image/gif`).
+ACCEPTED_CONTENT_TYPES = frozenset({
+    "",
+    "application/octet-stream",
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+})
+# Định dạng thật do Pillow nhận diện → MIME chuẩn gửi sang AI service (khớp `ai-services/app/equipment/image_io.py`).
+# `MPO` (Multi-Picture Object) là JPEG mở rộng từ camera điện thoại/DSLR (HDR, Live Photo).
+ACCEPTED_IMAGE_FORMATS: dict[str, str] = {
+    "JPEG": "image/jpeg",
+    "MPO": "image/jpeg",
+    "PNG": "image/png",
+    "WEBP": "image/webp",
+}
+_DEFAULT_FILENAMES: dict[str, str] = {
+    "image/jpeg": "scan.jpg",
+    "image/png": "scan.png",
+    "image/webp": "scan.webp",
+}
 # k của "top-k" dự đoán được lưu, module tự chốt (spec §6 ý 6).
 MAX_STORED_PREDICTIONS = 5
 SUGGESTION_LIMIT = 20
@@ -68,7 +88,8 @@ async def create_scan(db: AsyncSession, user_id: uuid.UUID, image: UploadFile) -
     chỉ commit sau khi đã dựng xong response; lỗi ở bước nào thì `get_db` rollback (spec §6 ý 8).
     """
     data, content_type = await _read_valid_image(image)
-    ai_result = await equipment_recognition_client.classify_image(data, image.filename, content_type)
+    filename = image.filename or _DEFAULT_FILENAMES.get(content_type, "scan.jpg")
+    ai_result = await equipment_recognition_client.classify_image(data, filename, content_type)
     mapped = await _map_predictions(db, ai_result.predictions)
     scan_id = await crud.create_scan(db, user_id, ai_result, [(p.equipment_id, p.confidence) for p in mapped])
     response = await _load_scan_response(db, user_id, scan_id, {p.equipment_id: p.ai_label for p in mapped})
@@ -93,20 +114,30 @@ def _detect_image_format(data: bytes) -> str | None:
         return None
 
 
+def _normalize_content_type(raw: str | None) -> str:
+    return (raw or "").split(";", 1)[0].strip().lower()
+
+
 async def _read_valid_image(image: UploadFile) -> tuple[bytes, str]:
-    """Kiểm tra ảnh theo thứ tự spec §6 ý 3; trả bytes và content type đã kiểm."""
-    content_type = image.content_type or ""
+    """Kiểm tra ảnh theo thứ tự spec §6 ý 3; trả bytes và MIME chuẩn theo định dạng thật."""
+    content_type = _normalize_content_type(image.content_type)
     if content_type not in ACCEPTED_CONTENT_TYPES:
-        raise _invalid_image("Chỉ nhận ảnh JPEG hoặc PNG")
+        logger.info("equipment scan rejected: content_type=%s", content_type)
+        raise _invalid_image("Chỉ nhận ảnh JPEG, PNG hoặc WebP")
     # Đọc tối đa giới hạn + 1 byte: đủ biết file vượt giới hạn mà không phải đọc hết file lớn.
     data = await image.read(MAX_IMAGE_BYTES + 1)
     if not data:
+        logger.info("equipment scan rejected: empty payload")
         raise _invalid_image("Tệp ảnh rỗng")
     if len(data) > MAX_IMAGE_BYTES:
+        logger.info("equipment scan rejected: payload exceeds 10 MiB")
         raise _invalid_image("Ảnh vượt quá 10 MiB")
-    if await run_in_threadpool(_detect_image_format, data) not in ACCEPTED_IMAGE_FORMATS:
-        raise _invalid_image("Tệp không phải ảnh JPEG hoặc PNG hợp lệ")
-    return data, content_type
+    detected = await run_in_threadpool(_detect_image_format, data)
+    canonical_mime = ACCEPTED_IMAGE_FORMATS.get(detected or "")
+    if canonical_mime is None:
+        logger.info("equipment scan rejected: format=%s size=%d", detected, len(data))
+        raise _invalid_image("Tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ")
+    return data, canonical_mime
 
 
 async def _map_predictions(db: AsyncSession, predictions: list[AiPrediction]) -> list[_MappedPrediction]:

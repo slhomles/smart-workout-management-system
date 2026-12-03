@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { addExerciseToWorkout } from '@/screens/equipment-scanner/add-to-workout';
 import { api } from '@/services/api/client';
 import { createEquipmentScan } from '@/services/equipment-scanner';
@@ -40,6 +42,51 @@ describe('createEquipmentScan (spec fe-equipment-scanner §2.3, §6 ý 8)', () =
       { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 },
     ]);
     expect(result).toEqual(SCAN_OK);
+  });
+
+  it('trên Web đọc uri thành Blob thật và không ép cứng Content-Type multipart', async () => {
+    const originalOs = Platform.OS;
+    const originalFetch = global.fetch;
+    const fakeBlob = new Blob(['fake-jpeg'], { type: 'image/jpeg' });
+    const fetchMock = jest.fn().mockResolvedValue({ blob: jest.fn().mockResolvedValue(fakeBlob) });
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const appendSpy = jest.spyOn(FormData.prototype, 'append');
+    const postSpy = jest.spyOn(api, 'post').mockResolvedValue({ data: SCAN_OK });
+
+    try {
+      const result = await createEquipmentScan(FILE_JPG);
+
+      expect(fetchMock).toHaveBeenCalledWith(FILE_JPG.uri);
+      expect(appendSpy).toHaveBeenCalledWith('image', fakeBlob, FILE_JPG.name);
+      expect(postSpy).toHaveBeenCalledWith('/ai/equipment-scans', expect.any(FormData), { timeout: 60000 });
+      expect(result).toEqual(SCAN_OK);
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('trên Web tự gán MIME theo file.type khi Blob rỗng type hoặc mang application/octet-stream', async () => {
+    const originalOs = Platform.OS;
+    const originalFetch = global.fetch;
+    const rawBlob = new Blob(['fake-jpeg'], { type: 'application/octet-stream' });
+    const fetchMock = jest.fn().mockResolvedValue({ blob: jest.fn().mockResolvedValue(rawBlob) });
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const appendSpy = jest.spyOn(FormData.prototype, 'append');
+    jest.spyOn(api, 'post').mockResolvedValue({ data: SCAN_OK });
+
+    try {
+      await createEquipmentScan(FILE_JPG);
+
+      const appended = appendSpy.mock.calls[0]?.[1] as Blob;
+      expect(appended).toBeInstanceOf(Blob);
+      expect(appended.type).toBe('image/jpeg');
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
+      global.fetch = originalFetch;
+    }
   });
 });
 

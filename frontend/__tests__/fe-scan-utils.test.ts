@@ -59,6 +59,21 @@ describe('scan-utils: toScanUpload và hằng số (spec fe-equipment-scanner §
     expect(toScanUpload({ ...ASSET_JPG, fileSize: undefined })).toEqual({ ok: true, file: FILE_JPG });
   });
 
+  it('toScanUpload chấp nhận ảnh WebP, chuẩn hoá MIME có tham số và fallback sang đuôi của uri', () => {
+    expect(toScanUpload({ uri: 'file:///cache/m.webp', mimeType: 'image/webp', fileName: null })).toEqual({
+      ok: true,
+      file: { uri: 'file:///cache/m.webp', name: 'scan.webp', type: 'image/webp' },
+    });
+    expect(toScanUpload({ uri: 'file:///cache/a.jpg?v=1', mimeType: null, fileName: 'IMG_100' })).toEqual({
+      ok: true,
+      file: { uri: 'file:///cache/a.jpg?v=1', name: 'IMG_100', type: 'image/jpeg' },
+    });
+    expect(toScanUpload({ uri: 'blob:https://example.com/1', mimeType: 'IMAGE/JPEG; charset=utf-8', fileName: 'p.jpg' })).toEqual({
+      ok: true,
+      file: { uri: 'blob:https://example.com/1', name: 'p.jpg', type: 'image/jpeg' },
+    });
+  });
+
   it('FESCAN-01 MAX_SCAN_BYTES là 10 MiB và PICKER_OPTIONS chỉ ảnh, chất lượng 0.8, không EXIF', () => {
     expect(MAX_SCAN_BYTES).toBe(10485760);
     expect(PICKER_OPTIONS).toEqual({ mediaTypes: ['images'], quality: 0.8, exif: false });

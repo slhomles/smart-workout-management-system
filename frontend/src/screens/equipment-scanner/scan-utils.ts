@@ -34,10 +34,12 @@ const EXTENSION_MIME_TYPES: Record<string, ScanMimeType> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
+  webp: 'image/webp',
 };
 const DEFAULT_FILE_NAMES: Record<ScanMimeType, string> = {
   'image/jpeg': 'scan.jpg',
   'image/png': 'scan.png',
+  'image/webp': 'scan.webp',
 };
 
 // Rẽ nhánh theo `error.code`, KHÔNG theo `message` (Claude_api_respone.md §3; spec §6 ý 5).
@@ -56,21 +58,22 @@ const ADD_ERROR_MESSAGES: ReadonlyMap<string, string> = new Map([
 ]);
 
 function typeFromExtension(path: string): string | null {
-  const extension = FILE_EXTENSION_PATTERN.exec(path)?.[1]?.toLowerCase();
+  const cleanPath = path.split(/[?#]/, 1)[0] ?? '';
+  const extension = FILE_EXTENSION_PATTERN.exec(cleanPath)?.[1]?.toLowerCase();
   return extension === undefined ? null : (EXTENSION_MIME_TYPES[extension] ?? null);
 }
 
 /** `mimeType` thắng; thiếu thì suy từ đuôi `fileName`, thiếu nữa thì từ `uri`. Android có thể trả `image/jpg`. */
 function resolveType(asset: PickedAsset): string | null {
   if (asset.mimeType) {
-    const mimeType = asset.mimeType.toLowerCase();
+    const mimeType = (asset.mimeType.split(';')[0] ?? '').trim().toLowerCase();
     return mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
   }
-  return typeFromExtension(asset.fileName || asset.uri);
+  return typeFromExtension(asset.fileName ?? '') ?? typeFromExtension(asset.uri);
 }
 
 function isScanMimeType(type: string | null): type is ScanMimeType {
-  return type === 'image/jpeg' || type === 'image/png';
+  return type === 'image/jpeg' || type === 'image/png' || type === 'image/webp';
 }
 
 /** Không có `fileSize` thì bỏ qua: backend vẫn là nơi kiểm cuối (spec §6 ý 7). */

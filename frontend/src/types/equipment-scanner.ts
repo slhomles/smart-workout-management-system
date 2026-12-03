@@ -41,7 +41,7 @@ export type EquipmentScan = {
   suggested_exercises: SuggestedExercise[];
 };
 
-export type ScanMimeType = 'image/jpeg' | 'image/png';
+export type ScanMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
 
 /** Phần file của multipart: FormData của React Native gửi object `{ uri, name, type }` thành file. */
 export type ScanUploadFile = { uri: string; name: string; type: ScanMimeType };
