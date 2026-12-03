@@ -2,24 +2,32 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
+import ExploreScreen from '@/screens/exercise-wiki/ExploreScreen';
 import {
   ExerciseResultItem,
   formatExerciseCategory,
   RESULT_THUMB_SIZE,
 } from '@/screens/exercise-wiki/ExerciseResultItem';
 import { RecentExercisesSection } from '@/screens/exercise-wiki/RecentExercisesSection';
-import { getMedia } from '@/services/exercise-wiki';
+import { getMe } from '@/services/auth';
+import { getMedia, listEquipment, listMuscleGroups, searchExercises } from '@/services/exercise-wiki';
 import { MAX_RECENT_EXERCISES, useRecentExercises } from '@/store/recent-exercises';
+import { useSession } from '@/store/session';
 import {
   cleanupClients,
   exerciseSummary,
   LAT_PULLDOWN_SUMMARY,
   LOCAL_T,
   mediaById,
+  MUSCLE_GROUPS,
   renderWithClient,
+  RESULT_PAGE_1,
   T,
+  WIKI_SESSION_USER,
 } from '../test-utils/exercise-wiki-fixtures';
+import { EMPTY_PAGE, ME_DEMO, ME_NOAI } from '../test-utils/fe-scan-fixtures';
 
+jest.mock('@/services/auth');
 jest.mock('@/services/exercise-wiki');
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
@@ -36,6 +44,10 @@ jest.mock('expo-image', () => {
 
 jest.setTimeout(20_000);
 
+const mockedGetMe = jest.mocked(getMe);
+const mockedSearch = jest.mocked(searchExercises);
+const mockedListMuscleGroups = jest.mocked(listMuscleGroups);
+const mockedListEquipment = jest.mocked(listEquipment);
 const mockedGetMedia = jest.mocked(getMedia);
 
 const SQUAT_SUMMARY = exerciseSummary(
@@ -217,5 +229,51 @@ describe('formatExerciseCategory', () => {
     expect(formatExerciseCategory('')).toBe('');
     expect(formatExerciseCategory('toString')).toBe('toString');
     expect(formatExerciseCategory('__proto__')).toBe('__proto__');
+  });
+});
+
+describe('ExerciseFilters (2 lối tắt gọn)', () => {
+  beforeEach(() => {
+    for (const mock of [mockedGetMe, mockedSearch, mockedListMuscleGroups, mockedListEquipment]) {
+      mock.mockReset();
+    }
+    useSession.setState({ status: 'signedIn', user: WIKI_SESSION_USER });
+    mockedSearch.mockResolvedValue(RESULT_PAGE_1);
+    mockedListMuscleGroups.mockResolvedValue(MUSCLE_GROUPS);
+    mockedListEquipment.mockResolvedValue(EMPTY_PAGE);
+  });
+
+  it('FEXP-09 (a) đủ ai:use và exercise:read hiện 2 lối tắt ở hàng 2 cột gọn, điều hướng đúng và không tăng lượt gọi API', async () => {
+    mockedGetMe.mockResolvedValue(ME_DEMO);
+    await renderWithClient(<ExploreScreen />);
+
+    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+
+    const shortcutsRow = screen.getByTestId('explore-shortcuts-row');
+    expect(StyleSheet.flatten(shortcutsRow.props.style)).toMatchObject({ flexDirection: 'row' });
+
+    const scanBtn = screen.getByRole('button', { name: 'Quét thiết bị' });
+    const aiBtn = screen.getByRole('button', { name: 'AI Chỉnh tư thế' });
+    expect(StyleSheet.flatten(scanBtn.props.style)).toMatchObject({ flex: 1 });
+    expect(StyleSheet.flatten(aiBtn.props.style)).toMatchObject({ flex: 1 });
+
+    await fireEvent.press(scanBtn);
+    await fireEvent.press(aiBtn);
+
+    expect(jest.mocked(router.push).mock.calls).toEqual([['/equipment-scanner'], ['/ai-trainer']]);
+    expect(mockedGetMe).toHaveBeenCalledTimes(1);
+    expect(mockedSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('FEXP-09 (b) thiếu ai:use ẩn hàng lối tắt và cả 2 nút, không tăng lượt gọi getMe/searchExercises', async () => {
+    mockedGetMe.mockResolvedValue(ME_NOAI);
+    await renderWithClient(<ExploreScreen />);
+
+    expect(await screen.findByText('Chèo tạ đơn một tay')).toBeTruthy();
+    expect(screen.queryByTestId('explore-shortcuts-row')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quét thiết bị' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'AI Chỉnh tư thế' })).toBeNull();
+    expect(mockedGetMe).toHaveBeenCalledTimes(1);
+    expect(mockedSearch).toHaveBeenCalledTimes(1);
   });
 });
