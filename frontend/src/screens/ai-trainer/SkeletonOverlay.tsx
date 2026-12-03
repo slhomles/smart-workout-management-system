@@ -1,23 +1,36 @@
-// Khung xương phủ lên camera (spec fe-ai-trainer §2.2 "Giai đoạn tracking", §4: viewBox theo khung hình và
-// `preserveAspectRatio="xMidYMid slice"` để khớp preview kiểu cover; đoạn bình thường `primary`, đoạn sai `flame`).
-// Màu không là tín hiệu duy nhất: lỗi luôn có chữ trên `ViolationBanner` (frontend-standards §10.1).
+// Khung xương phủ lên camera (spec fe-ai-trainer §2.2 "Giai đoạn tracking", "Giai đoạn aligning", §4: viewBox theo
+// khung hình và `preserveAspectRatio="xMidYMid slice"` để khớp preview kiểu cover; đoạn bình thường `primary`, đoạn
+// sai `flame`). Màu không là tín hiệu duy nhất: lỗi luôn có chữ trên `ViolationBanner` (frontend-standards §10.1).
+// Nhận thẳng landmark pixel để dùng chung cho tracking (có lỗi) và căn khung (chưa chấm lỗi, `violations = []`).
 import { StyleSheet, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import { spacing, useTheme } from '@/styles/theme';
-import { POSE_RULES } from '@/utils/pose';
+import type { PoseViolation } from '@/types/pose';
+import { POSE_RULES, type Landmark } from '@/utils/pose';
 
 import { skeletonSegments } from './skeleton';
-import type { TrackingSnapshot } from './trainer-engine';
 
-type Props = { snapshot: TrackingSnapshot; isMirrored: boolean };
+const NO_VIOLATIONS: readonly PoseViolation[] = [];
 
-export function SkeletonOverlay({ snapshot, isMirrored }: Props) {
+type Props = {
+  px: readonly Landmark[];
+  width: number;
+  height: number;
+  isMirrored: boolean;
+  violations?: readonly PoseViolation[];
+};
+
+export function SkeletonOverlay({ px, width, height, isMirrored, violations = NO_VIOLATIONS }: Props) {
   const theme = useTheme();
-  const { px, frame, width, height } = snapshot;
-  const segments = skeletonSegments(px, frame.violations, { minVisibility: POSE_RULES.min_visibility, width, isMirrored });
+  const segments = skeletonSegments(px, violations, { minVisibility: POSE_RULES.min_visibility, width, isMirrored });
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      testID="pose-skeleton"
+    >
       <Svg width="100%" height="100%" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice">
         {segments.map((segment) => (
           <Line

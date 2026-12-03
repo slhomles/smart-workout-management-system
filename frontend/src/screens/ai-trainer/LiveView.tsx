@@ -67,7 +67,16 @@ function PhaseOverlay({ flow, mistakes, session, leave }: OverlayProps) {
       />
     );
   }
-  return <AligningOverlay alignment={flow.alignment} view={flow.view} />;
+  return (
+    <AligningOverlay
+      alignment={flow.alignment}
+      view={flow.view}
+      preview={flow.preview}
+      isMirrored={flow.facing === 'front'}
+      isStalled={flow.isPoseStalled}
+      onRetry={flow.restartAligning}
+    />
+  );
 }
 
 function TopBar({ flow, onBack }: Pick<Props, 'flow' | 'onBack'>) {
