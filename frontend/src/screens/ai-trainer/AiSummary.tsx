@@ -28,6 +28,8 @@ export type AiSummaryProps = {
   onRetry: () => void;
   onBack: () => void;
   onSetSaved: () => void;
+  /** Chỉ truyền khi `perf=1` để hiện nút chia sẻ báo cáo JSON `sw-perf/v1`. */
+  onSharePerf?: () => void;
 };
 
 /** Chế độ tự do không lưu được vì `/ai/pose-analyses` cần `set_id` (spec §2.2, Q2). */
@@ -88,6 +90,7 @@ export function AiSummary(props: AiSummaryProps) {
           keyboardShouldPersistTaps="handled"
         >
           <SummaryContent {...props} />
+          {props.onSharePerf !== undefined && <SecondaryButton label="Chia sẻ số đo" onPress={props.onSharePerf} />}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

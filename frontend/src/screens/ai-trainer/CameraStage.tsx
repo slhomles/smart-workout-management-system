@@ -28,6 +28,7 @@ type Props = {
   session: SessionTarget | null;
   delegate: PoseDelegateControl;
   engine: Readonly<EngineProfileConfig>;
+  isPerf: boolean;
   onBack: () => void;
 };
 
@@ -68,7 +69,7 @@ function CameraWebUnsupported({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function CameraStage({ flow, mistakes, session, delegate, engine, onBack }: Props) {
+export function CameraStage({ flow, mistakes, session, delegate, engine, isPerf, onBack }: Props) {
   const access = useCameraAccess();
   const [hasCameraError, setHasCameraError] = useState(false);
   const isGranted = access.status === 'granted';
@@ -104,6 +105,7 @@ export function CameraStage({ flow, mistakes, session, delegate, engine, onBack 
       session={session}
       delegate={delegate}
       engine={engine}
+      isPerf={isPerf}
       onCameraError={handleCameraError}
       onBack={onBack}
     />

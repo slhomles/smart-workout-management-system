@@ -51,6 +51,7 @@ function TrainerFlowView({ detail, rule, target, tuning }: FlowProps) {
       session={target}
       delegate={delegate}
       engine={engine}
+      isPerf={tuning.isPerf}
       onBack={goBack}
     />
   );
