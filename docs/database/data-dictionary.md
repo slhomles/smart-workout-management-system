@@ -497,7 +497,7 @@ Nhóm cơ phân cấp (vd: Lưng → Lưng xô). Nút lá có heatmap_region_key
 | 5 | `parent_id` | smallint |  |  | FK → catalog.muscle_groups | Nhóm cơ cha; NULL = nút gốc. |
 | 6 | `body_region_id` | smallint |  |  | FK → catalog.body_regions | Vùng cơ thể; CHỈ có ở nút gốc (nút con suy ra qua cha). |
 | 7 | `heatmap_region_key` | character varying(50) |  |  | UQ | ID vùng trên SVG mô hình cơ thể (Heatmap); NULL = không vẽ riêng. |
-| 8 | `base_recovery_hours` | smallint | NOT NULL | 48 |  | Thời gian phục hồi tham chiếu (giờ) khi chưa đủ dữ liệu cá nhân hoá cho AI. |
+| 8 | `base_recovery_hours` | smallint | NOT NULL | 48 |  | Số giờ tới khi hồi phục hoàn toàn sau buổi gần thất bại (RPE 9,5–10), khoảng 4 set, 6–10 rep mỗi set, người đã quen bài; model phục hồi nhân thêm hệ số theo RPE, số set, set dài, bài mới. Nguồn từng giá trị: shared/constants/recovery-provenance.json. |
 | 9 | `display_order` | smallint | NOT NULL | 0 |  | Thứ tự hiển thị. |
 | 10 | `description` | text |  |  |  | Mô tả chức năng nhóm cơ. |
 | 11 | `created_at` | timestamp with time zone | NOT NULL | now() |  | Thời điểm tạo bản ghi. |
@@ -1436,7 +1436,8 @@ Thẻ báo cáo (ảnh) đã xuất để lưu/chia sẻ mạng xã hội. Tuầ
 | `body.v_body_metrics` | view | Số đo cơ thể kèm tuổi, BMI (+ phân loại châu Á), LBM, BMR (Mifflin-St Jeor & Katch-McArdle), TDEE. Tính tại thời điểm truy vấn. |
 | `body.v_latest_body_metrics` | view | Lần đo gần nhất của mỗi user cùng các chỉ số tính toán. |
 | `body.v_weekly_weight_trend` | view | Cân nặng/%mỡ trung bình theo tuần (theo múi giờ user), chênh lệch so với tuần trước và cờ chững cân (plateau). |
-| `training.v_muscle_recovery_status` | view | Heatmap phục hồi: với mỗi user × nhóm cơ, lấy dự đoán mới nhất, tính % hồi phục và số giờ còn lại tại thời điểm truy vấn. recovery_status: fatigued (đỏ) / recovering (vàng) / ready (xanh). Luôn lọc theo user_id khi truy vấn. |
+| `training.v_muscle_recovery_status` | view | Heatmap phục hồi: với mỗi user × nhóm cơ, lấy dự đoán mới nhất, tính % hồi phục (đường cong mũ, training.fn_recovery_pct) và số giờ còn lại tại thời điểm truy vấn. recovery_status: fatigued (đỏ) / recovering (vàng) / ready (xanh). Luôn lọc theo user_id khi truy vấn. |
+| `training.v_recovery_performance_observations` | view | Nhãn hiệu suất buổi sau để cá nhân hoá model phục hồi: mỗi dòng là một buổi (completed) của user × bài tập đã có buổi trước. e1RM hiệu chỉnh RIR = kg × (1 + (reps + 10 − RPE)/30), chỉ set working/failure, RPE ≥ 7, reps + RIR ≤ 10; so với trung vị tối đa 5 buổi trong 28 ngày trước (cần ≥ 3 buổi). recovery_label: recovered (change_pct ≥ recovered_threshold_pct: −5%, hoặc −8% cho người mới/từ 65 tuổi), not_recovered (≤ −10%), uncertain. predicted_recovery_pct: % hồi phục dự đoán thấp nhất trong các nhóm cơ primary tại thời điểm buổi này. Căn cứ: shared/constants/recovery-provenance.json mục performance_label. Luôn lọc theo user_id khi truy vấn. |
 | `training.v_session_muscle_load` | view | Khối lượng tập phân bổ cho từng nhóm cơ trong mỗi buổi (volume × activation_ratio). Đây là đặc trưng đầu vào của model PyTorch dự đoán phục hồi. |
 | `training.v_session_summary` | view | Tổng hợp buổi tập: thời lượng, số bài, số hiệp hoàn thành, tổng rep, tổng volume (không tính khởi động), calo ước tính = MET × kg × giờ (cân nặng = lần đo gần nhất trước buổi tập). |
 | `training.v_set_metrics` | view | Từng hiệp kèm volume (reps × kg) và 1RM ước tính (Epley). |
@@ -1450,5 +1451,6 @@ Thẻ báo cáo (ảnh) đã xuất để lưu/chia sẻ mạng xã hội. Tuầ
 | `catalog.fn_exercises_for_ai_label(p_ai_label text, p_limit integer)` | hàm | Ánh xạ nhãn lớp của model nhận diện thiết bị sang danh sách bài tập dùng thiết bị đó. |
 | `catalog.fn_search_exercises(p_keyword text, p_muscle_group_ids smallint[], p_primary_only boolean, p_available_equipment_ids integer[], p_max_difficulty_rank smallint, p_limit integer, p_offset integer)` | hàm | Tìm & lọc bài tập theo từ khoá (không dấu), nhóm cơ chính/phụ, thiết bị sẵn có, độ khó; sắp xếp theo độ khó. |
 | `catalog.fn_suggest_alternatives(p_exercise_id integer, p_unavailable_equipment_ids integer[], p_limit integer)` | hàm | Gợi ý bài thay thế cùng nhóm cơ chính, loại bài cần thiết bị đang bận; ưu tiên bài do biên tập viên chọn. |
+| `training.fn_recovery_pct(p_trained_at timestamp with time zone, p_recovered_at timestamp with time zone, p_at timestamp with time zone)` | hàm | % hồi phục (0–100, số nguyên) tại thời điểm p_at theo hàm mũ bão hoà: 100 × (1 − e^(−3x)) / (1 − e^(−3)), x = thời gian đã nghỉ / tổng thời gian cần nghỉ. recovered_at NULL hoặc đã qua thì 100; p_at trước trained_at thì 0. Căn cứ: shared/constants/recovery-provenance.json mục recovery_curve. |
 | `util.immutable_unaccent(p_text text)` | hàm | Wrapper IMMUTABLE của unaccent() (dùng được trong index). |
 | `util.search_norm(p_text text)` | hàm | Chuẩn hoá chuỗi để tìm kiếm: bỏ dấu tiếng Việt + chữ thường. Ví dụ: 'Lưng xô' → 'lung xo'. |
