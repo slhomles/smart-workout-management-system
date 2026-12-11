@@ -16,7 +16,7 @@ const NO_VALUE = '—';
 /** Một ô chỉ số: chữ hiển thị là `prefix + value + suffix`, trong đó `value` được nhấn mạnh. */
 export type SummaryStat = { key: string; icon: IconName; prefix: string; value: string; suffix: string };
 
-export type MistakeTally = { code: string; title: string; count: number };
+export type MistakeTally = { code: string; title: string; count: number; correctionCue: string | null };
 
 // Mã đã đăng ký ở Claude_api_respone.md §10.3; thông điệp theo bảng spec §2.4. `permission_denied`,
 // `validation_error`, mã khác và lỗi mạng do `screenErrorMessage` lo.
@@ -53,13 +53,23 @@ export function tempoSummaryLine(result: PoseSessionResult): string | null {
   return `Tempo TB: ${formatTempoLine({ eccentric_ms: avg_eccentric_ms, concentric_ms: avg_concentric_ms })}`;
 }
 
+function mistakeCorrectionCue(code: string, mistakes: readonly ExerciseMistake[]): string | null {
+  const cue = mistakes.find((mistake) => mistake.code === code)?.correction_cue ?? null;
+  return cue !== null && cue.trim().length > 0 ? cue : null;
+}
+
 /** Gộp lỗi theo `mistake_code`, giữ thứ tự xuất hiện đầu tiên trong `issues`. */
 export function tallyMistakes(issues: readonly DetectedIssue[], mistakes: readonly ExerciseMistake[]): MistakeTally[] {
   const byCode = new Map<string, MistakeTally>();
   for (const issue of issues) {
     const tally = byCode.get(issue.mistake_code);
     if (tally === undefined) {
-      byCode.set(issue.mistake_code, { code: issue.mistake_code, title: mistakeTitle(issue.mistake_code, mistakes), count: 1 });
+      byCode.set(issue.mistake_code, {
+        code: issue.mistake_code,
+        title: mistakeTitle(issue.mistake_code, mistakes),
+        count: 1,
+        correctionCue: mistakeCorrectionCue(issue.mistake_code, mistakes),
+      });
     } else {
       tally.count += 1;
     }

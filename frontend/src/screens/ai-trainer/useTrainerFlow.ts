@@ -52,6 +52,10 @@ export type TrainerFlow = TrainerFlowState &
     holdMs: number | null;
     /** Góc quay của bài, để `AligningOverlay` chọn câu `wrong_angle` (spec fe-camera-framing §2.3). */
     view: ExerciseRule['view'];
+    /** Slug bài tập để tra nguồn gốc ngưỡng cho tấm "Vì sao?" (spec fe-ai-trainer-ux-v3 §2.6). */
+    slug: string | null;
+    /** Luật tư thế của bài để tính ngưỡng ± biên trong tấm "Vì sao?". */
+    rule: ExerciseRule;
     facing: CameraFacing;
     /** Camera chỉ chạy ở căn chỉnh và tracking; tổng kết thì tắt (spec §2.2 "Bấm Dừng"). */
     isActive: boolean;
@@ -122,6 +126,7 @@ const EMPTY_MISTAKES: readonly ExerciseMistake[] = [];
 export type UseTrainerFlowOptions = {
   profile?: EngineProfile;
   mistakes?: readonly ExerciseMistake[];
+  slug?: string;
 };
 
 type EngineActionsInput = {
@@ -199,5 +204,17 @@ export function useTrainerFlow(rule: ExerciseRule, options?: UseTrainerFlowOptio
   usePoseStallWatch(state, setState);
   const toggleFacing = useCallback(() => setFacing((prev) => (prev === 'front' ? 'back' : 'front')), []);
   const isActive = state.phase !== 'summary';
-  return { ...state, ...discard, ...feedbackView, ...actions, holdMs: holdClock.holdMs, view: rule.view, facing, isActive, toggleFacing };
+  return {
+    ...state,
+    ...discard,
+    ...feedbackView,
+    ...actions,
+    holdMs: holdClock.holdMs,
+    view: rule.view,
+    slug: options?.slug ?? null,
+    rule,
+    facing,
+    isActive,
+    toggleFacing,
+  };
 }

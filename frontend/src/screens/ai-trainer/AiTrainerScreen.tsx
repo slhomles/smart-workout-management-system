@@ -40,7 +40,7 @@ function goBack(): void {
 
 function TrainerFlowView({ detail, rule, target, tuning }: FlowProps) {
   const engine = getEngineProfileConfig(tuning.profile);
-  const flow = useTrainerFlow(rule, { profile: tuning.profile, mistakes: detail.mistakes });
+  const flow = useTrainerFlow(rule, { profile: tuning.profile, mistakes: detail.mistakes, slug: detail.slug });
   const isCameraRunning = flow.phase === 'aligning' || flow.phase === 'tracking';
   // Giữ sáng màn hình trong camera/căn khung/đang tập; tắt khi sang tổng kết hoặc unmount (spec fe-ai-trainer-ux-v3 §2.2).
   useKeepAwake(flow.phase === 'camera' || isCameraRunning);

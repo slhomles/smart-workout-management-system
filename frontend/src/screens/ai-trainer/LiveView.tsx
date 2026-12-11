@@ -79,6 +79,8 @@ function PhaseOverlay({ flow, mistakes, session, leave, onSharePerf }: OverlayPr
         result={flow.result}
         holdMs={flow.holdMs}
         mistakes={mistakes}
+        slug={flow.slug}
+        rule={flow.rule}
         session={session}
         onRetry={leave.requestRetry}
         onBack={leave.requestBack}
