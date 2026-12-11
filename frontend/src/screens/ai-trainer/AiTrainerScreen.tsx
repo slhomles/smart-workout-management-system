@@ -46,7 +46,7 @@ function TrainerFlowView({ detail, rule, target, tuning }: FlowProps) {
   useKeepAwake(flow.phase === 'camera' || isCameraRunning);
   // Nạp lựa chọn delegate ngay từ giai đoạn intro để sẵn sàng trước khi mount camera (spec fe-pose-engine-v3 §2.5).
   const delegate = usePoseDelegate({ profile: tuning.profile, override: tuning.delegateOverride, isCameraRunning });
-  if (flow.phase === 'intro') return <IntroView detail={detail} target={target} onStart={flow.start} />;
+  if (flow.phase === 'intro') return <IntroView detail={detail} rule={rule} target={target} onStart={flow.start} />;
   return (
     <CameraStage
       flow={flow}

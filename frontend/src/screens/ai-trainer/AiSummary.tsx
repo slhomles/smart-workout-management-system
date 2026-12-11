@@ -12,6 +12,8 @@ import type { ExerciseMistake } from '@/types/exercise-wiki';
 import type { ExerciseRule } from '@/utils/pose';
 
 import { MistakeList } from './MistakeList';
+import { repFormRows } from './rep-form';
+import { RepFormList } from './RepFormList';
 import { SaveSetPanel } from './SaveSetPanel';
 import { SecondaryButton } from './SecondaryButton';
 import { summaryStats, tallyMistakes, tempoSummaryLine } from './summary-format';
@@ -74,6 +76,9 @@ function SummaryContent(props: SummaryContentProps) {
     <>
       <SummaryStats stats={summaryStats(result, holdMs)} />
       {tempoLine !== null && <AppText align="center">{tempoLine}</AppText>}
+      {holdMs === null && result.rep_events.length > 0 && (
+        <RepFormList rows={repFormRows(result.rep_events, result.issues)} />
+      )}
       <MistakeList tallies={tallyMistakes(result.issues, mistakes)} onWhy={onWhy} />
       {session === null ? (
         <FreeModeActions onRetry={props.onRetry} onBack={props.onBack} />
