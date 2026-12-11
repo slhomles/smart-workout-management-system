@@ -103,6 +103,10 @@ class PoseAnalyzer:
             return self._add_isometric_frame(pose, self._hold_joint, t_ms)
         return self._add_reps_frame(pose, t_ms)
 
+    def mistake_frame_counts(self) -> dict[str, int]:
+        """Trả bản sao số khung hình vi phạm theo từng mã lỗi (đọc-chỉ, không lộ trạng thái nội bộ)."""
+        return dict(self._mistake_frames)
+
     def finish(self) -> AnalysisSummary:
         """Tổng hợp rep, điểm và nhận xét sau frame cuối."""
         if self._hold_joint is not None:
