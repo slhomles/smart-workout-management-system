@@ -63,7 +63,8 @@ class _UltralyticsPoseEstimator:
             self._tracker.note_empty()
             return None
         people = np.asarray(result.keypoints.data.cpu().numpy(), dtype=float)
-        if people.shape[0] == 0:
+        # ultralytics 8.2.0 trả shape (1, 0, 3) thay vì (0, 17, 3) khi frame không có người.
+        if people.ndim != 3 or people.shape[0] == 0 or people.shape[1] == 0:
             self._tracker.note_empty()
             return None
         person_index = self._pick_person(result.boxes, people.shape[0])
