@@ -13,6 +13,7 @@ import { canUseAiTrainer, getPoseRules, type ExerciseRule } from '@/utils/pose';
 import { usePoseDelegate } from './camera/usePoseDelegate';
 import { CameraStage } from './CameraStage';
 import { getEngineProfileConfig } from './engine-profile';
+import { useKeepAwake } from './feedback/useKeepAwake';
 import { IntroView } from './IntroView';
 import {
   accessDenialMessage,
@@ -39,11 +40,13 @@ function goBack(): void {
 
 function TrainerFlowView({ detail, rule, target, tuning }: FlowProps) {
   const engine = getEngineProfileConfig(tuning.profile);
-  const flow = useTrainerFlow(rule, { profile: tuning.profile });
+  const flow = useTrainerFlow(rule, { profile: tuning.profile, mistakes: detail.mistakes, slug: detail.slug });
   const isCameraRunning = flow.phase === 'aligning' || flow.phase === 'tracking';
+  // Giữ sáng màn hình trong camera/căn khung/đang tập; tắt khi sang tổng kết hoặc unmount (spec fe-ai-trainer-ux-v3 §2.2).
+  useKeepAwake(flow.phase === 'camera' || isCameraRunning);
   // Nạp lựa chọn delegate ngay từ giai đoạn intro để sẵn sàng trước khi mount camera (spec fe-pose-engine-v3 §2.5).
   const delegate = usePoseDelegate({ profile: tuning.profile, override: tuning.delegateOverride, isCameraRunning });
-  if (flow.phase === 'intro') return <IntroView detail={detail} target={target} onStart={flow.start} />;
+  if (flow.phase === 'intro') return <IntroView detail={detail} rule={rule} target={target} onStart={flow.start} />;
   return (
     <CameraStage
       flow={flow}

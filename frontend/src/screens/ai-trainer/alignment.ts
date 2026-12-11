@@ -13,7 +13,7 @@ import {
   type Landmark,
 } from '@/utils/pose';
 
-import { ALIGN_COUNTDOWN_SECONDS } from './constants';
+import { ALIGN_COUNTDOWN_SECONDS, ALIGN_GRACE_MS } from './constants';
 import type { FramingIssue } from './framing';
 
 const MS_PER_SECOND = 1000;
@@ -42,6 +42,25 @@ export function nextAlignment(
     seconds_left: Math.ceil((COUNTDOWN_MS - elapsed) / MS_PER_SECOND),
     is_done: false,
   };
+}
+
+/**
+ * Đếm ngược căn khung có dung sai (spec fe-ai-trainer-ux-v3 §2.4): khung chưa sẵn sàng cách khung sẵn sàng gần nhất
+ * dưới `ALIGN_GRACE_MS` thì chạy tiếp và không kết thúc căn chỉnh; từ ngưỡng trở lên mới đặt lại.
+ */
+export function nextAlignmentWithGrace(
+  prev: { ready_since_ms: number | null },
+  isReady: boolean,
+  t_ms: number,
+  lastReadyMs: number | null,
+): AlignmentState {
+  if (isReady) return nextAlignment(prev, true, t_ms);
+  const readySince = prev.ready_since_ms;
+  if (readySince === null || lastReadyMs === null || t_ms - lastReadyMs >= ALIGN_GRACE_MS) {
+    return nextAlignment(prev, false, t_ms);
+  }
+  const remainingSeconds = Math.ceil((COUNTDOWN_MS - (t_ms - readySince)) / MS_PER_SECOND);
+  return { ready_since_ms: readySince, seconds_left: Math.max(1, remainingSeconds), is_done: false };
 }
 
 function hasPrimaryJoint(rule: ExerciseRule, pxLandmarks: readonly Landmark[], minVisibility: number): boolean {

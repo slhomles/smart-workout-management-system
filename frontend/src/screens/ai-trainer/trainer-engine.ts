@@ -1,13 +1,13 @@
 /**
- * Bộ xử lý khung hình của màn AI (spec fe-ai-trainer §2.2, fe-pose-stabilizer §2.3, fe-camera-framing §2.1).
- * Ở giai đoạn `aligning`, mỗi khung đi qua `evaluateFraming` và `nextAlignment`; khung có `is_done` là khung đầu tiên
+ * Bộ xử lý khung hình của màn AI (spec fe-ai-trainer §2.2, fe-pose-stabilizer §2.3, fe-camera-framing §2.1, fe-ai-trainer-ux-v3 §2.4).
+ * Ở giai đoạn `aligning`, mỗi khung đi qua `evaluateFraming` và `nextAlignmentWithGrace`; khung có `is_done` là khung đầu tiên
  * đưa vào `createPoseSession` (mặc định bật `stabilizer` cho camera live), từ đó mọi khung đi vào phiên `tracking`.
  * Không phụ thuộc React để màn chỉ giữ state hiển thị.
  */
 import type { FrameResult, PoseFrame, PoseSessionResult } from '@/types/ai-trainer';
 import { POSE_RULES, toPixelLandmarks, type ExerciseRule, type Landmark } from '@/utils/pose';
 
-import { nextAlignment, type AlignmentState } from './alignment';
+import { nextAlignmentWithGrace, type AlignmentState } from './alignment';
 import { REP_VIBRATION_MS, WARNING_VIBRATION_MS } from './constants';
 import { evaluateFraming } from './framing';
 import { createPoseSession, type PoseSession, type PoseSessionOptions } from './pose-session';
@@ -39,6 +39,8 @@ type EngineContext = {
   rule: ExerciseRule;
   sessionOptions: PoseSessionOptions;
   alignment: AlignmentState;
+  /** Mốc `t_ms` của khung sẵn sàng gần nhất dùng cho cửa sổ dung sai căn khung (spec fe-ai-trainer-ux-v3 §2.4). */
+  lastReadyMs: number | null;
   session: PoseSession | null;
   partialCode: string | null;
 };
@@ -78,7 +80,9 @@ function alignFrame(ctx: EngineContext, frame: PoseFrame, px: Landmark[]): Align
     { width: frame.width, height: frame.height },
     POSE_RULES.min_visibility,
   );
-  return { ...nextAlignment(ctx.alignment, evaluation.is_ready, frame.t_ms), framing_issue: evaluation.issue };
+  const alignment = nextAlignmentWithGrace(ctx.alignment, evaluation.is_ready, frame.t_ms, ctx.lastReadyMs);
+  if (evaluation.is_ready) ctx.lastReadyMs = frame.t_ms;
+  return { ...alignment, framing_issue: evaluation.issue };
 }
 
 function feed(ctx: EngineContext, frame: PoseFrame): EngineStep {
@@ -104,6 +108,7 @@ export function createTrainerEngine(rule: ExerciseRule, options: TrainerEngineOp
     rule,
     sessionOptions,
     alignment: INITIAL_ALIGNMENT,
+    lastReadyMs: null,
     session: null,
     partialCode: null,
   };

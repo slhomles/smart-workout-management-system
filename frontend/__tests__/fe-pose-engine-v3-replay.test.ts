@@ -17,6 +17,7 @@ import { parseLandmarkSequence, ReplayInputError } from '@/screens/ai-trainer/re
 import { runReplay, toReplayPrediction } from '@/screens/ai-trainer/replay/replay-run';
 import { createHoldTimer, POSE_RULES } from '@/utils/pose';
 
+import appJson from '../app.json';
 import {
   buildC4Sequence,
   buildPlankC4Sequence,
@@ -356,7 +357,7 @@ describe('PENG-08: định dạng C5 khớp replay-predictions.v1.example.json v
       expect(output.schema).toBe('sw-replay/v1');
       expect(output.engine).toBe('ts');
       expect(output.engine_version).toMatch(/^\d+\.\d+\.\d+\+(v3|legacy)$/);
-      expect(output.engine_version).toBe(`0.2.0+${profile}`);
+      expect(output.engine_version).toBe(`${appJson.expo.version}+${profile}`);
       expect(output.rules_sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(output.rules_sha256).toBe(REAL_RULES_SHA256);
     },

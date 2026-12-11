@@ -10,7 +10,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
 import { workoutSessionQueryKey } from '@/hooks/workout/useWorkoutSession';
-import { buildAiSetRequest, buildPoseAnalysisRequest } from '@/screens/ai-trainer/requests';
+import { buildAiHoldSetRequest, buildAiSetRequest, buildPoseAnalysisRequest } from '@/screens/ai-trainer/requests';
 import { parseSetInput } from '@/screens/workout/set-logic';
 import { createAiSet, createPoseAnalysis } from '@/services/ai-trainer';
 import { useActiveWorkout } from '@/store/active-workout';
@@ -20,6 +20,7 @@ import type { ExerciseMistake } from '@/types/exercise-wiki';
 import type { ExerciseSetDetail } from '@/types/workout';
 
 const POSE_ANALYSES_QUERY_KEY = ['ai', 'pose-analyses'] as const;
+const MS_PER_SECOND = 1000;
 
 export type SaveAiSetOptions = {
   sessionId: string;
@@ -31,20 +32,51 @@ export type SaveAiSetOptions = {
   onSetSaved?: () => void;
 };
 
-export type SaveAiSetInput = { result: PoseSessionResult; weight: string; unit: UnitSystem | null | undefined };
+export type SaveAiSetInput = {
+  result: PoseSessionResult;
+  weight: string;
+  unit: UnitSystem | null | undefined;
+  /** Thời lượng giữ (ms) cho bài isometric; `null`/`undefined` với bài đếm rep (spec fe-ai-trainer-ux-v3 §2.5). */
+  holdMs?: number | null;
+};
 
-type SetVariables = { body: CreateAiSetRequest; result: PoseSessionResult };
+type SetVariables = { body: CreateAiSetRequest; result: PoseSessionResult; isIsometric: boolean };
+
+type ResolvedSave =
+  | { body: CreateAiSetRequest; isIsometric: boolean }
+  | { error: string; isIsometric: boolean };
+
+/** Bước 1: kiểm tra đầu vào bằng `parseSetInput` (thời lượng cho bài isometric, mức tạ cho bài đếm rep). */
+function resolveSetBody({ result, weight, unit, holdMs }: SaveAiSetInput): ResolvedSave {
+  if (holdMs !== undefined && holdMs !== null) {
+    const seconds = Math.floor(holdMs / MS_PER_SECOND);
+    const parsed = parseSetInput({ duration: String(seconds), isDuration: true });
+    if ('error' in parsed) return { error: parsed.error, isIsometric: true };
+    return { body: buildAiHoldSetRequest(seconds), isIsometric: true };
+  }
+  const parsed = parseSetInput({ reps: String(result.rep_count), weight, duration: '', isDuration: false, unit });
+  if ('error' in parsed) return { error: parsed.error, isIsometric: false };
+  return {
+    body: buildAiSetRequest({ rep_events: result.rep_events, weight_kg: parsed.body.weight_kg }),
+    isIsometric: false,
+  };
+}
 
 function startRestIfPlanned(restSeconds: number | null | undefined): void {
   if (restSeconds != null && restSeconds > 0) useActiveWorkout.getState().startRest(restSeconds, Date.now());
 }
 
-function analysisRequest(set: ExerciseSetDetail, result: PoseSessionResult, options: SaveAiSetOptions) {
+function analysisRequest(
+  set: ExerciseSetDetail,
+  vars: Pick<SetVariables, 'result' | 'isIsometric'>,
+  options: SaveAiSetOptions,
+) {
   return buildPoseAnalysisRequest({
     set_id: set.id,
-    result,
+    result: vars.result,
     mistakes: options.mistakes,
-    analyzed_at: new Date(result.stopped_at_ms).toISOString(),
+    analyzed_at: new Date(vars.result.stopped_at_ms).toISOString(),
+    isIsometric: vars.isIsometric,
   });
 }
 
@@ -63,7 +95,7 @@ function useAnalysisStep(release: () => void) {
 type SetStepInput = {
   options: SaveAiSetOptions;
   release: () => void;
-  onCreated: (set: ExerciseSetDetail, result: PoseSessionResult) => void;
+  onCreated: (set: ExerciseSetDetail, vars: SetVariables) => void;
 };
 
 /** Bước 2: tạo hiệp; thành công thì tải lại buổi, bật nghỉ rồi chuyển sang bước 3 (`onCreated`). */
@@ -71,11 +103,11 @@ function useSetStep({ options, release, onCreated }: SetStepInput) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ body }: SetVariables) => createAiSet(options.sessionId, options.sessionExerciseId, body),
-    onSuccess: (set: ExerciseSetDetail, { result }: SetVariables) => {
+    onSuccess: (set: ExerciseSetDetail, vars: SetVariables) => {
       options.onSetSaved?.();
       startRestIfPlanned(options.restSeconds);
       void queryClient.invalidateQueries({ queryKey: workoutSessionQueryKey(options.sessionId) });
-      onCreated(set, result);
+      onCreated(set, vars);
     },
     onError: release,
   });
@@ -83,6 +115,7 @@ function useSetStep({ options, release, onCreated }: SetStepInput) {
 
 export function useSaveAiSet(options: SaveAiSetOptions) {
   const [weightError, setWeightError] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<string | null>(null);
   // `isPending` chỉ đổi sau lần render kế tiếp; ref chặn ngay lần bấm thứ hai (tạo trùng một hiệp).
   const isRunningRef = useRef(false);
   // Body bước 3 giữ lại để "Thử lại" gửi đúng `set_id` đã tạo, không tạo hiệp lần hai.
@@ -94,23 +127,24 @@ export function useSaveAiSet(options: SaveAiSetOptions) {
   const setMutation = useSetStep({
     options,
     release,
-    onCreated: (set, result) => {
-      analysisBodyRef.current = analysisRequest(set, result, options);
+    onCreated: (set, vars) => {
+      analysisBodyRef.current = analysisRequest(set, vars, options);
       analysis.mutation.mutate(analysisBodyRef.current);
     },
   });
 
-  const save = ({ result, weight, unit }: SaveAiSetInput) => {
+  const save = (input: SaveAiSetInput) => {
     if (isRunningRef.current) return;
-    const parsed = parseSetInput({ reps: String(result.rep_count), weight, duration: '', isDuration: false, unit });
-    if ('error' in parsed) {
-      setWeightError(parsed.error);
+    const resolved = resolveSetBody(input);
+    if ('error' in resolved) {
+      if (resolved.isIsometric) setHoldError(resolved.error);
+      else setWeightError(resolved.error);
       return;
     }
     setWeightError(null);
+    setHoldError(null);
     isRunningRef.current = true;
-    const body = buildAiSetRequest({ rep_events: result.rep_events, weight_kg: parsed.body.weight_kg });
-    setMutation.mutate({ body, result });
+    setMutation.mutate({ body: resolved.body, result: input.result, isIsometric: resolved.isIsometric });
   };
 
   const retryAnalysis = () => {
@@ -124,6 +158,7 @@ export function useSaveAiSet(options: SaveAiSetOptions) {
     save,
     retryAnalysis,
     weightError,
+    holdError,
     setError: setMutation.error,
     analysisError: analysis.mutation.error,
     savedSet: setMutation.data ?? null,

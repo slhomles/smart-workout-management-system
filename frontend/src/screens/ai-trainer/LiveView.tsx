@@ -77,7 +77,10 @@ function PhaseOverlay({ flow, mistakes, session, leave, onSharePerf }: OverlayPr
     return (
       <AiSummary
         result={flow.result}
+        holdMs={flow.holdMs}
         mistakes={mistakes}
+        slug={flow.slug}
+        rule={flow.rule}
         session={session}
         onRetry={leave.requestRetry}
         onBack={leave.requestBack}
@@ -90,8 +93,11 @@ function PhaseOverlay({ flow, mistakes, session, leave, onSharePerf }: OverlayPr
     return (
       <TrackingOverlay
         snapshot={flow.tracking}
+        holdMs={flow.holdMs}
+        bannerCode={flow.bannerCode}
         mistakes={mistakes}
         isMirrored={flow.facing === 'front'}
+        isMissingViVoice={flow.isMissingViVoice}
         onStop={flow.stop}
       />
     );
@@ -110,11 +116,24 @@ function PhaseOverlay({ flow, mistakes, session, leave, onSharePerf }: OverlayPr
 
 function TopBar({ flow, onBack }: Pick<Props, 'flow' | 'onBack'>) {
   const insets = useSafeAreaInsets();
+  const muteIcon = flow.isMuted ? 'volume-mute-outline' : 'volume-high-outline';
+  const muteLabel = flow.isMuted ? 'Bật tiếng' : 'Tắt tiếng';
   return (
     <View style={[styles.topBar, { top: insets.top + spacing.lg }]} pointerEvents="box-none">
       <RoundIconButton icon="chevron-back" label="Quay lại" isOnCamera onPress={onBack} />
       {flow.isActive && (
-        <RoundIconButton icon="camera-reverse-outline" label="Đổi camera" isOnCamera onPress={flow.toggleFacing} />
+        <View style={styles.rightActions} pointerEvents="box-none">
+          {flow.isSpeechAvailable && (
+            <RoundIconButton
+              icon={muteIcon}
+              label={muteLabel}
+              isOnCamera
+              accessibilityState={{ checked: flow.isMuted }}
+              onPress={flow.toggleMute}
+            />
+          )}
+          <RoundIconButton icon="camera-reverse-outline" label="Đổi camera" isOnCamera onPress={flow.toggleFacing} />
+        </View>
       )}
     </View>
   );
@@ -197,5 +216,9 @@ const styles = StyleSheet.create({
     right: spacing.lg,
     flexDirection: 'row',
     justifyContent: 'space-between',
+  },
+  rightActions: {
+    flexDirection: 'row',
+    gap: spacing.md,
   },
 });

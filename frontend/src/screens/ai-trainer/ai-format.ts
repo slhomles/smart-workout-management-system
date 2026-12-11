@@ -4,6 +4,7 @@ import type { PoseAnalysis } from '@/types/ai-trainer';
 import { formatDate, formatNumber } from '@/utils/format';
 
 const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
 const NO_VALUE = '—';
 
 export type TempoLineInput = { eccentric_ms: number; concentric_ms: number };
@@ -24,4 +25,17 @@ export function lastAnalysisLine(a: PoseAnalysis): string {
   if (a.detected_rep_count !== null) parts.push(`${a.detected_rep_count} rep`);
   parts.push(formatDate(todayKey(new Date(a.analyzed_at ?? a.created_at))));
   return parts.join(' • ');
+}
+
+/** Định dạng thời lượng giữ `m:ss` (lấy sàn giây theo `t_ms`, spec fe-ai-trainer-ux-v3 §2.5). */
+export function formatHoldDuration(holdMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(holdMs / MS_PER_SECOND));
+  const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
+  const seconds = totalSeconds % SECONDS_PER_MINUTE;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** Chuỗi hiển thị đồng hồ giữ "Giữ m:ss" (spec fe-ai-trainer-ux-v3 §2.5). */
+export function formatHoldLabel(holdMs: number): string {
+  return `Giữ ${formatHoldDuration(holdMs)}`;
 }

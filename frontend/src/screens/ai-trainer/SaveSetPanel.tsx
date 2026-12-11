@@ -30,6 +30,8 @@ const ANALYSIS_FAILED = 'Đã lưu hiệp nhưng chưa lưu được phân tích
 
 export type SaveSetPanelProps = {
   result: PoseSessionResult;
+  /** Thời lượng giữ (ms) cho bài isometric; `null`/`undefined` với bài đếm rep (spec fe-ai-trainer-ux-v3 §2.5). */
+  holdMs?: number | null;
   session: SessionTarget;
   mistakes: readonly ExerciseMistake[];
   onRetry: () => void;
@@ -80,9 +82,44 @@ function SavedView({ setNo }: { setNo: number }) {
   );
 }
 
-export function SaveSetPanel({ result, session, mistakes, onRetry, onSetSaved }: SaveSetPanelProps) {
+type SaveFormProps = {
+  isIsometric: boolean;
+  weight: string;
+  unit: UnitSystem | null | undefined;
+  save: SaveAiSet;
+  onChangeWeight: (text: string) => void;
+  onSave: () => void;
+  onRetry: () => void;
+};
+
+function SaveSetForm({ isIsometric, weight, unit, save, onChangeWeight, onSave, onRetry }: SaveFormProps) {
+  const hasSetError = save.setError !== null && !save.isSaving;
+  return (
+    <View style={styles.block}>
+      {isIsometric ? (
+        save.holdError !== null && <ErrorLine message={save.holdError} />
+      ) : (
+        <TextField
+          label={WEIGHT_LABEL}
+          value={weight}
+          onChangeText={onChangeWeight}
+          keyboardType="decimal-pad"
+          suffix={unit === 'imperial' ? 'lb' : 'kg'}
+          error={save.weightError}
+        />
+      )}
+      {hasSetError && <ErrorLine message={createSetErrorMessage(save.setError)} />}
+      <GradientButton label={SAVE_LABEL} onPress={onSave} loading={save.isSaving} />
+      {/* Khoá khi đang lưu: bỏ kết quả giữa chừng vẫn có thể tạo hiệp trên server. */}
+      <SecondaryButton label={RETRY_LABEL} onPress={onRetry} isDisabled={save.isSaving} />
+    </View>
+  );
+}
+
+export function SaveSetPanel({ result, holdMs = null, session, mistakes, onRetry, onSetSaved }: SaveSetPanelProps) {
   const unit = useMe().data?.unit_system;
   const planTarget = usePlanTarget(session);
+  const isIsometric = holdMs !== null;
   // Điền sẵn một lần: buổi tải lại sau khi lưu không được ghi đè số người dùng đã sửa.
   const [weight, setWeight] = useState(() => weightText(aiWeightPrefill(session.se, planTarget), unit));
   const save = useSaveAiSet({
@@ -94,22 +131,16 @@ export function SaveSetPanel({ result, session, mistakes, onRetry, onSetSaved }:
   });
   if (save.isDone && save.savedSet !== null) return <SavedView setNo={save.savedSet.set_no} />;
   if (save.hasAnalysisFailed) return <AnalysisFailedView save={save} />;
-  const hasSetError = save.setError !== null && !save.isSaving;
   return (
-    <View style={styles.block}>
-      <TextField
-        label={WEIGHT_LABEL}
-        value={weight}
-        onChangeText={setWeight}
-        keyboardType="decimal-pad"
-        suffix={unit === 'imperial' ? 'lb' : 'kg'}
-        error={save.weightError}
-      />
-      {hasSetError && <ErrorLine message={createSetErrorMessage(save.setError)} />}
-      <GradientButton label={SAVE_LABEL} onPress={() => save.save({ result, weight, unit })} loading={save.isSaving} />
-      {/* Khoá khi đang lưu: bỏ kết quả giữa chừng vẫn có thể tạo hiệp trên server. */}
-      <SecondaryButton label={RETRY_LABEL} onPress={onRetry} isDisabled={save.isSaving} />
-    </View>
+    <SaveSetForm
+      isIsometric={isIsometric}
+      weight={weight}
+      unit={unit}
+      save={save}
+      onChangeWeight={setWeight}
+      onSave={() => save.save({ result, weight: isIsometric ? '' : weight, unit, holdMs })}
+      onRetry={onRetry}
+    />
   );
 }
 
