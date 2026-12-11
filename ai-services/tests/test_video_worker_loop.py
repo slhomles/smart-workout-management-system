@@ -48,7 +48,15 @@ SEQ16_FEEDBACK = (
     "Đếm được 2 rep (2 rep đủ biên độ). Tempo trung bình: hạ 0,2 giây, lên 0,2 giây. "
     "Lỗi tư thế: SQUAT_BACK_ROUNDING (2 khung hình)."
 )
-RESULT_KEYS = {"model_name", "model_version", "overall_score", "correct_form_pct", "feedback_summary", "rep_events"}
+RESULT_KEYS = {
+    "model_name",
+    "model_version",
+    "overall_score",
+    "correct_form_pct",
+    "feedback_summary",
+    "rep_events",
+    "posture_issues",
+}
 SECRET_ERROR = RuntimeError("chi tiet noi bo C:/secret")
 FPS = 10.0
 SIZE = (640, 480)

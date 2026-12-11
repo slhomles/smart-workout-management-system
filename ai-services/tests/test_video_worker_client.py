@@ -25,7 +25,7 @@ from app.video_worker.backend_client import (
     WorkerAuthError,
     create_backend_client,
 )
-from app.video_worker.schemas import ClaimedJob, RepEventInput, VideoJobWorkerResult
+from app.video_worker.schemas import ClaimedJob, RepEventInput, VideoJobWorkerResult, WorkerPostureIssue
 
 WT = "wt-test-" + "a" * 40
 BASE = "http://backend.test"
@@ -339,10 +339,11 @@ def backend_field_names(file_name: str, class_name: str) -> set[str]:
     ("model", "file_name", "class_name"),
     [
         (VideoJobWorkerResult, "video_job.py", "VideoJobWorkerResult"),
+        (WorkerPostureIssue, "video_job.py", "WorkerPostureIssue"),
         (ClaimedJob, "video_job.py", "ClaimedVideoJobResponse"),
         (RepEventInput, "workout.py", "RepEventInput"),
     ],
-    ids=["worker_result", "claimed_job", "rep_event"],
+    ids=["worker_result", "posture_issue", "claimed_job", "rep_event"],
 )
 def test_schema_fields_match_backend_class_same_set(
     model: type[pydantic.BaseModel], file_name: str, class_name: str

@@ -6,8 +6,14 @@ Nguồn: `backend/app/schemas/video_job.py` (`ClaimedVideoJobResponse`, `VideoJo
 """
 
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+INT_MAX = 2147483647
+SMALLINT_MAX = 32767
+MAX_POSTURE_ISSUES = 500
+IssueSeverity = Literal["info", "warning", "critical"]
 
 
 class ClaimedJob(BaseModel):
@@ -45,6 +51,17 @@ class RepEventInput(BaseModel):
         return self
 
 
+class WorkerPostureIssue(BaseModel):
+    """Một lỗi tư thế worker phát hiện theo mã lỗi bài tập (khớp backend `WorkerPostureIssue`)."""
+
+    mistake_code: str = Field(..., min_length=1, max_length=64)
+    rep_no: int | None = Field(None, ge=1, le=SMALLINT_MAX)
+    offset_ms: int = Field(..., ge=0, le=INT_MAX)
+    frame_index: int | None = Field(None, ge=0, le=INT_MAX)
+    severity: IssueSeverity = "warning"
+    measured_angle_deg: float | None = Field(None, ge=0, le=360)
+
+
 class VideoJobWorkerResult(BaseModel):
     """Kết quả phân tích gửi trong part `result` của `POST …/result` (không có `result_video_media_id`)."""
 
@@ -54,6 +71,7 @@ class VideoJobWorkerResult(BaseModel):
     correct_form_pct: float | None = Field(None, ge=0, le=100)
     feedback_summary: str | None = Field(None, max_length=2000)
     rep_events: list[RepEventInput] = Field(default_factory=list, max_length=1000)
+    posture_issues: list[WorkerPostureIssue] = Field(default_factory=list, max_length=MAX_POSTURE_ISSUES)
 
     # field_validator (không phải model_validator) để `loc` của lỗi chỉ đúng `rep_events`, như backend.
     @field_validator("rep_events")

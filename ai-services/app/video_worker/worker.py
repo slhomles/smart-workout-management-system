@@ -20,7 +20,12 @@ from app.video_worker.analyzer import AnalysisSummary, PoseAnalyzer
 from app.video_worker.backend_client import BackendClient, BackendUnavailableError, JobGoneError, ResultRejectedError
 from app.video_worker.pose_model import MODEL_NAME, MODEL_VERSION, PoseEstimator
 from app.video_worker.rules import ExerciseRule, PoseRules
-from app.video_worker.schemas import ClaimedJob, RepEventInput, VideoJobWorkerResult
+from app.video_worker.schemas import (
+    ClaimedJob,
+    RepEventInput,
+    VideoJobWorkerResult,
+    WorkerPostureIssue,
+)
 from app.video_worker.stabilizer import PoseStabilizer, StabilizerConfig
 from app.video_worker.video_io import VideoCodec, VideoDecodeError
 
@@ -175,6 +180,7 @@ def _build_result(summary: AnalysisSummary, model_version: str) -> VideoJobWorke
         correct_form_pct=summary.correct_form_pct,
         feedback_summary=summary.feedback_summary,
         rep_events=[RepEventInput.model_validate(rep.to_dict()) for rep in summary.rep_events],
+        posture_issues=[WorkerPostureIssue.model_validate(issue.to_dict()) for issue in summary.posture_issues],
     )
 
 
