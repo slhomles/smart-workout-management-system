@@ -1,0 +1,6 @@
+{
+  "SQUAT": {"correct": "none", "not_low_enough": "SQUAT_SHALLOW_DEPTH", "front_bent": "SQUAT_BACK_ROUNDING",
+            "feet_too_wide": "uncovered", "knees_inward": "uncovered"},
+  "Lunges": {"correct": "none", "not_low_enough": "partial_rom", "knee_passes_toe": "uncovered"},
+  "Plank": {"correct": "none", "arched_back": "PLANK_HIP_SAG", "hunch_back": "PLANK_HIP_PIKE"}
+}
