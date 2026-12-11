@@ -173,6 +173,42 @@ python -m app.eval.finetune model-card \
   --out <thu-muc-ket-qua>/model-card.md
 ```
 
+## Bộ tiêu chuẩn bài tập v3
+
+Bộ công cụ quản lý nguồn gốc ngưỡng (`shared/constants/pose-rules-provenance.json`, C6), nạp EC3D an toàn, mô phỏng góc đặt camera (E3), hiệu chỉnh ngưỡng ROM/ROC (E6) và sinh thẻ luật Markdown cho `05-exercise-standards.md` (chi tiết trong `docs/features/ai-pose-standards-v3.md`).
+
+- **Không sửa `shared/constants/pose-rules.json`:** mọi lệnh chỉ sinh bảng đề xuất (`proposals.json`, `proposals.md`), cập nhật provenance khi có `--update-provenance`, hoặc xuất thẻ luật; việc đổi ngưỡng do nhóm duyệt rồi áp ở module `fe-pose-rules-v3`.
+- **Dữ liệu ngoài repo:** `convert-ec3d` ghi `gt/ec3d/sequences.jsonl` vào thư mục ngoài repo qua `--data-dir <đường dẫn>` hoặc `AI_EVAL_PUBLIC_DATA_DIR`. Không commit dữ liệu EC3D hay kết quả sinh từ dữ liệu thật (chỉ commit `shared/constants/pose-rules-provenance.json` sinh từ luật và `literature.json`).
+
+Chạy từ `ai-services/`:
+
+```bash
+cd ai-services
+
+# 1) Kiểm global pickle EC3D (không nạp trước khi kiểm); nếu chỉ gồm 3 global numpy hợp lệ sẽ in thêm thống kê chuỗi
+python -m app.eval.standards inspect-ec3d --raw <duong-dan>/data_3D.pickle
+
+# 2) Đổi EC3D sang JSONL ngoài repo (<data_dir>/gt/ec3d/sequences.jsonl)
+python -m app.eval.standards convert-ec3d --raw <duong-dan>/data_3D.pickle --data-dir <duong-dan-ngoai-repo>
+
+# 3) Sinh hoặc cập nhật shared/constants/pose-rules-provenance.json từ pose-rules.json và literature.json
+python -m app.eval.standards init-provenance [--literature <file>] [--accessed YYYY-MM-DD]
+
+# 4) Kiểm schema C6 và độ phủ 15 bài tập (SHA-256 bytes thô, đủ item, không item thừa)
+python -m app.eval.standards check
+
+# 5) Mô phỏng góc đặt camera E3 (dùng chuỗi correct của EC3D hoặc khung xương tổng hợp --synthetic)
+python -m app.eval.standards yaw-sim (--sequences <jsonl> | --synthetic) --yaw 0:90:5 --pitch 0,15,30 --max-err 5,10 --out <thu-muc-ra>
+
+# 6) Hiệu chỉnh ngưỡng E6 (ROM Penn train + ROC EC3D train + ánh xạ C7 clean), xuất proposals.json và proposals.md
+python -m app.eval.standards calibrate --penn-train <penn-train.jsonl> --ec3d <ec3d-sequences.jsonl> --metrics <metrics-clean.json> --out <thu-muc-ra> [--update-provenance]
+
+# 7) Sinh tài liệu thẻ luật Markdown
+python -m app.eval.standards cards [--proposals <proposals.json>] --out <file.md>
+```
+
+Mã thoát CLI: `0` thành công; `1` kiểm tra thất bại (`check` thiếu/thừa item hoặc lệch `rules_sha256`, hoặc dữ liệu sai contract `EvalContractError`); `2` lỗi cấu hình, thiếu tệp/thư viện hoặc dữ liệu không an toàn (`EvalConfigError`, `EvalDependencyError`, `UnsafePickleError`, `PoseRulesError`).
+
 ## Model dự kiến
 
 | Module | Model | Ghi chú |

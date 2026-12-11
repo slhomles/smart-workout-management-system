@@ -19,6 +19,7 @@ JOINT_TRIPLE_LENGTH = 3
 JOINT_PAIR_LENGTH = 2
 MAX_DEGREE = 180
 MAX_TILT_DEGREE = 90
+MAX_MARGIN_DEGREE = 20
 CHECK_TYPES = ("joint_angle", "segment_tilt", "x_alignment", "knee_valgus")
 TILT_AXES = ("vertical", "horizontal")
 MAX_ALIGNMENT_RATIO = 5.0
@@ -45,6 +46,7 @@ class FormCheck:
     - `segment_tilt`: nghiêng `segment` theo `axis`, `min_deg`/`max_deg` ∈ [0, 90]; `joint == (A, B, B)`.
     - `x_alignment`: lệch ngang `points`/`torso_len` ≤ `max_ratio`; `joint == (A, B, B)`, `min_deg`/`max_deg` = `None`.
     - `knee_valgus`: 2 gối / 2 hông ≥ `min_ratio`; `joint == ("hip", "knee", "knee")`, `min_deg`/`max_deg` = `None`.
+    - `margin_deg`: biên dung sai tuỳ chọn ∈ [0, 20] (độ) cho `joint_angle`/`segment_tilt`; `None` nếu không đặt.
     """
 
     mistake_code: str
@@ -59,6 +61,7 @@ class FormCheck:
     points: tuple[str, str] | None = None
     max_ratio: float | None = None
     min_ratio: float | None = None
+    margin_deg: float | None = None
 
 
 def fail(path: str, reason: str) -> NoReturn:
@@ -156,13 +159,28 @@ def _parse_phases(value: object, path: str) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _parse_optional_margin(check: dict[str, object], path: str) -> float | None:
+    """Kiểm `margin_deg` tuỳ chọn trên `joint_angle`/`segment_tilt`: thiếu hoặc `null` → `None`, số ∈ [0, 20]."""
+    raw_margin = check.get("margin_deg", MISSING)
+    if raw_margin is MISSING or raw_margin is None:
+        return None
+    return expect_degree(raw_margin, f"{path}.margin_deg", MAX_MARGIN_DEGREE)
+
+
+def _forbid_margin(check: dict[str, object], path: str) -> None:
+    """Cấm đặt key `margin_deg` (kể cả `null`) trên `x_alignment`/`knee_valgus`."""
+    if check.get("margin_deg", MISSING) is not MISSING:
+        fail(f"{path}.margin_deg", "chỉ hỗ trợ trên joint_angle và segment_tilt")
+
+
 def _parse_joint_angle_check(check: dict[str, object], path: str) -> FormCheck:
     joint = expect_joint(check.get("joint", MISSING), f"{path}.joint")
     mistake_code = expect_mistake_code(check.get("mistake_code", MISSING), f"{path}.mistake_code")
     min_deg, max_deg = _parse_bounds(check, path, MAX_DEGREE)
     phases = _parse_phases(check.get("phases", MISSING), f"{path}.phases")
     severity = expect_one_of(check.get("severity", MISSING), SEVERITIES, f"{path}.severity")
-    return FormCheck(mistake_code, joint, min_deg, max_deg, phases, severity)
+    margin_deg = _parse_optional_margin(check, path)
+    return FormCheck(mistake_code, joint, min_deg, max_deg, phases, severity, margin_deg=margin_deg)
 
 
 def _parse_segment_tilt_check(check: dict[str, object], path: str) -> FormCheck:
@@ -172,6 +190,7 @@ def _parse_segment_tilt_check(check: dict[str, object], path: str) -> FormCheck:
     min_deg, max_deg = _parse_bounds(check, path, MAX_TILT_DEGREE)
     phases = _parse_phases(check.get("phases", MISSING), f"{path}.phases")
     severity = expect_one_of(check.get("severity", MISSING), SEVERITIES, f"{path}.severity")
+    margin_deg = _parse_optional_margin(check, path)
     start, end = segment
     return FormCheck(
         mistake_code,
@@ -183,10 +202,12 @@ def _parse_segment_tilt_check(check: dict[str, object], path: str) -> FormCheck:
         check_type="segment_tilt",
         segment=segment,
         axis=axis,
+        margin_deg=margin_deg,
     )
 
 
 def _parse_x_alignment_check(check: dict[str, object], path: str) -> FormCheck:
+    _forbid_margin(check, path)
     points = expect_joint_pair(check.get("points", MISSING), f"{path}.points")
     mistake_code = expect_mistake_code(check.get("mistake_code", MISSING), f"{path}.mistake_code")
     max_ratio = expect_positive_ratio(check.get("max_ratio", MISSING), f"{path}.max_ratio", MAX_ALIGNMENT_RATIO)
@@ -207,6 +228,7 @@ def _parse_x_alignment_check(check: dict[str, object], path: str) -> FormCheck:
 
 
 def _parse_knee_valgus_check(check: dict[str, object], path: str) -> FormCheck:
+    _forbid_margin(check, path)
     mistake_code = expect_mistake_code(check.get("mistake_code", MISSING), f"{path}.mistake_code")
     min_ratio = expect_positive_ratio(check.get("min_ratio", MISSING), f"{path}.min_ratio", MAX_VALGUS_RATIO)
     phases = _parse_phases(check.get("phases", MISSING), f"{path}.phases")

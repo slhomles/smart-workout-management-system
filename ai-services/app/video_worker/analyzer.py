@@ -93,6 +93,7 @@ class PoseAnalyzer:
         self._evaluated_frames = 0
         self._violating_frames = 0
         self._mistake_frames: Counter[str] = Counter()
+        self._active_codes: frozenset[str] = frozenset()
 
     def add_frame(self, pose: np.ndarray | None) -> FrameMark:
         """Đưa pose của frame kế tiếp (`None` khi không có người) và trả dữ liệu vẽ cho frame đó."""
@@ -125,6 +126,8 @@ class PoseAnalyzer:
         if measure is not None:
             self._measured_frames += 1
             violations = self._grade_frame(pose, "hold", t_ms)
+        else:
+            self._reset_active_codes()
         return FrameMark(skeleton_segments(pose, self._min_visibility, violations), 0)
 
     def _add_reps_frame(self, pose: np.ndarray | None, t_ms: float) -> FrameMark:
@@ -137,8 +140,10 @@ class PoseAnalyzer:
         violations: list[PoseViolation] = []
         if measure is not None:
             self._measured_frames += 1
-            if update.phase is not None:
-                violations = self._grade_frame(pose, update.phase, t_ms)
+        if measure is not None and update.phase is not None:
+            violations = self._grade_frame(pose, update.phase, t_ms)
+        else:
+            self._reset_active_codes()
         rep_count = len(self._filtered_reps(counter)) if self._stabilizer is not None else update.rep_count
         return FrameMark(skeleton_segments(pose, self._min_visibility, violations), rep_count)
 
@@ -163,6 +168,9 @@ class PoseAnalyzer:
         raw = counter.reps()
         return self._stabilizer.filter_reps(raw) if self._stabilizer is not None else raw
 
+    def _reset_active_codes(self) -> None:
+        self._active_codes = frozenset()
+
     def _grade_frame(self, pose: np.ndarray | None, phase: str, t_ms: float) -> list[PoseViolation]:
         """Chấm frame theo luật tư thế; mỗi `mistake_code` tính tối đa một lần mỗi frame."""
         stabilizer = self._stabilizer
@@ -172,10 +180,13 @@ class PoseAnalyzer:
                 phase,
                 lambda joint: stabilizer.measure_joint(pose, joint, t_ms, self._min_visibility),
                 PoseFrame(pose, self._min_visibility),
+                self._active_codes,
             )
-            violations = stabilizer.debounce_violations(raw)
         else:
-            violations = check_pose(self._rule, pose, phase, self._min_visibility)
+            raw = check_pose(self._rule, pose, phase, self._min_visibility, self._active_codes)
+        # Cổng margin đặt trước debounce: trạng thái lưu theo tập mã vi phạm thô của khung hiện tại (spec §2.4).
+        self._active_codes = frozenset(violation.mistake_code for violation in raw)
+        violations = stabilizer.debounce_violations(raw) if stabilizer is not None else raw
         self._evaluated_frames += 1
         if violations:
             self._violating_frames += 1
