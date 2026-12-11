@@ -25,3 +25,7 @@ export const POSE_MODEL_VERSION = '0.10.14';
 
 /** Số lỗi tối đa mỗi phân tích, khớp `MAX_ISSUES` của `pose_analysis.py`. */
 export const MAX_POSE_ISSUES = 500;
+
+/** Thời gian tối thiểu hiện banner lỗi và thời gian chờ nói lại cùng mã lỗi (ms, spec fe-ai-trainer-ux-v3 §2.3). */
+export const BANNER_MIN_MS = 1200;
+export const SPEECH_COOLDOWN_MS = 4000;
