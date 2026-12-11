@@ -1,0 +1,893 @@
+{
+  "version": 1,
+  "model_version": "heuristic-v2",
+  "reviewed_at": "2026-12-11",
+  "review": "Nhóm duyệt bảng quyết định trong docs/research/recovery/01-literature-review.md ngày 11/12/2026.",
+  "evidence_levels": {
+    "A": "Có số đo trực tiếp trong nguồn đã đọc, khớp với cách app dùng tham số",
+    "B": "Suy ra hợp lý từ nguồn: đúng hướng tác động, hoặc độ lớn đọc chéo giữa các nghiên cứu",
+    "C": "Lựa chọn thiết kế hoặc ước lượng chuyên gia, chưa có nguồn đo"
+  },
+  "references": {
+    "acsm2009": {
+      "authors": "American College of Sports Medicine",
+      "year": 2009,
+      "title": "Progression models in resistance training for healthy adults",
+      "venue": "Med Sci Sports Exerc 41(3):687-708",
+      "doi": "10.1249/MSS.0b013e3181915670",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/19204579/",
+      "read": "AB"
+    },
+    "moran-navarro2017": {
+      "authors": "Morán-Navarro R, Pérez CE, Mora-Rodríguez R, et al.",
+      "year": 2017,
+      "title": "Time course of recovery following resistance training leading or not to failure",
+      "venue": "Eur J Appl Physiol 117:2387-2399",
+      "doi": "10.1007/s00421-017-3725-7",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/28965198/",
+      "read": "TV"
+    },
+    "belcher2019": {
+      "authors": "Belcher DJ, Sousa CA, Carzoli JP, et al.",
+      "year": 2019,
+      "title": "Time course of recovery is similar for the back squat, bench press, and deadlift in well-trained males",
+      "venue": "Appl Physiol Nutr Metab",
+      "doi": "10.1139/apnm-2019-0004",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30779596/",
+      "read": "AB"
+    },
+    "raastad2000": {
+      "authors": "Raastad T, Hallén J",
+      "year": 2000,
+      "title": "Recovery of skeletal muscle contractility after high- and moderate-intensity strength exercise",
+      "venue": "Eur J Appl Physiol",
+      "doi": "10.1007/s004210050673",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/10929214/",
+      "read": "AB"
+    },
+    "bartolomei2017": {
+      "authors": "Bartolomei S, Sadres E, Church DD, et al.",
+      "year": 2017,
+      "title": "Comparison of the recovery response from high-intensity and high-volume resistance exercise in trained men",
+      "venue": "Eur J Appl Physiol 117(7):1287-1298",
+      "doi": "10.1007/s00421-017-3598-9",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/28447186/",
+      "read": "AB"
+    },
+    "pareja-blanco2020": {
+      "authors": "Pareja-Blanco F, Rodríguez-Rosell D, Aagaard P, et al.",
+      "year": 2020,
+      "title": "Time course of recovery from resistance exercise with different set configurations",
+      "venue": "J Strength Cond Res 34(10):2867-2876",
+      "doi": "10.1519/JSC.0000000000002756",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30036284/",
+      "read": "AB"
+    },
+    "mclester2003": {
+      "authors": "McLester JR, Bishop PA, Smith J, et al.",
+      "year": 2003,
+      "title": "A series of studies - a practical protocol for testing muscular endurance recovery",
+      "venue": "J Strength Cond Res 17(2):259-273",
+      "doi": null,
+      "url": "https://pubmed.ncbi.nlm.nih.gov/12741861/",
+      "read": "AB"
+    },
+    "flores2011": {
+      "authors": "Flores DF, Gentil P, Brown LE, et al.",
+      "year": 2011,
+      "title": "Dissociated time course of recovery between genders after resistance exercise",
+      "venue": "J Strength Cond Res",
+      "doi": "10.1519/JSC.0b013e318212dea4",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/21804429/",
+      "read": "AB"
+    },
+    "soares2015": {
+      "authors": "Soares S, Ferreira-Junior JB, Pereira MC, et al.",
+      "year": 2015,
+      "title": "Dissociated time course of muscle damage recovery between single- and multi-joint exercises in highly resistance-trained men",
+      "venue": "J Strength Cond Res",
+      "doi": "10.1519/JSC.0000000000000899",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25807025/",
+      "read": "AB"
+    },
+    "chen2011": {
+      "authors": "Chen TC, Lin KY, Chen HL, Lin MJ, Nosaka K",
+      "year": 2011,
+      "title": "Comparison in eccentric exercise-induced muscle damage among four limb muscles",
+      "venue": "Eur J Appl Physiol 111:211-223",
+      "doi": "10.1007/s00421-010-1648-7",
+      "url": "https://doi.org/10.1007/s00421-010-1648-7",
+      "read": "TV"
+    },
+    "refalo2023": {
+      "authors": "Refalo MC, Helms ER, Hamilton DL, Fyfe JJ",
+      "year": 2023,
+      "title": "Influence of resistance training proximity-to-failure, determined by repetitions-in-reserve, on neuromuscular fatigue in resistance-trained males and females",
+      "venue": "Sports Med Open 9:10",
+      "doi": "10.1186/s40798-023-00554-y",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9908800",
+      "read": "TV"
+    },
+    "vieira2022": {
+      "authors": "Vieira JG, Sardeli AV, Dias MR, et al.",
+      "year": 2022,
+      "title": "Effects of resistance training to muscle failure on acute fatigue: a systematic review and meta-analysis",
+      "venue": "Sports Med 52(5):1103-1125",
+      "doi": "10.1007/s40279-021-01602-x",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34881412/",
+      "read": "AB"
+    },
+    "helland2020": {
+      "authors": "Helland C, Midttun M, Saeland F, et al.",
+      "year": 2020,
+      "title": "A strength-oriented exercise session required more recovery time than a power-oriented exercise session with equal work",
+      "venue": "PeerJ 8:e10044",
+      "doi": "10.7717/peerj.10044",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7532781/",
+      "read": "TV"
+    },
+    "pareja-blanco2019": {
+      "authors": "Pareja-Blanco F, et al.",
+      "year": 2019,
+      "title": "Time course of recovery following resistance exercise with different loading magnitudes and velocity loss in the set",
+      "venue": "Sports (Basel) 7(3):59",
+      "doi": "10.3390/sports7030059",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6473797",
+      "read": "TV"
+    },
+    "imbach2022": {
+      "authors": "Imbach F, Sutton-Charani N, Montmain J, Candau R, Perrey S",
+      "year": 2022,
+      "title": "The use of fitness-fatigue models for sport performance modelling: conceptual issues and contributions from machine-learning",
+      "venue": "Sports Med Open 8:29",
+      "doi": "10.1186/s40798-022-00426-x",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8894528/",
+      "read": "TV"
+    },
+    "damas2016": {
+      "authors": "Damas F, Phillips SM, Libardi CA, et al.",
+      "year": 2016,
+      "title": "Resistance training-induced changes in integrated myofibrillar protein synthesis are related to hypertrophy only after attenuation of muscle damage",
+      "venue": "J Physiol 594(18):5209-5222",
+      "doi": "10.1113/JP272472",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5023708/",
+      "read": "TV"
+    },
+    "lindsay2021": {
+      "authors": "Lindsay A, Abbott G, Ingalls CP, Baumann CW",
+      "year": 2021,
+      "title": "Muscle strength does not adapt from a second to third bout of eccentric contractions: a systematic review and meta-analysis of the repeated bout effect",
+      "venue": "J Strength Cond Res 35(2):576-584",
+      "doi": "10.1519/jsc.0000000000003924",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/33337696/",
+      "read": "AB"
+    },
+    "yu2026": {
+      "authors": "Yu F, Xu L, Su X, Gao Y, Chen C, Yu L",
+      "year": 2026,
+      "title": "Temporal dynamics of the repeated bout effect on exercise-induced muscle damage: a systematic review and three-level meta-analysis",
+      "venue": "Front Physiol 17",
+      "doi": "10.3389/fphys.2026.1815013",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13751514/",
+      "read": "TV"
+    },
+    "newton2008": {
+      "authors": "Newton MJ, Morgan GT, Sacco P, Chapman DW, Nosaka K",
+      "year": 2008,
+      "title": "Comparison of responses to strenuous eccentric exercise of the elbow flexors between resistance-trained and untrained men",
+      "venue": "J Strength Cond Res 22(2):597-607",
+      "doi": "10.1519/jsc.0b013e3181660003",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/18550979/",
+      "read": "AB"
+    },
+    "davies2018": {
+      "authors": "Davies RW, Carson BP, Jakeman PM",
+      "year": 2018,
+      "title": "Sex differences in the temporal recovery of neuromuscular function following resistance training in resistance trained men and women 18 to 35 years",
+      "venue": "Front Physiol 9:1480",
+      "doi": "10.3389/fphys.2018.01480",
+      "url": "https://www.frontiersin.org/journals/physiology/articles/10.3389/fphys.2018.01480/full",
+      "read": "TV"
+    },
+    "fernandes2025": {
+      "authors": "Fernandes JFT, Wilson LJ, Dingley AF, et al.",
+      "year": 2025,
+      "title": "Advancing age is not associated with greater exercise-induced muscle damage: a systematic review, meta-analysis, and meta-regression",
+      "venue": "J Aging Phys Act 33(6):606-624",
+      "doi": "10.1123/japa.2024-0165",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/40174882/",
+      "read": "AB"
+    },
+    "fernandes2019": {
+      "authors": "Fernandes JFT, Lamb KL, Twist C",
+      "year": 2019,
+      "title": "Exercise-induced muscle damage and recovery in young and middle-aged males with different resistance training experience",
+      "venue": "Sports (Basel) 7(6):132",
+      "doi": "10.3390/sports7060132",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31146445/",
+      "read": "AB"
+    },
+    "hayes2023": {
+      "authors": "Hayes EJ, Stevenson E, Sayer AA, Granic A, Hurst C",
+      "year": 2023,
+      "title": "Recovery from resistance exercise in older adults: a systematic scoping review",
+      "venue": "Sports Med Open 9:51",
+      "doi": "10.1186/s40798-023-00597-1",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10317890/",
+      "read": "TV"
+    },
+    "nuckols2026": {
+      "authors": "Nuckols GL, Overpeck CA, Hanson ED, Battaglini CL",
+      "year": 2026,
+      "title": "The effects of biological sex on fatigue during and recovery from resistance exercise",
+      "venue": "PeerJ 14:e20542",
+      "doi": "10.7717/peerj.20542",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12790778/",
+      "read": "TV"
+    },
+    "judge2010": {
+      "authors": "Judge LW, Burke JR",
+      "year": 2010,
+      "title": "The effect of recovery time on strength performance following a high-intensity bench press workout in males and females",
+      "venue": "Int J Sports Physiol Perform 5(2):184-196",
+      "doi": "10.1123/ijspp.5.2.184",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/20625191/",
+      "read": "AB"
+    },
+    "lewis2022": {
+      "authors": "Lewis MH, Siedler MR, Lamadrid P, et al.",
+      "year": 2022,
+      "title": "Sex differences may exist for performance fatigue but not recovery after single-joint upper-body and lower-body resistance exercise",
+      "venue": "J Strength Cond Res 36(6):1498-1505",
+      "doi": "10.1519/JSC.0000000000004239",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/35333210/",
+      "read": "AB"
+    },
+    "zourdos2016": {
+      "authors": "Zourdos MC, Klemp A, Dolan C, et al.",
+      "year": 2016,
+      "title": "Novel resistance training-specific rating of perceived exertion scale measuring repetitions in reserve",
+      "venue": "J Strength Cond Res 30(1):267-275",
+      "doi": "10.1519/JSC.0000000000001049",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26049792/",
+      "read": "AB"
+    },
+    "helms2016": {
+      "authors": "Helms ER, Cronin J, Storey A, Zourdos MC",
+      "year": 2016,
+      "title": "Application of the repetitions in reserve-based rating of perceived exertion scale for resistance training",
+      "venue": "Strength Cond J 38(4):42-49",
+      "doi": "10.1519/SSC.0000000000000218",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4961270/",
+      "read": "TV"
+    },
+    "halperin2022": {
+      "authors": "Halperin I, Malleron T, Har-Nir I, et al.",
+      "year": 2022,
+      "title": "Accuracy in predicting repetitions to task failure in resistance exercise: a scoping review and exploratory meta-analysis",
+      "venue": "Sports Med 52:377-390",
+      "doi": "10.1007/s40279-021-01559-x",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34542869/",
+      "read": "AB"
+    },
+    "grgic2020": {
+      "authors": "Grgic J, Lazinica B, Schoenfeld BJ, Pedisic Z",
+      "year": 2020,
+      "title": "Test-retest reliability of the one-repetition maximum (1RM) strength assessment: a systematic review",
+      "venue": "Sports Med Open 6:31",
+      "doi": "10.1186/s40798-020-00260-z",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7367986/",
+      "read": "TV"
+    },
+    "hopkins2000": {
+      "authors": "Hopkins WG",
+      "year": 2000,
+      "title": "Measures of reliability in sports medicine and science",
+      "venue": "Sports Med 30(1):1-15",
+      "doi": "10.2165/00007256-200030010-00001",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/10907753/",
+      "read": "AB"
+    },
+    "reynolds2006": {
+      "authors": "Reynolds JM, Gordon TJ, Robergs RA",
+      "year": 2006,
+      "title": "Prediction of one repetition maximum strength from multiple repetition maximum testing and anthropometry",
+      "venue": "J Strength Cond Res 20(3):584-592",
+      "doi": "10.1519/R-15304.1",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16937972/",
+      "read": "AB"
+    },
+    "marzagao2026": {
+      "authors": "Marzagao T",
+      "year": 2026,
+      "title": "A weight-dependent 1RM prediction equation optimized on 303,494 near-failure sets across 388 exercises",
+      "venue": "arXiv preprint 2603.17495 (chưa bình duyệt, tác giả thuộc công ty ứng dụng fitness)",
+      "doi": null,
+      "url": "https://arxiv.org/pdf/2603.17495",
+      "read": "TV"
+    }
+  },
+  "params": {
+    "DEFAULT_RPE": {
+      "value": 8.0,
+      "unit": "RPE",
+      "meaning": "RPE giả định khi buổi tập không ghi RPE",
+      "literature": [
+        {
+          "ref_id": "helms2016",
+          "claim": "Thang RPE dựa trên RIR dùng chủ yếu ở RPE 7-10 cho tập kháng lực; RPE 8 là mức giữa của vùng tập thường dùng",
+          "locator": "Toàn văn, phần áp dụng thang"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "RPE_FACTOR_POINTS": {
+      "value": [
+        [
+          7.0,
+          0.4
+        ],
+        [
+          9.0,
+          0.9
+        ],
+        [
+          10.0,
+          1.0
+        ]
+      ],
+      "unit": "[RPE, hệ số]",
+      "meaning": "Hệ số theo mức gần thất bại: bằng 0,4 khi RPE <= 7, nội suy tuyến tính giữa các điểm",
+      "literature": [
+        {
+          "ref_id": "moran-navarro2017",
+          "claim": "Cùng khối lượng, 6x5(10) (cách thất bại khoảng 5 rep) hồi phục tốc độ và CMJ sau 6 giờ; 3x10(10) tới thất bại cần 48-72 giờ",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "refalo2023",
+          "claim": "Bench press 3 RIR về mức nền (+2%) ở 24 giờ; 1 RIR và tới thất bại còn -3% ở 24 giờ; cả ba về nền ở 48 giờ",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "vieira2022",
+          "claim": "Tập tới thất bại làm giảm chỉ số cơ sinh học thêm SMD -0,96, CK ở 48 giờ thêm SMD 0,86",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "B",
+      "note": "Hai điểm gãy RPE 7 và RPE 9 có căn cứ. Giá trị tại RPE 8 (0,65) là nội suy, mức C: chưa có nghiên cứu đo riêng 2 RIR."
+    },
+    "LONG_SET_MIN_RPE": {
+      "value": 9.5,
+      "unit": "RPE",
+      "meaning": "Ngưỡng RPE để coi là set dài tới thất bại",
+      "literature": [
+        {
+          "ref_id": "pareja-blanco2020",
+          "claim": "Set dài tới thất bại (12(12), 10(10)) gây sụt sâu hơn và kéo dài tới 48 giờ so với set ngắn tới thất bại",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "LONG_SET_MIN_REPS_PER_SET": {
+      "value": 10.0,
+      "unit": "rep/set",
+      "meaning": "Số rep trung bình mỗi set để coi là set dài",
+      "literature": [
+        {
+          "ref_id": "pareja-blanco2020",
+          "claim": "Hiệu ứng thấy ở set 10-12 rep tới thất bại",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Mốc 10 rep là lựa chọn thiết kế trong khoảng 10-12 rep của nghiên cứu."
+    },
+    "LONG_SET_FACTOR": {
+      "value": 1.2,
+      "unit": "hệ số",
+      "meaning": "Nhân thêm khi set dài tới thất bại",
+      "literature": [
+        {
+          "ref_id": "moran-navarro2017",
+          "claim": "Bench 3x10(10) còn thấp hơn có ý nghĩa ở 48 giờ, hồi hẳn ở 72 giờ",
+          "locator": "Toàn văn, Results"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Hướng tác động mức B; độ lớn 1,2 là ước lượng."
+    },
+    "REFERENCE_EFFECTIVE_SETS": {
+      "value": 4.0,
+      "unit": "set hiệu quả",
+      "meaning": "Số set ứng với mốc base_recovery_hours",
+      "literature": [
+        {
+          "ref_id": "belcher2019",
+          "claim": "4 set tới thất bại ở 80% 1RM: tốc độ squat còn giảm tới 72 giờ",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "SET_FACTOR_EXPONENT": {
+      "value": 0.25,
+      "unit": "số mũ",
+      "meaning": "Hệ số số set = (set hiệu quả / 4) mũ 0,25: lợi ích giảm dần",
+      "literature": [
+        {
+          "ref_id": "moran-navarro2017",
+          "claim": "Tăng từ 3x5(10) lên 6x5(10) không làm chậm hồi phục và không tăng CK",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "mclester2003",
+          "claim": "3 set và 7 set tới thất bại đều giảm hiệu suất ở 24 giờ và về nền ở 48 giờ",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Hướng (ảnh hưởng nhỏ, giảm dần) mức B; số mũ 0,25 là lựa chọn thiết kế."
+    },
+    "SET_FACTOR_MIN": {
+      "value": 0.7,
+      "unit": "hệ số",
+      "meaning": "Chặn dưới của hệ số số set",
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Lựa chọn thiết kế."
+    },
+    "SET_FACTOR_MAX": {
+      "value": 1.2,
+      "unit": "hệ số",
+      "meaning": "Chặn trên của hệ số số set",
+      "literature": [
+        {
+          "ref_id": "bartolomei2017",
+          "claim": "Khối lượng cao 8x10 làm lực duỗi gối vẫn suy giảm ở 72 giờ",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Độ lớn là lựa chọn thiết kế."
+    },
+    "NOVEL_GAP_DAYS": {
+      "value": 28,
+      "unit": "ngày",
+      "meaning": "Nhóm cơ không được tập trong số ngày này (hoặc chưa có lịch sử) thì coi là chưa quen bài",
+      "literature": [
+        {
+          "ref_id": "yu2026",
+          "claim": "Khoảng cách 2-3 tuần cho mức bảo vệ yếu nhất về số, nhưng khác biệt không có ý nghĩa sau hiệu chỉnh",
+          "locator": "Toàn văn, phân tích theo khoảng cách"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Chưa biết hiệu ứng bảo vệ mất sau bao lâu nghỉ tập."
+    },
+    "NOVEL_FACTOR": {
+      "value": 1.5,
+      "unit": "hệ số",
+      "meaning": "Nhân thêm cho buổi đầu tập nhóm cơ chưa quen",
+      "literature": [
+        {
+          "ref_id": "damas2016",
+          "claim": "Buổi đầu: MVC 77,8% ở 24 giờ và 77,9% ở 48 giờ; sau 3 tuần cùng buổi tập chỉ còn 96,7% và 98,2%",
+          "locator": "Toàn văn, Table 1"
+        },
+        {
+          "ref_id": "lindsay2021",
+          "claim": "Không thích nghi thêm từ lần lặp thứ hai sang thứ ba (ES mất sức -0,12)",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Hướng tác động mức B; độ lớn 1,5 là ước lượng."
+    },
+    "MULTIPLIER_MIN": {
+      "value": 0.25,
+      "unit": "hệ số",
+      "meaning": "Chặn dưới của hệ số tổng m",
+      "literature": [
+        {
+          "ref_id": "moran-navarro2017",
+          "claim": "Buổi rất nhẹ hồi phục sau 6 giờ",
+          "locator": "Toàn văn, Results"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Với các hệ số hiện tại, m nhỏ nhất là 0,4 x 0,7 = 0,28 nên chặn dưới chỉ là lưới an toàn."
+    },
+    "MULTIPLIER_MAX": {
+      "value": 2.0,
+      "unit": "hệ số",
+      "meaning": "Chặn trên của hệ số tổng m",
+      "literature": [
+        {
+          "ref_id": "flores2011",
+          "claim": "Người chưa tập làm 8x10RM gập khuỷu: lực còn dưới mức nền từ ngày 1 tới ngày 4",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Khoảng quan sát 6 giờ tới hơn 96 giờ là mức B; biên 2,0 là lựa chọn thiết kế."
+    },
+    "FATIGUE_SCORE_AT_BASE": {
+      "value": 50.0,
+      "unit": "điểm",
+      "meaning": "fatigue_score = min(100, 50 x m); giữ quy ước của v1: điểm 50 ứng với base_recovery_hours",
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Quy ước hiển thị, không phải tham số sinh lý."
+    }
+  },
+  "profile_factors": {
+    "age": {
+      "value": 1.0,
+      "applied": false,
+      "literature": [
+        {
+          "ref_id": "fernandes2025",
+          "claim": "Meta-analysis 36 nghiên cứu: thay đổi chức năng cơ ở 24 giờ, 72 giờ và tại đỉnh không khác giữa người cao tuổi và người trẻ (SMD -0,16 đến -0,35, không có ý nghĩa)",
+          "locator": "Abstract"
+        },
+        {
+          "ref_id": "fernandes2019",
+          "claim": "Nam đã tập khoảng 40 tuổi sụt nhiều hơn nhóm khoảng 22 tuổi sau 10x10 squat, abstract không có effect size",
+          "locator": "Abstract"
+        },
+        {
+          "ref_id": "hayes2023",
+          "claim": "Người từ 65 tuổi: dữ liệu hiện có không đủ để khuyến nghị rõ ràng",
+          "locator": "Toàn văn, Discussion"
+        }
+      ],
+      "evidence_level": "B",
+      "note": "Bằng chứng gộp là kết quả null; nghiên cứu lẻ trái hướng chỉ có kết quả định tính."
+    },
+    "sex": {
+      "value": 1.0,
+      "applied": false,
+      "literature": [
+        {
+          "ref_id": "davies2018",
+          "claim": "Nữ còn -13% CMJ ở 72 giờ so với khoảng -3% ở nam",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "nuckols2026",
+          "claim": "e1RM chuẩn hoá không có hiệu ứng giới (p = 0,366)",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "judge2010",
+          "claim": "Nữ hồi phục nhanh hơn",
+          "locator": "Abstract"
+        },
+        {
+          "ref_id": "lewis2022",
+          "claim": "28 người đã tập làm curl và duỗi gối: không khác biệt giới về hồi phục",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "B",
+      "note": "Hướng tác động mâu thuẫn giữa các nghiên cứu."
+    },
+    "experience": {
+      "value": 1.0,
+      "applied": false,
+      "literature": [
+        {
+          "ref_id": "newton2008",
+          "claim": "Người đã tập về mức nền ở ngày 3, người chưa tập còn thấp khoảng 40% (bài lệch tâm tối đa)",
+          "locator": "Abstract"
+        },
+        {
+          "ref_id": "lindsay2021",
+          "claim": "Hiệu ứng lặp lại bão hoà từ lần thứ hai",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "B",
+      "note": "Hiệu ứng thật là chưa quen bài, đã đưa vào NOVEL_FACTOR theo lịch sử tập."
+    }
+  },
+  "base_recovery_hours": {
+    "chest": {
+      "value": 48,
+      "previous_value": 60,
+      "literature": [
+        {
+          "ref_id": "refalo2023",
+          "claim": "Bench press 6 set tới thất bại hoặc 1 RIR: mọi điều kiện hồi phục ở 48 giờ",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "belcher2019",
+          "claim": "Không khác biệt thống kê giữa squat, bench và deadlift",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "lats": {
+      "value": 60,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "traps": {
+      "value": 48,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "upper_back": {
+      "value": 48,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "lower_back": {
+      "value": 72,
+      "literature": [
+        {
+          "ref_id": "belcher2019",
+          "claim": "Deadlift không làm giảm tốc độ; không đo riêng cơ dựng sống",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "C",
+      "note": "Giữ giá trị thận trọng."
+    },
+    "front_delts": {
+      "value": 48,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "side_delts": {
+      "value": 48,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "rear_delts": {
+      "value": 48,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "biceps": {
+      "value": 48,
+      "literature": [
+        {
+          "ref_id": "soares2015",
+          "claim": "Người tập lâu năm 8x10RM curl: lực còn thấp 8,4% sau 24 giờ; bài kéo đa khớp về nền ở 24 giờ",
+          "locator": "Abstract"
+        },
+        {
+          "ref_id": "chen2011",
+          "claim": "Cơ gập khuỷu giảm 33%, hồi phục chậm nhất trong bốn nhóm cơ chi",
+          "locator": "Toàn văn, Results"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "triceps": {
+      "value": 48,
+      "literature": [
+        {
+          "ref_id": "chen2011",
+          "claim": "Cơ duỗi khuỷu giảm 30%, tương đương cơ gập khuỷu",
+          "locator": "Toàn văn, Results"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "forearms": {
+      "value": 36,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "abs": {
+      "value": 36,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "obliques": {
+      "value": 36,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "quads": {
+      "value": 72,
+      "literature": [
+        {
+          "ref_id": "belcher2019",
+          "claim": "Squat 4 set tới thất bại ở 80% 1RM: tốc độ giảm 8,61% và còn giảm tới 72 giờ",
+          "locator": "Abstract"
+        },
+        {
+          "ref_id": "moran-navarro2017",
+          "claim": "Sau 3x10(10), CMJ chỉ về mức nền ở 72 giờ",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "bartolomei2017",
+          "claim": "8x10: lực duỗi gối vẫn suy giảm ở 72 giờ",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "A"
+    },
+    "hamstrings": {
+      "value": 72,
+      "literature": [
+        {
+          "ref_id": "chen2011",
+          "claim": "Cơ gập gối giảm 17%, nhiều hơn cơ duỗi gối (5%)",
+          "locator": "Toàn văn, Results"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "glutes": {
+      "value": 72,
+      "literature": [
+        {
+          "ref_id": "belcher2019",
+          "claim": "Squat có huy động cơ mông nhưng không đo riêng",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "adductors": {
+      "value": 48,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    },
+    "calves": {
+      "value": 36,
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Không có dữ liệu riêng."
+    }
+  },
+  "recovery_curve": {
+    "formula": "recovery_pct = min(100, 100 x (1 - e^(-k x t/T)) / (1 - e^(-k))), t = giờ đã nghỉ, T = recovered_at - trained_at",
+    "k": 3.0,
+    "where": "SQL: training.fn_recovery_pct (migration 0003)",
+    "literature": [
+      {
+        "ref_id": "raastad2000",
+        "claim": "Hồi phục nhanh trong 11 giờ đầu, sau đó chững lại",
+        "locator": "Abstract"
+      },
+      {
+        "ref_id": "refalo2023",
+        "claim": "Tốc độ sụt 25% ở phút thứ 4 nhưng chỉ còn sụt 3% ở 24 giờ",
+        "locator": "Toàn văn, Results"
+      },
+      {
+        "ref_id": "imbach2022",
+        "claim": "Mô hình fitness-fatigue biểu diễn mệt mỏi suy giảm theo hàm mũ",
+        "locator": "Toàn văn, mục mô hình Banister"
+      }
+    ],
+    "evidence_level": "B",
+    "note": "Dạng mũ mức B; k = 3 là lựa chọn thiết kế (mức C). Không biểu diễn được pha giảm lần hai hay đỉnh đau cơ muộn."
+  },
+  "performance_label": {
+    "where": "SQL: training.v_recovery_performance_observations (migration 0003)",
+    "rir": {
+      "value": "RIR = 10 - RPE",
+      "literature": [
+        {
+          "ref_id": "zourdos2016",
+          "claim": "RPE 10 = 0 RIR, RPE 9 = 1 RIR",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "A"
+    },
+    "e1rm": {
+      "value": "weight_kg x (1 + (reps + RIR) / 30); 1 rep ở RPE 10 thì e1RM = weight_kg",
+      "literature": [
+        {
+          "ref_id": "helms2016",
+          "claim": "6 rep ở 0 RIR, 5 rep ở 1 RIR, 4 rep ở 2 RIR tương đương về tải: số rep tới thất bại = reps + RIR",
+          "locator": "Toàn văn"
+        },
+        {
+          "ref_id": "marzagao2026",
+          "claim": "Công thức Epley w x (1 + r/30) (nguồn thứ cấp)",
+          "locator": "Toàn văn, bảng công thức"
+        }
+      ],
+      "evidence_level": "B"
+    },
+    "set_filter": {
+      "value": "set working hoặc failure, RPE >= 7, reps + RIR <= 10, có weight_kg > 0",
+      "literature": [
+        {
+          "ref_id": "reynolds2006",
+          "claim": "Không nên dùng quá 10 rep trong phương trình tuyến tính ước lượng 1RM",
+          "locator": "Abstract"
+        },
+        {
+          "ref_id": "halperin2022",
+          "claim": "Người tập đoán thiếu khoảng 0,95 rep; đoán tốt hơn khi gần thất bại",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "A"
+    },
+    "reference": {
+      "value": "Trung vị e1RM của tối đa 5 buổi gần nhất cùng bài trong 28 ngày trước; cần ít nhất 3 buổi",
+      "literature": [
+        {
+          "ref_id": "hopkins2000",
+          "claim": "Chênh lệch giữa hai lần đo có độ lệch chuẩn bằng căn 2 lần sai số điển hình",
+          "locator": "Abstract"
+        }
+      ],
+      "evidence_level": "C"
+    },
+    "thresholds": {
+      "value": {
+        "recovered_min_change_pct": -5.0,
+        "recovered_min_change_pct_novice_or_65plus": -8.0,
+        "not_recovered_max_change_pct": -10.0
+      },
+      "literature": [
+        {
+          "ref_id": "grgic2020",
+          "claim": "CV test-retest trung vị của 1RM 4,2%; 3,3% ở người đã tập, 5,5% ở người chưa tập, 5,4% ở người cao tuổi",
+          "locator": "Toàn văn, Results"
+        }
+      ],
+      "evidence_level": "B",
+      "note": "Suy từ CV x căn 2; chưa có nguồn kiểm định ngưỡng ở mức cá nhân."
+    }
+  },
+  "removed_params": {
+    "VOLUME_KG_PER_POINT, MAX_VOLUME_POINTS": {
+      "previous_value": "cộng tối đa 20 điểm theo weighted_volume_kg / 200",
+      "decision": "Bỏ trong heuristic-v2; weighted_volume_kg vẫn nằm trong hợp đồng nhưng không dùng khi tính",
+      "literature": [
+        {
+          "ref_id": "pareja-blanco2019",
+          "claim": "Squat 60% 1RM mất 40% tốc độ vẫn chỉ đạt 93-98% ở 48 giờ, trong khi 80% 1RM mất 20% đã về khoảng 100%: mức tạ nhẹ chưa chắc hồi nhanh hơn",
+          "locator": "Toàn văn, Results"
+        },
+        {
+          "ref_id": "helland2020",
+          "claim": "Cùng công đồng tâm, buổi 5x5RM cần hồi phục lâu hơn buổi công suất",
+          "locator": "Toàn văn, Results"
+        }
+      ],
+      "evidence_level": "B",
+      "note": "Không nguồn nào xác nhận tổng tải (kg x rep) dự báo số giờ hồi phục; kg tuyệt đối làm người khoẻ hơn bị tính mệt hơn."
+    }
+  },
+  "base_recovery_hours_meaning": {
+    "value": "Số giờ tới khi hồi phục hoàn toàn sau buổi gần thất bại (RPE 9,5-10), khoảng 4 set, 6-10 rep mỗi set, người đã quen bài (m = 1)",
+    "literature": [
+      {
+        "ref_id": "acsm2009",
+        "claim": "Tần suất 2-3, 3-4, 4-5 buổi/tuần cho người mới, trung cấp, nâng cao; không nêu số giờ nghỉ cho từng nhóm cơ",
+        "locator": "Abstract"
+      }
+    ],
+    "evidence_level": "B",
+    "note": "Chọn buổi gần thất bại làm mốc vì đó là nơi có số liệu đo trực tiếp. Câu 'nghỉ 48 giờ cho cùng nhóm cơ' hay gán cho ACSM chưa kiểm chứng được."
+  }
+}
