@@ -38,6 +38,7 @@ Không thêm hay đổi endpoint. `POST /api/v1/workout-sessions/{id}/predict-re
   - `backend/app/crud/recovery.py`: `_SESSION_LOADS_SELECT` lấy thêm `previous_trained_at`; `list_session_muscle_loads` nhận thêm `trained_at`;
   - `backend/app/schemas/recovery.py`: `MuscleLoadSchema` thêm `previous_trained_at: AwareDatetime | None = None`;
   - `backend/app/services/recovery_service.py`: truyền `trained_at` cho crud.
+  - `backend/tests/integration/test_workout_routine_api.py`: WRT-15 đổi `recovery_pct` theo đường cong mũ (ngực 2 → 5, tay sau 50 → 82; trạng thái giữ nguyên); WRT-19 đổi `base_recovery_hours` ngực 60 → 48 và so payload với view trừ `previous_trained_at`. `workout-routine.md` sửa cùng lúc.
 - **Tài liệu**: `docs/database/data-dictionary.md` sinh lại sau khi upgrade; `docs/database/design-overview.md` mục phục hồi nhắc view mới.
 
 ## 3. Ngoài phạm vi

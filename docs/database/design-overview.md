@@ -152,9 +152,10 @@ Tài khoản đăng nhập thật do DevOps tạo và gán vào nhóm (`CREATE R
 
 | Bước | Dữ liệu |
 |---|---|
-| Heatmap phục hồi | `training.v_muscle_recovery_status` (ready / recovering / fatigued theo % thời gian nghỉ) |
+| Heatmap phục hồi | `training.v_muscle_recovery_status` (ready / recovering / fatigued); % hồi phục theo đường cong mũ `training.fn_recovery_pct` (migration `0003_recovery_base_v2`) |
 | Ghi nhận buổi tập, Volume | `workout_sessions` → `session_exercises` → `exercise_sets`; volume tính ở `v_set_metrics` / `v_session_summary` |
-| AI dự đoán phục hồi | Đầu vào `v_session_muscle_load` (+ lịch sử, `muscle_soreness_reports`) → đầu ra `recovery_predictions` |
+| AI dự đoán phục hồi | Đầu vào `v_session_muscle_load` + `catalog.muscle_groups.base_recovery_hours` + lần tập gần nhất của từng nhóm cơ (`previous_trained_at`) → đầu ra `recovery_predictions`. Nguồn tham số: `shared/constants/recovery-provenance.json` |
+| Nhãn cá nhân hoá phục hồi | `training.v_recovery_performance_observations`: e1RM hiệu chỉnh RIR của buổi sau so với trung vị các buổi trước (`recovered` / `uncertain` / `not_recovered`), kèm % hồi phục model đã dự đoán tại buổi đó |
 | Cảnh báo khi xếp lịch nhóm cơ chưa hồi phục | App đối chiếu buổi trong `scheduled_workouts` với Heatmap; user vẫn xác nhận thì ghi `recovery_warning_ack_at` |
 | Báo cáo phục hồi dài hạn | Lịch sử `recovery_predictions` ⨝ `workout_sessions` |
 

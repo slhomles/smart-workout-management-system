@@ -128,7 +128,7 @@ lines AS (
                                      replace(coalesce(obj_description(p.oid, 'pg_proc'), ''), '|', '\|')),
                               E'\n' ORDER BY n.nspname, p.proname)
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname IN ('util', 'catalog', 'analytics') AND p.prokind = 'f'
+            WHERE n.nspname IN ('util', 'catalog', 'training', 'analytics') AND p.prokind = 'f'
               AND p.prorettype <> 'trigger'::regtype)
 )
 SELECT line FROM lines ORDER BY s, t, p, q;
