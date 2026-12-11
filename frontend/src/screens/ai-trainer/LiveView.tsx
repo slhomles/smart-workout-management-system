@@ -1,15 +1,19 @@
 // Camera phủ toàn màn và lớp phủ theo giai đoạn (spec fe-ai-trainer §2.2 "aligning", "tracking", "summary",
 // "Bỏ kết quả"; §4: nút tròn mờ "Quay lại", "Đổi camera" ở trên, trong vùng an toàn).
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PoseCamera } from '@/screens/ai-trainer/camera';
 import { spacing, useTheme } from '@/styles/theme';
+import type { PoseFrame } from '@/types/ai-trainer';
 import type { ExerciseMistake } from '@/types/exercise-wiki';
 
 import { AiSummary } from './AiSummary';
 import { AligningOverlay } from './AligningOverlay';
+import type { PoseDelegateControl } from './camera/usePoseDelegate';
 import { ConfirmDiscard } from './ConfirmDiscard';
+import type { EngineProfileConfig } from './engine-profile';
 import { RoundIconButton } from './RoundIconButton';
 import { TrackingOverlay } from './TrackingOverlay';
 import type { SessionTarget } from './trainer-access';
@@ -20,6 +24,8 @@ type Props = {
   mistakes: readonly ExerciseMistake[];
   /** Hiệp sẽ ghi (chế độ hiệp); `null` ở chế độ tự do. */
   session: SessionTarget | null;
+  delegate: PoseDelegateControl;
+  engine: Readonly<EngineProfileConfig>;
   onCameraError: (message: string) => void;
   onBack: () => void;
 };
@@ -91,12 +97,39 @@ function TopBar({ flow, onBack }: Pick<Props, 'flow' | 'onBack'>) {
   );
 }
 
-export function LiveView({ flow, mistakes, session, onCameraError, onBack }: Props) {
+export function LiveView({ flow, mistakes, session, delegate, engine, onCameraError, onBack }: Props) {
   const theme = useTheme();
   const leave = leaveActions(flow, onBack);
+  const { handleFrame } = flow;
+  const { reportFirstResult, reportDetectorError } = delegate;
+
+  const handlePose = useCallback(
+    (frame: PoseFrame) => {
+      reportFirstResult();
+      handleFrame(frame);
+    },
+    [reportFirstResult, handleFrame],
+  );
+
+  const handleDetectorError = useCallback(
+    (message: string) => {
+      if (!reportDetectorError()) onCameraError(message);
+    },
+    [reportDetectorError, onCameraError],
+  );
+
   return (
     <View style={[styles.fill, { backgroundColor: theme.background }]}>
-      <PoseCamera facing={flow.facing} isActive={flow.isActive} onPose={flow.handleFrame} onError={onCameraError} />
+      <PoseCamera
+        key={delegate.cameraKey}
+        facing={flow.facing}
+        isActive={flow.isActive}
+        delegate={delegate.delegate}
+        useFormat={engine.useCameraFormat}
+        onPose={handlePose}
+        onError={onCameraError}
+        onDetectorError={handleDetectorError}
+      />
       <PhaseOverlay flow={flow} mistakes={mistakes} session={session} leave={leave} />
       <TopBar flow={flow} onBack={leave.requestBack} />
       {flow.confirm !== null && <ConfirmDiscard onDiscard={leave.discard} onStay={flow.cancelDiscard} />}

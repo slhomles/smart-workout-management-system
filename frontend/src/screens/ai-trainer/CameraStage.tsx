@@ -9,6 +9,8 @@ import { OutlineButton } from '@/screens/workout/WorkoutButtons';
 import { spacing } from '@/styles/theme';
 import type { ExerciseMistake } from '@/types/exercise-wiki';
 
+import type { PoseDelegateControl } from './camera/usePoseDelegate';
+import type { EngineProfileConfig } from './engine-profile';
 import { LiveView } from './LiveView';
 import { RoundIconButton } from './RoundIconButton';
 import type { SessionTarget } from './trainer-access';
@@ -24,6 +26,8 @@ type Props = {
   mistakes: readonly ExerciseMistake[];
   /** Hiệp sẽ ghi (chế độ hiệp); `null` ở chế độ tự do. */
   session: SessionTarget | null;
+  delegate: PoseDelegateControl;
+  engine: Readonly<EngineProfileConfig>;
   onBack: () => void;
 };
 
@@ -64,7 +68,7 @@ function CameraWebUnsupported({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function CameraStage({ flow, mistakes, session, onBack }: Props) {
+export function CameraStage({ flow, mistakes, session, delegate, engine, onBack }: Props) {
   const access = useCameraAccess();
   const [hasCameraError, setHasCameraError] = useState(false);
   const isGranted = access.status === 'granted';
@@ -92,8 +96,17 @@ export function CameraStage({ flow, mistakes, session, onBack }: Props) {
       </Screen>
     );
   }
+  if (!delegate.isReady) return <LoadingView />;
   return (
-    <LiveView flow={flow} mistakes={mistakes} session={session} onCameraError={handleCameraError} onBack={onBack} />
+    <LiveView
+      flow={flow}
+      mistakes={mistakes}
+      session={session}
+      delegate={delegate}
+      engine={engine}
+      onCameraError={handleCameraError}
+      onBack={onBack}
+    />
   );
 }
 
