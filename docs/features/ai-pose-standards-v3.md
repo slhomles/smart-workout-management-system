@@ -241,7 +241,7 @@ tương ứng, làm căn cứ cho `SIDE_VIEW_MAX_RATIO = 0.55` của app (`front
 | SQUAT | `front_bent` | `goblet-squat` / `GOBLET_TORSO_LEAN` | max `tilt:hip-shoulder:vertical` | `greater` |
 | Lunges | `not_low_enough` | `walking-lunge` / `rep` | min của góc gối nhỏ hơn hai bên | `greater` |
 | Plank | `arched_back` | `plank` / `PLANK_HIP_SAG` | min góc `angle:shoulder-hip-ankle` | `less` |
-| Plank | `hunch_back` | `plank` / `PLANK_HIP_PIKE` (gần đúng) | max `tilt:hip-shoulder:horizontal` | `greater` |
+| Plank | `hunch_back` | `plank` / `PLANK_HIP_PIKE` (gần đúng) | max `tilt:shoulder-hip:horizontal` (đúng đoạn `segment` của luật) | `greater` |
 
   `feet_too_wide`, `knees_inward`, `knee_passes_toe` không có check góc nghiêng tương ứng → ghi `uncovered` trong bảng đề xuất.
   CI 95% của AUC bootstrap theo người tập (`stats.bootstrap_ci`, cụm = `subject_id`). Tập test (người `Vidit`) **không** được dùng ở

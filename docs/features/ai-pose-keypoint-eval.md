@@ -231,8 +231,9 @@ Mỗi test gắn `@pytest.mark.tc("<ID>")`. `mediapipe` và `ultralytics` đư�
 
 1. Đánh giá **đúng model đang chạy**: file `.task` là bản ghim trong CI (`float16/1`, SHA-256 `5134a3aa…11b1` cho Full, xem
    `frontend/assets/models/README.md`). Runner không tự tải file; đường dẫn truyền qua `--task`.
-2. Chênh lệch runtime (app Android dùng `tasks-vision` 0.10.26, Python dùng `mediapipe` 0.10.14 trong `requirements-ml.txt`) là
-   một mối đe doạ tính hợp lệ, ghi trong tài liệu nghiên cứu; agent không xử lý.
+2. Chênh lệch runtime (app Android dùng `tasks-vision` 0.10.26; môi trường đánh giá Python 3.12 dùng `mediapipe` 0.10.30, vì bản
+   0.10.14 ghim trong `requirements-ml.txt` không có cho Python 3.12) là một mối đe doạ tính hợp lệ, ghi trong tài liệu nghiên cứu;
+   agent không xử lý. `model_id` và `run-manifest.json` ghi đúng phiên bản thực tế lúc chạy.
 3. Chuẩn hoá theo thân theo quy ước FLIC/LSP (đường chéo vai–hông), lấy max hai đường chéo để ổn định khi quay ngang; chuẩn hoá theo
    bbox theo quy ước thường dùng với Penn Action. Báo cả hai. PDJ (§2.3) chép đúng định nghĩa của model card BlazePose GHUM 3D
    ("predicted visibility for it matches ground truth and the absolute 2D Euclidean error … normalized by the 2D torso diameter
