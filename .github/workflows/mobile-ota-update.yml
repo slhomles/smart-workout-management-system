@@ -9,6 +9,7 @@ on:
       - "frontend/metro.config.js"
       - "frontend/babel.config.js"
       - "shared/constants/pose-rules.json"
+      - "shared/constants/pose-rules-provenance.json"
   workflow_dispatch:
     inputs:
       channel:
