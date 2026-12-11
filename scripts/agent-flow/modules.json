@@ -882,6 +882,53 @@
       "notes": "Spec viết sẵn: docs/features/fe-workout-cards-pro.md. Tham chiếu docs/ui-refs/pro-dark/02-fitai-workouts.jpg và 03-skulpt-overview.jpg. Nâng cấp SectionCard, PlanCardPro, MyPlansSection, PlanTemplatesSection, TodayScheduleSection và WeekStrip gọn sắc nét với viền mảnh, nút hành động viền mảnh và metadata pill; giữ nguyên thứ tự section UIP-11 và toàn bộ test fe-workout-* cũ. allow_core_changes: no, allow_new_dependencies: no.",
       "status": "done",
       "done_note": "Đã merge vào main trước ngày 11/12/2026 (đối chiếu nhánh bằng git branch --merged). Đánh dấu khi đăng ký đợt Chỉnh tư thế v3 để bot xét depends_on đúng và không chạy lại."
+    },
+    "ai-pose-eval-data": {
+      "title": "AI dữ liệu công khai cho đánh giá tư thế (registry, adapter Penn Action/COCO, contract)",
+      "target": "ai-services",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [],
+      "notes": "Spec viết sẵn: docs/features/ai-pose-eval-data.md. Đợt Chỉnh tư thế v3 (plan: đánh giá độ chính xác mô hình khớp bằng dữ liệu công khai, dựng bộ tiêu chuẩn bài tập, cải tiến). Agent không có mạng, không có dữ liệu thật: mọi test dùng fixture tổng hợp và model giả; chạy thật là bước thủ công ghi ở §6 của spec. Không import scipy/cv2/ultralytics/torch/mediapipe/matplotlib ở cấp module. Package app/eval/pose_data/: bộ khớp SW12 (C1), bản ghi GT sw-gt/v1 (C2), registry datasets/public/manifest.json có SHA-256, giải nén an toàn, validator chuỗi landmark (C4) và kết quả replay (C5) kèm file ví dụ trong shared/eval-contracts/. allow_core_changes: no, allow_new_dependencies: yes (chỉ thêm scipy==1.13.1 vào requirements-ml.txt)."
+    },
+    "ai-pose-keypoint-eval": {
+      "title": "AI đánh giá độ chính xác khớp và sai số góc (E1, E2, E4)",
+      "target": "ai-services",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "ai-pose-eval-data"
+      ],
+      "notes": "Spec viết sẵn: docs/features/ai-pose-keypoint-eval.md. Đợt Chỉnh tư thế v3 (plan: đánh giá độ chính xác mô hình khớp bằng dữ liệu công khai, dựng bộ tiêu chuẩn bài tập, cải tiến). Agent không có mạng, không có dữ liệu thật: mọi test dùng fixture tổng hợp và model giả; chạy thật là bước thủ công ghi ở §6 của spec. Không import scipy/cv2/ultralytics/torch/mediapipe/matplotlib ở cấp module. Package app/eval/pose_accuracy/: runner BlazePose (đúng file .task ghim) và YOLO (đúng estimator worker), PCK/NME, sai số góc theo phép đo của luật + Bland-Altman, bootstrap theo video, metrics.json (C7), run-manifest.json (C8). allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "ai-pose-finetune": {
+      "title": "AI fine-tune YOLOv8-Pose (xuất dữ liệu, train.py, job Vertex AI, nạp trọng số)",
+      "target": "ai-services",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "ai-pose-eval-data",
+        "ai-pose-keypoint-eval"
+      ],
+      "notes": "Spec viết sẵn: docs/features/ai-pose-finetune.md. Đợt Chỉnh tư thế v3 (plan: đánh giá độ chính xác mô hình khớp bằng dữ liệu công khai, dựng bộ tiêu chuẩn bài tập, cải tiến). Agent không có mạng, không có dữ liệu thật: mọi test dùng fixture tổng hợp và model giả; chạy thật là bước thủ công ghi ở §6 của spec. Không import scipy/cv2/ultralytics/torch/mediapipe/matplotlib ở cấp module. Package app/eval/finetune/ (xuất YOLO-pose từ Penn train, train.py độc lập, cấu hình job Vertex AI có scheduling.timeout, model card) và worker nạp MODELS_DIR/pose/best.pt, ghim PREDICT_PARAMS, model_version theo sha256. Không gọi gcloud/mạng. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "ai-pose-standards-v3": {
+      "title": "AI bộ tiêu chuẩn bài tập v3 (provenance, margin_deg, E3, E6, thẻ luật)",
+      "target": "ai-services",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "ai-pose-keypoint-eval"
+      ],
+      "notes": "Spec viết sẵn: docs/features/ai-pose-standards-v3.md. Đợt Chỉnh tư thế v3 (plan: đánh giá độ chính xác mô hình khớp bằng dữ liệu công khai, dựng bộ tiêu chuẩn bài tập, cải tiến). Agent không có mạng, không có dữ liệu thật: mọi test dùng fixture tổng hợp và model giả; chạy thật là bước thủ công ghi ở §6 của spec. Không import scipy/cv2/ultralytics/torch/mediapipe/matplotlib ở cấp module. Package app/eval/standards/ (adapter EC3D an toàn, provenance C6, mô phỏng góc camera E3, hiệu chỉnh E6, thẻ luật) và margin_deg trong engine Python (rules_schema, form_check, analyzer). Sinh và commit shared/constants/pose-rules-provenance.json, shared/eval-contracts/margin-cases.v1.json. KHÔNG đổi ngưỡng trong pose-rules.json. allow_core_changes: no, allow_new_dependencies: no."
     }
   }
 }
