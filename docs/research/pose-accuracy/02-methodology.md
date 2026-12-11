@@ -112,7 +112,7 @@ Mức này được tính tự động từ các trường có thật trong file
 | Mối đe doạ | Ảnh hưởng | Cách giảm hoặc cách báo |
 |---|---|---|
 | Dữ liệu công khai khác điều kiện thật (camera điện thoại, phòng tập, góc đặt máy) | Số đo có thể lạc quan hơn thực tế | E4 thêm nhiễu và giảm độ phân giải; ghi rõ là giới hạn; đề xuất thu dữ liệu thật có đồng ý ở hướng phát triển |
-| Runtime khác nhau: app Android chạy `tasks-vision` 0.10.26, đánh giá trên máy tính dùng `mediapipe` 0.10.14 | Kết quả có thể lệch nhẹ dù cùng file model | Dùng đúng file `.task` app đóng gói (SHA-256 ghim); đo tốc độ trên điện thoại thật bằng màn hiển thị số đo |
+| Runtime khác nhau: app Android chạy `tasks-vision` 0.10.26, đánh giá trên máy tính dùng `mediapipe` 0.10.30 (Python 3.12; bản 0.10.14 ghim trong `requirements-ml.txt` chỉ có cho Python ≤ 3.11) | Kết quả có thể lệch nhẹ dù cùng file model | Dùng đúng file `.task` app đóng gói (SHA-256 ghim); đo tốc độ trên điện thoại thật bằng màn hiển thị số đo |
 | File nhãn Penn Action không ghi fps | Thời gian (ms) của chuỗi Penn là ước lượng | Giả định 30 fps, ghi vào hồ sơ mỗi lần chạy; thời gian không ảnh hưởng chỉ số khớp |
 | Nhãn khớp bị che của Penn Action là ước lượng của người gán | PCK có thể bị lệch nếu chấm cả khớp bị che | Mặc định chỉ chấm khớp thấy rõ |
 | EC3D: tư thế 3D đã được tác giả chuẩn hoá độ dài xương; cách đánh số nhãn là suy luận từ bài báo | Góc vẫn đúng nhưng đơn vị khoảng cách không có nghĩa; nhãn có thể bị hiểu sai | Chỉ dùng góc và tỉ lệ; ghi rõ cách suy luận nhãn ở 01; loại nhãn không có trong bài báo |

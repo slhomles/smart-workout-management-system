@@ -82,6 +82,17 @@
 - **Sửa phát sinh:** bảng ROC trong spec M4 ghi `tilt:hip-shoulder:horizontal` cho `PLANK_HIP_PIKE`, trong khi luật đo đoạn
   vai→hông. Đã sửa thành `tilt:shoulder-hip:horizontal` để tra được hồi quy sai số đúng phép đo.
 
+### Môi trường đánh giá trên máy tính
+
+- Máy chạy đánh giá: CPU Intel i5-12400 (12 luồng), RAM 15 GB, không có GPU; Python 3.12.
+- Thư viện: torch 2.4.0 bản CPU, ultralytics 8.2.0, numpy 1.26.4, opencv-python-headless 4.10.0.84.
+- `mediapipe`: bản 0.10.14 ghim trong `requirements-ml.txt` **không cài được trên Python 3.12** (chỉ có từ 0.10.15). Chọn 0.10.30, bản
+  gần nhất với runtime 0.10.26 của app Android. Docker của ai-services dùng Python 3.11 nên bản ghim vẫn chạy ở đó.
+- **Chạy thử:** BlazePose Full (file `.task` đã ghim) trên một khung Penn Action mất khoảng 25 ms trên CPU.
+- **Xác nhận độc lập phát hiện trái/phải:** ở khung chính diện 1660/000041, MediaPipe (theo quy ước giải phẫu) đặt vai trái của người ở
+  bên phải ảnh (x = 251), còn nhãn `left_shoulder` của Penn ở bên trái ảnh (x ≈ 212). Một model khác hẳn cũng cho thấy nhãn Penn bị
+  đảo, khớp với quyết định ở mục trinh sát Penn.
+
 ### Viết spec cho agent flow
 
 Bốn module đầu (`ai-pose-eval-data`, `ai-pose-keypoint-eval`, `ai-pose-finetune`, `ai-pose-standards-v3`) có spec trong
