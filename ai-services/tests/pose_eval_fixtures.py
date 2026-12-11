@@ -1,6 +1,12 @@
 """Fixture tổng hợp dùng chung cho test package `app.eval.pose_data`."""
 
-from typing import Any
+import io
+import stat
+import tarfile
+import zipfile
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any, Literal
 
 import numpy as np
 
@@ -151,3 +157,44 @@ def make_gt_record(
         **specific,
     }
     return parse_gt_record(payload)
+
+
+def make_tar_special(name: str, member_type: bytes, linkname: str = "") -> tarfile.TarInfo:
+    """Tạo `TarInfo` đặc biệt (symlink, hardlink, thiết bị, FIFO) cho test giải nén an toàn."""
+    info = tarfile.TarInfo(name=name)
+    info.type = member_type
+    info.linkname = linkname
+    return info
+
+
+def write_tar(
+    path: Path,
+    files: dict[str, bytes],
+    extra_members: Iterable[tarfile.TarInfo] = (),
+) -> Path:
+    """Ghi archive `.tar.gz`/`.tgz`/`.tar` tổng hợp kèm danh sách `TarInfo` đặc biệt nếu cần."""
+    mode: Literal["w:gz", "w"] = "w:gz" if path.name.lower().endswith((".tar.gz", ".tgz")) else "w"
+    with tarfile.open(path, mode) as handle:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            handle.addfile(info, io.BytesIO(data))
+        for member in extra_members:
+            handle.addfile(member)
+    return path
+
+
+def write_zip(
+    path: Path,
+    files: dict[str, bytes],
+    symlinks: dict[str, str] | None = None,
+) -> Path:
+    """Ghi archive `.zip` tổng hợp, có thể chèn phần tử symlink POSIX qua `external_attr`."""
+    with zipfile.ZipFile(path, "w") as handle:
+        for name, data in files.items():
+            handle.writestr(name, data)
+        for link_name, target in (symlinks or {}).items():
+            info = zipfile.ZipInfo(link_name)
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            handle.writestr(info, target.encode("utf-8"))
+    return path
