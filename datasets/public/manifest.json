@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "datasets": [
+    {
+      "id": "penn_action",
+      "title": "Penn Action Dataset",
+      "homepage": "http://dreamdragon.github.io/PennAction/",
+      "license": "Chỉ dùng cho nghiên cứu; trích dẫn Zhang, Zhu, Derpanis, ICCV 2013. Không phân phối lại dữ liệu.",
+      "citation": "W. Zhang, M. Zhu, K. G. Derpanis. From Actemes to Action: A Strongly-supervised Representation for Detailed Action Understanding. ICCV 2013.",
+      "access": "direct",
+      "accessed": "2026-12-11",
+      "files": [
+        {"name": "Penn_Action.tar.gz", "url": "https://www.cis.upenn.edu/~kostas/Penn_Action.tar.gz", "sha256": "e3e41bd99deb7b3beb9785f78b209de272bb0fa60ff4432ffa88118907a797de", "bytes": 3235203923}
+      ]
+    },
+    {
+      "id": "coco_val2017",
+      "title": "COCO 2017 validation (person keypoints)",
+      "homepage": "https://cocodataset.org/#download",
+      "license": "Annotation: CC BY 4.0. Ảnh: theo điều khoản Flickr của từng ảnh.",
+      "citation": "T.-Y. Lin et al. Microsoft COCO: Common Objects in Context. ECCV 2014.",
+      "access": "direct",
+      "accessed": "2026-12-11",
+      "files": [
+        {"name": "val2017.zip", "url": "http://images.cocodataset.org/zips/val2017.zip", "sha256": "4f7e2ccb2866ec5041993c9cf2a952bbed69647b115d0f74da7ce8f4bef82f05", "bytes": 815585330},
+        {"name": "annotations_trainval2017.zip", "url": "http://images.cocodataset.org/annotations/annotations_trainval2017.zip", "sha256": "113a836d90195ee1f884e704da6304dfaaecff1f023f49b6ca93c4aaae470268", "bytes": 252907541}
+      ]
+    },
+    {
+      "id": "ec3d",
+      "title": "EC3D: Exercise Correction in 3D",
+      "homepage": "https://github.com/Jacoo-Zhao/3D-Pose-Based-Feedback-For-Physical-Exercises",
+      "license": "Dữ liệu công bố kèm bài báo ACCV 2022; dùng cho nghiên cứu, trích dẫn bài báo.",
+      "citation": "Z. Zhao, S. Kiciroglu, H. Vinzant, Y. Cheng, I. Katircioglu, M. Salzmann, P. Fua. 3D Pose Based Feedback for Physical Exercises. ACCV 2022.",
+      "access": "direct",
+      "accessed": "2026-12-11",
+      "files": [
+        {"name": "data_3D.pickle", "url": "https://raw.githubusercontent.com/Jacoo-Zhao/3D-Pose-Based-Feedback-For-Physical-Exercises/master/data/EC3D/data_3D.pickle", "sha256": "a05c8b4f55f2f43637d2d6cbf40722807ea780f47e84090470bd100c927ebbdf", "bytes": 21448352}
+      ]
+    },
+    {
+      "id": "repcount_a",
+      "title": "RepCount-A (TransRAC)",
+      "homepage": "https://svip-lab.github.io/dataset/RepCount_dataset.html",
+      "license": "Dùng cho nghiên cứu học thuật theo điều khoản của nhóm tác giả.",
+      "citation": "H. Hu, S. Dong, Y. Zhao, D. Lian, Z. Li, S. Gao. TransRAC: Encoding Multi-scale Temporal Correlation with Transformers for Repetitive Action Counting. CVPR 2022.",
+      "access": "drive",
+      "accessed": "2026-12-11",
+      "files": []
+    }
+  ]
+}
