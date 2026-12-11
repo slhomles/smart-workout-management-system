@@ -8,6 +8,7 @@ prompt dạng NDJSON qua `--input-format stream-json`, nạp luật chặn lện
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,27 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 AGY_SETTINGS = HERE / "agy-settings.json"
 AGY_SETTINGS_READONLY = HERE / "agy-settings-readonly.json"
+IMPLEMENTER_ROLE = "implementer"
+IMPLEMENTER_EFFORT = "high"
+NON_IMPLEMENTER_EFFORT = "xhigh"
+
+
+@dataclass(frozen=True)
+class AgyCmdConfig:
+    """Tham số dựng lệnh `agy` (gom thành object để giữ hàm <= 4 tham số)."""
+
+    binary: str
+    model: str | None = None
+    effort: str | None = None
+    add_dirs: tuple[Path, ...] = ()
+    read_only: bool = False
+
+
+def effort_for_role(role: str, override: str | None = None) -> str:
+    """Chỉ vai `implementer` dùng `high`; mọi vai trò khác (orchestrator, spec-writer, integrator...) dùng `xhigh`."""
+    if override:
+        return override
+    return IMPLEMENTER_EFFORT if role.strip().lower() == IMPLEMENTER_ROLE else NON_IMPLEMENTER_EFFORT
 
 
 def load_role_prompt(repo: Path, role: str) -> str:
@@ -141,20 +163,22 @@ def build_agy_env(account_home: Path | None, cwd: Path | None = None) -> dict[st
     return env
 
 
-def build_agy_cmd(binary: str, model: str | None, add_dirs: list[Path], read_only: bool) -> list[str]:
+def build_agy_cmd(cfg: AgyCmdConfig) -> list[str]:
     """Tạo lệnh gọi Antigravity CLI (`agy`) chế độ headless `stream-json`."""
-    settings_file = AGY_SETTINGS_READONLY if read_only else AGY_SETTINGS
+    settings_file = AGY_SETTINGS_READONLY if cfg.read_only else AGY_SETTINGS
     cmd = [
-        binary,
+        cfg.binary,
         "--input-format", "stream-json",
         "--output-format", "stream-json",
-        "--mode", "plan" if read_only else "auto",
+        "--mode", "plan" if cfg.read_only else "auto",
         "--disable-slash-commands",
         "--settings", str(settings_file),
     ]
-    if model:
-        cmd += ["--model", model]
-    for d in add_dirs:
+    if cfg.model:
+        cmd += ["--model", cfg.model]
+    if cfg.effort:
+        cmd += ["--effort", cfg.effort]
+    for d in cfg.add_dirs:
         cmd += ["--add-dir", str(d)]
     return cmd
 

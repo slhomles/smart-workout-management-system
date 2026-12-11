@@ -396,3 +396,54 @@ def test_agy_settings_allows_safe_shell_utils_and_keeps_dangerous_denies() -> No
         assert rule in allow
     for rule in ("command(git commit)", "command(git push)", "command(rm -rf)", "command(gh)", "read_url(*)"):
         assert rule in deny
+
+
+@pytest.mark.parametrize(
+    ("role", "expected_effort"),
+    [
+        ("implementer", "high"),
+        ("IMPLEMENTER", "high"),
+        ("orchestrator", "xhigh"),
+        ("spec-writer", "xhigh"),
+        ("integrator", "xhigh"),
+        ("verifier", "xhigh"),
+    ],
+)
+def test_agy_effort_high_only_for_implementer_and_xhigh_for_other_roles(
+    tmp_path: Path, monkeypatch, role: str, expected_effort: str,
+) -> None:
+    home_dir = tmp_path / "accounts" / "gemini-1"
+    home_dir.mkdir(parents=True)
+    acc = Account("gemini-1", "gemini", home_dir)
+    monkeypatch.setattr(cli_adapters, "find_cli", lambda _p: "/usr/local/bin/agy")
+    captured: dict = {}
+    ok_stream = json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "ok"}})
+
+    def run_ok(cmd, _o, _e, _s):
+        captured["cmd"] = cmd
+        return 0, False, ok_stream, ""
+
+    monkeypatch.setattr(cli_adapters, "_run_cli", run_ok)
+    cli_adapters.call_gemini(acc, CallOptions(role=role, prompt="x", cwd=tmp_path), REPO_ROOT)
+    idx = captured["cmd"].index("--effort")
+    assert captured["cmd"][idx:idx + 2] == ["--effort", expected_effort]
+
+
+def test_agy_explicit_effort_overrides_role_default(tmp_path: Path, monkeypatch) -> None:
+    home_dir = tmp_path / "accounts" / "gemini-1"
+    home_dir.mkdir(parents=True)
+    acc = Account("gemini-1", "gemini", home_dir)
+    monkeypatch.setattr(cli_adapters, "find_cli", lambda _p: "/usr/local/bin/agy")
+    captured: dict = {}
+    ok_stream = json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "ok"}})
+
+    def run_ok(cmd, _o, _e, _s):
+        captured["cmd"] = cmd
+        return 0, False, ok_stream, ""
+
+    monkeypatch.setattr(cli_adapters, "_run_cli", run_ok)
+    cli_adapters.call_gemini(
+        acc, CallOptions(role="implementer", prompt="x", cwd=tmp_path, gemini_effort="medium"), REPO_ROOT,
+    )
+    idx = captured["cmd"].index("--effort")
+    assert captured["cmd"][idx:idx + 2] == ["--effort", "medium"]
