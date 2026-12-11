@@ -101,9 +101,12 @@ SELECT l.muscle_group_id, l.direct_sets, l.effective_sets, l.total_reps, l.weigh
        (SELECT max(p.ended_at)
         FROM training.v_session_muscle_load p
         WHERE p.user_id = l.user_id AND p.muscle_group_id = l.muscle_group_id
-          AND p.session_id <> l.session_id AND p.ended_at < :trained_at) AS previous_trained_at
+          AND p.session_id <> l.session_id AND p.ended_at < :trained_at) AS previous_trained_at,
+       coalesce(pf.personal_factor, 1.00)::float AS personal_factor
 FROM training.v_session_muscle_load l
 JOIN catalog.muscle_groups mg ON mg.id = l.muscle_group_id
+LEFT JOIN training.v_recovery_personal_factors pf
+       ON pf.user_id = l.user_id AND pf.muscle_group_id = l.muscle_group_id
 WHERE l.session_id = :session_id
 ORDER BY l.muscle_group_id
 """
@@ -124,14 +127,20 @@ async def list_session_muscle_loads(db: AsyncSession, session_id: uuid.UUID, tra
     """Tải theo nhóm cơ của một buổi (view training.v_session_muscle_load), sắp `muscle_group_id ASC`.
 
     `previous_trained_at`: lần gần nhất trước `trained_at` user tập nhóm cơ đó ở buổi khác (NULL nếu chưa có),
-    để AI nhận ra nhóm cơ chưa quen bài (spec be-recovery-base-v2 §6 ý 1).
+    để AI nhận ra nhóm cơ chưa quen bài (spec be-recovery-base-v2 §6 ý 1). `personal_factor`: hệ số cá nhân của
+    view training.v_recovery_personal_factors, chưa có dòng thì 1,0 (spec be-recovery-personalization §6 ý 3).
     """
     rows = await db.execute(text(_SESSION_LOADS_SELECT), {"session_id": session_id, "trained_at": trained_at})
     return list(rows.mappings().all())
 
 
-async def upsert_predictions(db: AsyncSession, session_id: uuid.UUID, output: RecoveryPredictionOutput) -> None:
+async def upsert_predictions(
+    db: AsyncSession, session_id: uuid.UUID, output: RecoveryPredictionOutput, personal_factors: dict[int, float]
+) -> None:
     """Ghi các dự đoán của một buổi cho `output.model_version`; chạy lại cùng phiên bản thì ghi đè. Không commit.
+
+    `personal_factors`: hệ số đã gửi AI theo `muscle_group_id`, lưu cùng dự đoán để quy về model nền khi tính
+    bằng chứng cá nhân hoá (spec be-recovery-personalization §6 ý 4).
 
     `muscle_group_id` trong `output` phải không trùng (service kiểm tra): một câu INSERT nhiều dòng
     không được cập nhật cùng một khoá hai lần.
@@ -146,6 +155,7 @@ async def upsert_predictions(db: AsyncSession, session_id: uuid.UUID, output: Re
                 "model_version": output.model_version,
                 "fatigue_score": prediction.fatigue_score,
                 "recovered_at": prediction.recovered_at,
+                "personal_factor": personal_factors.get(prediction.muscle_group_id),
             }
             for prediction in output.predictions
         ]
@@ -156,6 +166,7 @@ async def upsert_predictions(db: AsyncSession, session_id: uuid.UUID, output: Re
             set_={
                 "fatigue_score": stmt.excluded.fatigue_score,
                 "recovered_at": stmt.excluded.recovered_at,
+                "personal_factor": stmt.excluded.personal_factor,
                 "predicted_at": func.now(),
             },
         )
