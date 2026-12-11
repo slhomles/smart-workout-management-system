@@ -1,0 +1,209 @@
+{
+  "angles": [],
+  "condition": "clean",
+  "dataset": "coco_val2017",
+  "detection_rate": {
+    "hi": 0.9962,
+    "lo": 0.99,
+    "value": 0.9937
+  },
+  "latency_ms": {
+    "mean": 24.8881,
+    "n": 2380,
+    "p50": 22.8642,
+    "p95": 39.682,
+    "warmup_excluded": 10
+  },
+  "model_id": "yolov8n-pose@8.2.0+c6fa93dd1ee4",
+  "n_excluded_torso": 94,
+  "n_flipped_frames": 80,
+  "n_frames": 2390,
+  "n_videos": 2390,
+  "nme": {
+    "bbox": {
+      "hi": 0.0783,
+      "lo": 0.0704,
+      "value": 0.0744
+    },
+    "torso": {
+      "hi": 0.186,
+      "lo": 0.1682,
+      "value": 0.1769
+    }
+  },
+  "nme_per_joint": {
+    "torso": {
+      "left_ankle": 0.3536,
+      "left_elbow": 0.1497,
+      "left_hip": 0.1527,
+      "left_knee": 0.2347,
+      "left_shoulder": 0.1045,
+      "left_wrist": 0.1681,
+      "right_ankle": 0.3213,
+      "right_elbow": 0.13,
+      "right_hip": 0.1451,
+      "right_knee": 0.2279,
+      "right_shoulder": 0.1009,
+      "right_wrist": 0.1635
+    }
+  },
+  "pck": {
+    "bbox": {
+      "0.05": {
+        "hi": 0.7256,
+        "lo": 0.7046,
+        "value": 0.715
+      },
+      "0.1": {
+        "hi": 0.8825,
+        "lo": 0.865,
+        "value": 0.8733
+      },
+      "0.2": {
+        "hi": 0.9364,
+        "lo": 0.9236,
+        "value": 0.9299
+      }
+    },
+    "torso": {
+      "0.05": {
+        "hi": 0.3197,
+        "lo": 0.3019,
+        "value": 0.311
+      },
+      "0.1": {
+        "hi": 0.6317,
+        "lo": 0.6093,
+        "value": 0.6208
+      },
+      "0.2": {
+        "hi": 0.8506,
+        "lo": 0.8319,
+        "value": 0.8419
+      }
+    }
+  },
+  "pck_detected": {
+    "bbox": {
+      "0.05": {
+        "hi": 0.7299,
+        "lo": 0.7079,
+        "value": 0.719
+      },
+      "0.1": {
+        "hi": 0.8862,
+        "lo": 0.8696,
+        "value": 0.8781
+      },
+      "0.2": {
+        "hi": 0.9407,
+        "lo": 0.9287,
+        "value": 0.9351
+      }
+    },
+    "torso": {
+      "0.05": {
+        "hi": 0.3217,
+        "lo": 0.3035,
+        "value": 0.3126
+      },
+      "0.1": {
+        "hi": 0.6348,
+        "lo": 0.6125,
+        "value": 0.6241
+      },
+      "0.2": {
+        "hi": 0.8547,
+        "lo": 0.8367,
+        "value": 0.8464
+      }
+    }
+  },
+  "pck_fliptol": {
+    "bbox": {
+      "0.05": {
+        "hi": 0.7286,
+        "lo": 0.7083,
+        "value": 0.7186
+      },
+      "0.1": {
+        "hi": 0.8858,
+        "lo": 0.8695,
+        "value": 0.8773
+      },
+      "0.2": {
+        "hi": 0.9388,
+        "lo": 0.9261,
+        "value": 0.9325
+      }
+    },
+    "torso": {
+      "0.05": {
+        "hi": 0.3206,
+        "lo": 0.3031,
+        "value": 0.312
+      },
+      "0.1": {
+        "hi": 0.6345,
+        "lo": 0.6127,
+        "value": 0.6239
+      },
+      "0.2": {
+        "hi": 0.8551,
+        "lo": 0.8374,
+        "value": 0.8469
+      }
+    }
+  },
+  "pck_per_joint": {
+    "bbox": {
+      "0.2": {
+        "left_ankle": 0.8735,
+        "left_elbow": 0.9325,
+        "left_hip": 0.9571,
+        "left_knee": 0.9079,
+        "left_shoulder": 0.9642,
+        "left_wrist": 0.9096,
+        "right_ankle": 0.8827,
+        "right_elbow": 0.9442,
+        "right_hip": 0.9499,
+        "right_knee": 0.9047,
+        "right_shoulder": 0.9662,
+        "right_wrist": 0.9182
+      }
+    },
+    "torso": {
+      "0.2": {
+        "left_ankle": 0.7387,
+        "left_elbow": 0.8738,
+        "left_hip": 0.8436,
+        "left_knee": 0.7716,
+        "left_shoulder": 0.9191,
+        "left_wrist": 0.8496,
+        "right_ankle": 0.7487,
+        "right_elbow": 0.8753,
+        "right_hip": 0.848,
+        "right_knee": 0.7717,
+        "right_shoulder": 0.9228,
+        "right_wrist": 0.8422
+      }
+    }
+  },
+  "pdj": {
+    "hi": 0.7622,
+    "lo": 0.7407,
+    "value": 0.7516
+  },
+  "protocol": "gt_crop",
+  "schema": "sw-metrics/v1",
+  "split": "val",
+  "strata": [
+    {
+      "action": "coco_person",
+      "insufficient": false,
+      "n_videos": 2390,
+      "pck_torso_02": 0.8419,
+      "view": null
+    }
+  ]
+}
