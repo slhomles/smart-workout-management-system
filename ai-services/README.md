@@ -106,6 +106,23 @@ Lệnh `convert-penn` cần `scipy` (đã có trong `requirements-ml.txt`). Mã 
 
 Các file ví dụ hợp lệ cho contract chuỗi landmark (C4) và kết quả replay (C5) nằm tại `shared/eval-contracts/`.
 
+## Đánh giá độ chính xác khớp
+
+Bộ công cụ đánh giá độ chính xác khớp (PCK, PDJ, NME), sai số góc (MAE, RMSE, Bland–Altman), độ bền dưới nhiễu (E4) và độ trễ suy luận trên dữ liệu GT công khai (chi tiết trong `docs/features/ai-pose-keypoint-eval.md`). Chạy từ `ai-services/`, truyền thư mục dữ liệu ngoài repo qua `--data-dir <đường dẫn>` hoặc biến môi trường `AI_EVAL_PUBLIC_DATA_DIR`:
+
+```powershell
+cd ai-services
+# 1) Chạy dự đoán (ghi C3 vào <data_dir>/runs/<run_id>/pred-*.jsonl)
+.venv\Scripts\python -m app.eval.pose_accuracy predict --data-dir <duong-dan-ngoai-repo> --dataset penn_action --split test --fitness-only --stride 4 --runner blazepose --variant full --mode video --task <duong-dan>/pose_landmarker_full.task --condition clean --protocol full_frame --run-id 20261213-e1-base
+.venv\Scripts\python -m app.eval.pose_accuracy predict --data-dir <duong-dan-ngoai-repo> --dataset penn_action --split test --fitness-only --stride 4 --runner yolo --weights <duong-dan>/yolov8n-pose.pt --condition clean --protocol full_frame --run-id 20261213-e1-base
+# 2) Chấm chỉ số và xuất báo cáo (metrics-*.json, pck_per_joint.csv, angles.csv, summary.md, run-manifest.json, PNG khi có matplotlib)
+.venv\Scripts\python -m app.eval.pose_accuracy score --data-dir <duong-dan-ngoai-repo> --run-id 20261213-e1-base --out ../docs/research/pose-accuracy/results/20261213-e1-base --n-boot 1000 --seed 0
+# 3) So sánh cặp hai file dự đoán C3 theo cụm video/ảnh (pck_torso@0.2 | pck_bbox@0.2 | nme_torso)
+.venv\Scripts\python -m app.eval.pose_accuracy compare --data-dir <duong-dan-ngoai-repo> --a <file-pred-a.jsonl> --b <file-pred-b.jsonl> --metric pck_torso@0.2 --out compare.json --seed 0
+```
+
+Chạy `predict` với model thật cần `requirements-ml.txt`; khi thiếu `matplotlib`, lệnh `score` tự bỏ bước vẽ PNG và ghi chú trong `summary.md`. Mã thoát: `0` thành công; `1` dữ liệu sai contract (`EvalContractError`); `2` lỗi cấu hình hoặc thiếu thư viện (`EvalConfigError`, `EvalDependencyError`).
+
 ## Model dự kiến
 
 | Module | Model | Ghi chú |
