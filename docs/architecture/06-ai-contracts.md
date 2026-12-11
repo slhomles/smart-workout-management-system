@@ -69,6 +69,7 @@ Request: `RecoveryPredictionInput` trong `backend/app/schemas/recovery.py`.
 | `avg_rpe` | Key bắt buộc; `null` hoặc số thực 1–10 |
 | `base_recovery_hours` | Số nguyên 12–168 (`ck_muscle_groups_recovery_hours`) |
 | `previous_trained_at` | **Tuỳ chọn** (thêm ngày 11/12/2026). Lần gần nhất trước buổi này user tập nhóm cơ đó; có múi giờ, không muộn hơn `trained_at`. `null` hoặc vắng mặt nghĩa là chưa có lịch sử |
+| `personal_factor` | **Tuỳ chọn** (thêm ngày 11/12/2026). Hệ số phục hồi cá nhân của user với nhóm cơ đó, backend học từ nhãn hiệu suất (`be-recovery-personalization`). Số thực hữu hạn 0,5–2,0, không nhận `null`; vắng mặt thì là 1,0. AI nhân số giờ hồi phục với hệ số này, không đổi `fatigue_score` |
 
 Response `200`: `RecoveryPredictionOutput`.
 
@@ -88,7 +89,7 @@ Response `200`: `RecoveryPredictionOutput`.
 | `fatigue_score` | Số thực trong [0, 100] (CHECK `ck_recovery_predictions_fatigue`) |
 | `recovered_at` | Có múi giờ, `>= trained_at` |
 
-`muscle_loads` rỗng thì trả `predictions: []`. Thuật toán `heuristic-v2` do module `ai-recovery-base-v2` định nghĩa trong spec, căn cứ tham số ở `shared/constants/recovery-provenance.json`. Thuật toán PHẢI tất định, tức cùng input thì cùng output, để test được. Hồ sơ người dùng (tuổi, giới, trình độ) không nằm trong hợp đồng vì tài liệu cho hệ số 1,0 (`docs/research/recovery/`).
+`muscle_loads` rỗng thì trả `predictions: []`. Thuật toán `heuristic-v2` do module `ai-recovery-base-v2` định nghĩa trong spec, căn cứ tham số ở `shared/constants/recovery-provenance.json`. Thuật toán PHẢI tất định, tức cùng input thì cùng output, để test được. Hồ sơ người dùng (tuổi, giới, trình độ) không nằm trong hợp đồng vì tài liệu cho hệ số 1,0 (`docs/research/recovery/`). Cá nhân hoá theo dữ liệu từng người đi qua `personal_factor` (spec `ai-recovery-personalization`), `model_version` vẫn là `heuristic-v2`.
 
 ### 2.4. `POST /equipment-recognition/classify`
 

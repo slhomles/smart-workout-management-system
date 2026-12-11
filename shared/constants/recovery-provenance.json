@@ -305,6 +305,15 @@
       "doi": null,
       "url": "https://arxiv.org/pdf/2603.17495",
       "read": "TV"
+    },
+    "hecksteden2017": {
+      "authors": "Hecksteden A, Pitsch W, Julian R, Pfeiffer M, Kellmann M, Ferrauti A, Meyer T",
+      "year": 2017,
+      "title": "A New Method to Individualize Monitoring of Muscle Recovery in Athletes",
+      "venue": "Int J Sports Physiol Perform 12(9):1137-1142",
+      "doi": "10.1123/ijspp.2016-0120",
+      "url": "https://europepmc.org/article/MED/27967274",
+      "read": "AB"
     }
   },
   "params": {
@@ -890,5 +899,86 @@
     ],
     "evidence_level": "B",
     "note": "Chọn buổi gần thất bại làm mốc vì đó là nơi có số liệu đo trực tiếp. Câu 'nghỉ 48 giờ cho cùng nhóm cơ' hay gán cho ACSM chưa kiểm chứng được."
+  },
+  "personalization": {
+    "where": "SQL: training.v_recovery_muscle_evidence, training.v_recovery_personal_factors (migration 0004); ai-services nhân số giờ hồi phục với personal_factor",
+    "method": {
+      "value": "k = exp(tổng y / (PRIOR_PSEUDO_COUNT + n)) cho mỗi user × nhóm cơ; nhãn tiên nghiệm co k về 1,0 (mức chung)",
+      "unit": "công thức",
+      "meaning": "Hệ số cá nhân k nhân vào số giờ hồi phục của model nền; dữ liệu ít thì k gần 1, dữ liệu nhiều thì k theo bằng chứng riêng",
+      "literature": [
+        {
+          "ref_id": "hecksteden2017",
+          "claim": "Kết hợp phân bố tiên nghiệm của 883 vận động viên với số đo lặp lại của từng người (cách tiếp cận Bayes như Athlete Biological Passport) cho tỷ lệ phân loại sai hồi phục/chưa hồi phục thấp hơn ngưỡng chung của nhóm với CK",
+          "locator": "Abstract, Methods và Results"
+        }
+      ],
+      "evidence_level": "B",
+      "note": "Hướng tiếp cận (kết hợp mức chung với dữ liệu riêng) có nguồn; công thức co về 1 bằng nhãn ảo và các hằng số bên dưới là lựa chọn thiết kế (mức C)."
+    },
+    "params": {
+      "PRIOR_PSEUDO_COUNT": {
+        "value": 5,
+        "unit": "nhãn ảo",
+        "meaning": "Số nhãn ảo có y = 0 cộng vào mẫu số, co k về 1,0",
+        "literature": [],
+        "evidence_level": "C",
+        "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+      },
+      "MAX_EVIDENCE": {
+        "value": 20,
+        "unit": "nhãn",
+        "meaning": "Chỉ dùng tối đa 20 nhãn gần nhất của mỗi user × nhóm cơ",
+        "literature": [],
+        "evidence_level": "C",
+        "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+      },
+      "WINDOW_DAYS": {
+        "value": 180,
+        "unit": "ngày",
+        "meaning": "Chỉ dùng nhãn trong 180 ngày gần nhất, vì khả năng hồi phục đổi theo thời gian tập",
+        "literature": [],
+        "evidence_level": "C",
+        "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+      },
+      "MIN_EVIDENCE": {
+        "value": 3,
+        "unit": "nhãn",
+        "meaning": "Cần ít nhất 3 nhãn (recovered/not_recovered) thì mới dùng k khác 1,0",
+        "literature": [],
+        "evidence_level": "C",
+        "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+      },
+      "FACTOR_MIN": {
+        "value": 0.67,
+        "unit": "hệ số",
+        "meaning": "Chặn dưới của k và của exp(y) từng nhãn",
+        "literature": [],
+        "evidence_level": "C",
+        "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+      },
+      "FACTOR_MAX": {
+        "value": 1.5,
+        "unit": "hệ số",
+        "meaning": "Chặn trên của k và của exp(y) từng nhãn",
+        "literature": [],
+        "evidence_level": "C",
+        "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+      },
+      "NOT_RECOVERED_MULTIPLIER": {
+        "value": 1.2,
+        "unit": "hệ số",
+        "meaning": "Nhãn not_recovered chỉ cho biết thời gian thật dài hơn r; dùng 1,2 × r làm ước lượng",
+        "literature": [],
+        "evidence_level": "C",
+        "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+      }
+    },
+    "evidence_rule": {
+      "value": "r = giờ từ buổi được dự đoán tới buổi sau / (giờ dự đoán / personal_factor đã dùng). recovered và r < 1: y = ln(clamp(r)); not_recovered và r >= 1: y = ln(clamp(1,2 × r)); recovered với r >= 1 hoặc not_recovered với r < 1: y = 0 (khớp model nền); uncertain hoặc không có nhãn: bỏ qua",
+      "literature": [],
+      "evidence_level": "C",
+      "note": "Lựa chọn thiết kế, nhóm duyệt ngày 11/12/2026; chưa có nghiên cứu đo độ chênh thời gian hồi phục giữa từng người để làm căn cứ."
+    }
   }
 }

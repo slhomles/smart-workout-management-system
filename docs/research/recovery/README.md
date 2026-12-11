@@ -49,6 +49,7 @@ Ghi chú nghiên cứu viết bằng tiếng Anh, giữ nguyên trích dẫn g�
 - Đường cong phần trăm hồi phục chuyển từ đường thẳng sang **hàm mũ bão hoà**, vẫn đạt 100% đúng tại `recovered_at`.
 - Tuổi, giới, kinh nghiệm giữ hệ số 1,0. Hồ sơ chỉ dùng ở ngưỡng nhãn hiệu suất (người mới tập hoặc từ 65 tuổi có độ dao động đo lớn hơn).
 - Nhãn cá nhân hoá: e1RM hiệu chỉnh RIR so với trung vị vài buổi trước cùng bài; sụt ít hơn 5% là đã hồi phục, sụt từ 10% là chưa hồi phục.
+- **Cá nhân hoá (đợt 2, duyệt 11/12/2026)**: mỗi user × nhóm cơ có hệ số `k` nhân vào số giờ hồi phục. Nhãn hiệu suất cho biết model nền dự đoán dài hay ngắn so với thực tế của người đó; `k = exp(tổng bằng chứng / (5 + n))` co về 1,0 khi ít dữ liệu. Hướng kết hợp mức chung với dữ liệu riêng theo Hecksteden 2017 (phân loại hồi phục cá nhân hoá sai ít hơn ngưỡng chung của nhóm). Không tìm được nghiên cứu đo độ chênh thời gian hồi phục giữa từng người, nên mọi hằng số (5 nhãn ảo, 20 nhãn, 180 ngày, tối thiểu 3 nhãn, chặn 0,67–1,5) là mức C. Chi tiết: provenance mục `personalization`, spec [`be-recovery-personalization.md`](../../features/be-recovery-personalization.md).
 
 Công thức và bảng đầy đủ: [01-literature-review.md](01-literature-review.md) mục "Bảng quyết định"; đặc tả cài đặt: [`docs/features/ai-recovery-base-v2.md`](../../features/ai-recovery-base-v2.md).
 
@@ -57,6 +58,7 @@ Công thức và bảng đầy đủ: [01-literature-review.md](01-literature-re
 - Mẫu nghiên cứu nhỏ (thường 9–24 người), chủ yếu nam trẻ đã tập, bài squat, bench press, leg press và curl.
 - Không có nghiên cứu nào đo riêng thời gian hồi phục của lưng xô, cơ thang, vai, cẳng tay, bụng, lưng dưới, đùi trong, bắp chân.
 - Nhiều nguồn chỉ đọc được abstract. Công thức Epley và Brzycki chỉ đọc được qua nguồn thứ cấp.
+- Chưa có nghiên cứu nào cho độ lớn chênh lệch thời gian hồi phục giữa từng người; các nghiên cứu chỉ ghi định tính "biến thiên giữa các cá nhân lớn". Giới hạn của hệ số cá nhân `k` vì thế là lựa chọn thiết kế.
 - Mọi tham số mức C là lựa chọn thiết kế. Báo cáo đồ án phải trình bày bản nền là **heuristic có căn cứ**, không phải mô hình đã kiểm định.
 
 ## 6. Khi sửa tham số
