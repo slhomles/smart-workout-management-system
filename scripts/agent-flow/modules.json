@@ -929,6 +929,44 @@
         "ai-pose-keypoint-eval"
       ],
       "notes": "Spec viết sẵn: docs/features/ai-pose-standards-v3.md. Đợt Chỉnh tư thế v3 (plan: đánh giá độ chính xác mô hình khớp bằng dữ liệu công khai, dựng bộ tiêu chuẩn bài tập, cải tiến). Agent không có mạng, không có dữ liệu thật: mọi test dùng fixture tổng hợp và model giả; chạy thật là bước thủ công ghi ở §6 của spec. Không import scipy/cv2/ultralytics/torch/mediapipe/matplotlib ở cấp module. Package app/eval/standards/ (adapter EC3D an toàn, provenance C6, mô phỏng góc camera E3, hiệu chỉnh E6, thẻ luật) và margin_deg trong engine Python (rules_schema, form_check, analyzer). Sinh và commit shared/constants/pose-rules-provenance.json, shared/eval-contracts/margin-cases.v1.json. KHÔNG đổi ngưỡng trong pose-rules.json. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-pose-engine-v3": {
+      "title": "FE engine tư thế v3 (margin_deg, replay C4→C5, tách render, GPU tự lùi CPU, HUD hiệu năng)",
+      "target": "frontend",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member2",
+      "depends_on": [
+        "ai-pose-eval-data",
+        "ai-pose-standards-v3"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-pose-engine-v3.md. Đợt Chỉnh tư thế v3. Agent không có dữ liệu thật: mọi test dùng dữ liệu tổng hợp; chạy thật là bước thủ công ở §6 của spec. margin_deg cùng câu chữ với bản Python (đọc shared/eval-contracts/margin-cases.v1.json); replay đúng engine app qua jest.replay.config.js riêng (không sửa jest.config.js); profile legacy/v3 và HUD perf=1 để đo trước/sau cùng bản build. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "fe-ai-trainer-ux-v3": {
+      "title": "FE trải nghiệm AI chỉnh tư thế v3 (giọng nói, một lời nhắc mỗi lúc, căn khung bền, plank, Vì sao?)",
+      "target": "frontend",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member2",
+      "depends_on": [
+        "fe-pose-engine-v3"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-ai-trainer-ux-v3.md. Đợt Chỉnh tư thế v3. Agent không có dữ liệu thật: mọi test dùng dữ liệu tổng hợp; chạy thật là bước thủ công ở §6 của spec. Thêm expo-speech, expo-keep-awake bằng npx expo install và tăng app.json version 0.2.0 -> 0.3.0 trong cùng module (thư viện native, merge sẽ tự build APK 0.3.0). allow_core_changes: no, allow_new_dependencies: yes (chỉ 2 gói này)."
+    },
+    "ai-pose-rep-form-eval": {
+      "title": "AI đánh giá đếm rep và bắt lỗi form (E7, E8, độ khớp app-worker, tốc độ worker)",
+      "target": "ai-services",
+      "feature": 5,
+      "routes": [],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "ai-pose-keypoint-eval",
+        "ai-pose-standards-v3"
+      ],
+      "notes": "Spec viết sẵn: docs/features/ai-pose-rep-form-eval.md. Đợt Chỉnh tư thế v3. Agent không có dữ liệu thật: mọi test dùng dữ liệu tổng hợp; chạy thật là bước thủ công ở §6 của spec. Package app/eval/rep_form/: engine Python của worker trên video hoặc C4 ghi C5, so khớp với C5 của app, chấm E8 trên EC3D test, báo nhầm mỗi phút, RepCount-A tuỳ chọn. Đã cắt bộ phân loại học máy. allow_core_changes: no, allow_new_dependencies: no."
     }
   }
 }
