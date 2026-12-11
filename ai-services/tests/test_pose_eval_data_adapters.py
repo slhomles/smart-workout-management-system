@@ -184,6 +184,26 @@ def test_penn_to_records_bbox_fallback_exact_margin_and_degenerate_cases() -> No
 
 
 @pytest.mark.tc("PEDA-05")
+def test_penn_to_records_short_bbox_rows_fall_back_to_joints_and_long_rows_fail() -> None:
+    # Như video 1154 và 1865 của Penn Action: `bbox` thiếu đúng dòng cuối so với `nframes`.
+    mat = make_penn_mat(nframes=3, action="yoga", pose="diagonal", train=1)
+    mat["bbox"] = mat["bbox"][:2]
+    mat["x"][2, 1:] = np.linspace(100.0, 200.0, 12)
+    mat["y"][2, 1:] = np.linspace(50.0, 150.0, 12)
+
+    records = penn_to_records("1154", mat, image_size=(480, 270))
+    assert len(records) == 3
+    assert records[0].bbox_xyxy == (50.0, 30.0, 350.0, 250.0)
+    assert records[2].bbox_xyxy == pytest.approx((90.0, 40.0, 210.0, 160.0))
+
+    too_long = make_penn_mat(nframes=2)
+    too_long["bbox"] = np.vstack([too_long["bbox"], too_long["bbox"][:1]])
+    with pytest.raises(EvalContractError) as exc_long:
+        penn_to_records("1155", too_long)
+    assert exc_long.value.path == "bbox"
+
+
+@pytest.mark.tc("PEDA-05")
 def test_penn_to_records_invalid_train_or_shape_raises_contract_error() -> None:
     bad_train = make_penn_mat(nframes=2, train=0)
     with pytest.raises(EvalContractError) as exc_train:
