@@ -1,0 +1,26 @@
+{
+  "joint_layout": "openpose_body25",
+  "sw12_index": [5, 2, 6, 3, 7, 4, 12, 9, 13, 10, 14, 11],
+  "up_axis": 2,
+  "fps": 30,
+  "labels": {
+    "1": "correct",
+    "2": "feet_too_wide",
+    "3": "knees_inward",
+    "4": "not_low_enough",
+    "5": "front_bent",
+    "6": "knee_passes_toe",
+    "7": "arched_back",
+    "8": "hunch_back"
+  },
+  "excluded_labels": ["10"],
+  "exercise_slug": {
+    "SQUAT": "barbell-back-squat",
+    "Lunges": "walking-lunge",
+    "Plank": "plank"
+  },
+  "split": {
+    "train": ["Hugues", "Isinsu", "Sena"],
+    "test": ["Vidit"]
+  }
+}
