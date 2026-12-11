@@ -1,0 +1,32 @@
+{
+  "schema": "sw-margin-cases/v1",
+  "cases": [
+    {"id": "min-enter-beyond-margin",
+     "check": {"type": "joint_angle", "min_deg": 160, "max_deg": null, "margin_deg": 5},
+     "steps": [{"value": 158, "in_phase": true, "expect_violation": false},
+               {"value": 154, "in_phase": true, "expect_violation": true},
+               {"value": 158, "in_phase": true, "expect_violation": true},
+               {"value": 161, "in_phase": true, "expect_violation": false}]},
+    {"id": "max-tilt-reset-out-of-phase",
+     "check": {"type": "segment_tilt", "min_deg": null, "max_deg": 25, "margin_deg": 5},
+     "steps": [{"value": 29, "in_phase": true, "expect_violation": false},
+               {"value": 31, "in_phase": true, "expect_violation": true},
+               {"value": 31, "in_phase": false, "expect_violation": false},
+               {"value": 27, "in_phase": true, "expect_violation": false}]},
+    {"id": "missing-joints-reset",
+     "check": {"type": "joint_angle", "min_deg": 160, "max_deg": null, "margin_deg": 5},
+     "steps": [{"value": 150, "in_phase": true, "expect_violation": true},
+               {"value": null, "in_phase": true, "expect_violation": false},
+               {"value": 158, "in_phase": true, "expect_violation": false}]},
+    {"id": "zero-margin-equals-plain-threshold",
+     "check": {"type": "joint_angle", "min_deg": 160, "max_deg": null, "margin_deg": 0},
+     "steps": [{"value": 159, "in_phase": true, "expect_violation": true},
+               {"value": 160, "in_phase": true, "expect_violation": false}]},
+    {"id": "max-angle-hysteresis",
+     "check": {"type": "joint_angle", "min_deg": null, "max_deg": 120, "margin_deg": 10},
+     "steps": [{"value": 125, "in_phase": true, "expect_violation": false},
+               {"value": 131, "in_phase": true, "expect_violation": true},
+               {"value": 121, "in_phase": true, "expect_violation": true},
+               {"value": 119, "in_phase": true, "expect_violation": false}]}
+  ]
+}

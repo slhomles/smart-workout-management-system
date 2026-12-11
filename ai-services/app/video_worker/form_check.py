@@ -16,6 +16,7 @@ from app.video_worker.geometry import (
     measure_segment_tilt,
     measure_x_alignment,
 )
+from app.video_worker.margin import is_violation
 from app.video_worker.rules import ExerciseRule, FormCheck
 
 
@@ -36,22 +37,6 @@ class PoseViolation:
     joint: tuple[str, str, str]
     side: str
     measured_angle_deg: float
-
-
-def _is_out_of_range(angle: float, check: FormCheck) -> bool:
-    is_below_min = check.min_deg is not None and angle < check.min_deg
-    is_above_max = check.max_deg is not None and angle > check.max_deg
-    return is_below_min or is_above_max
-
-
-def _is_violated(value: float, check: FormCheck) -> bool:
-    if check.check_type in ("joint_angle", "segment_tilt"):
-        return _is_out_of_range(value, check)
-    if check.check_type == "x_alignment":
-        return check.max_ratio is not None and value > check.max_ratio
-    if check.check_type == "knee_valgus":
-        return check.min_ratio is not None and value < check.min_ratio
-    raise ValueError(f"check_type không hỗ trợ: {check.check_type!r}")
 
 
 def _measure_segment_tilt(check: FormCheck, frame: PoseFrame) -> JointMeasure | None:
@@ -95,8 +80,9 @@ def evaluate_checks(
     phase: str | None,
     measure_fn: Callable[[Sequence[str]], JointMeasure | None],
     frame: PoseFrame | None = None,
+    active_codes: frozenset[str] = frozenset(),
 ) -> list[PoseViolation]:
-    """Đánh giá danh sách luật (4 kiểu v1/v2) bằng hàm đo góc tuỳ chỉnh và khung hình gốc (nếu có)."""
+    """Đánh giá danh sách luật (4 kiểu v1/v2) với cổng biên `margin_deg` theo trạng thái `active_codes`."""
     if phase is None:
         return []
     violations: list[PoseViolation] = []
@@ -104,7 +90,7 @@ def evaluate_checks(
         if phase not in check.phases:
             continue
         measure = _measure_check(check, measure_fn, frame)
-        if measure is not None and _is_violated(measure.angle_deg, check):
+        if measure is not None and is_violation(check, measure.angle_deg, check.mistake_code in active_codes):
             violations.append(
                 PoseViolation(check.mistake_code, check.severity, check.joint, measure.side, measure.angle_deg)
             )
@@ -112,7 +98,11 @@ def evaluate_checks(
 
 
 def check_pose(
-    rule: ExerciseRule, pose: np.ndarray | None, phase: str | None, min_visibility: float
+    rule: ExerciseRule,
+    pose: np.ndarray | None,
+    phase: str | None,
+    min_visibility: float,
+    active_codes: frozenset[str] = frozenset(),
 ) -> list[PoseViolation]:
     """Các vi phạm của khung hình theo đúng thứ tự `rule.checks`; `phase` `None` (chưa vào rep) thì không kiểm."""
     return evaluate_checks(
@@ -120,4 +110,5 @@ def check_pose(
         phase,
         lambda joint: measure_joint(pose, joint, min_visibility),
         PoseFrame(pose, min_visibility),
+        active_codes,
     )
