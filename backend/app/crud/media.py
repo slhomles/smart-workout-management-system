@@ -6,12 +6,16 @@ crud/model của Catalog.
 """
 
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import exists, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import MediaStatus
 from app.models.media import MediaFile, ProgressPhoto
+
+if TYPE_CHECKING:
+    from app.services.storage_service import StoredObject
 
 EXERCISE_REFERENCE = "exercise"
 EQUIPMENT_REFERENCE = "equipment"
@@ -63,6 +67,51 @@ async def is_progress_photo_media_of_user(db: AsyncSession, media_id: uuid.UUID,
         )
     )
     return bool(await db.scalar(stmt))
+
+
+_VIDEO_JOB_OWNER_SQL = text(
+    """
+    SELECT EXISTS (
+        SELECT 1
+        FROM ai.video_analysis_jobs j
+        JOIN ai.v_pose_analysis_details d ON d.pose_analysis_id = j.pose_analysis_id
+        WHERE d.user_id = :user_id
+          AND (j.source_video_media_id = :media_id OR j.result_video_media_id = :media_id)
+    )
+    """
+)
+
+
+async def is_video_job_media_of_user(db: AsyncSession, media_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Media là video gốc hoặc video kết quả của một job phân tích thuộc user (buổi chưa xoá mềm)."""
+    return bool(await db.scalar(_VIDEO_JOB_OWNER_SQL, {"media_id": media_id, "user_id": user_id}))
+
+
+async def insert_user_video(
+    db: AsyncSession,
+    *,
+    media_id: uuid.UUID,
+    user_id: uuid.UUID,
+    stored: "StoredObject",
+    mime_type: str,
+    original_filename: str | None,
+) -> MediaFile:
+    """Đăng ký video người dùng vừa tải lên (`available`); chỉ flush, không commit."""
+    media = MediaFile(
+        id=media_id,
+        uploaded_by_user_id=user_id,
+        storage_provider=stored.provider,
+        bucket=stored.bucket,
+        object_key=stored.object_key,
+        original_filename=original_filename,
+        mime_type=mime_type,
+        size_bytes=stored.size_bytes,
+        checksum_sha256=stored.checksum_sha256,
+        status=MediaStatus.AVAILABLE,
+    )
+    db.add(media)
+    await db.flush()
+    return media
 
 
 async def get_catalog_reference_kinds(db: AsyncSession, media_id: uuid.UUID) -> set[str]:

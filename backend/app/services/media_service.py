@@ -9,10 +9,11 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import NotFoundError, PermissionDeniedError, ServiceUnavailableError
+from app.core.exceptions import DataValidationError, NotFoundError, PermissionDeniedError, ServiceUnavailableError
 from app.crud import media as crud
 from app.models.media import MediaFile
 from app.schemas.base import ErrorDetail
@@ -33,13 +34,37 @@ STORAGE_DOWN_MESSAGE = "Kho lưu trữ media tạm thời không khả dụng"
 SIGNING_FAILED_DETAIL = "Không tạo được đường dẫn tải file từ kho lưu trữ"
 READ_FAILED_DETAIL = "Không đọc được file từ kho lưu trữ"
 FILE_MISSING_MESSAGE = "File media không còn trên kho lưu trữ"
+UPLOAD_FAILED_DETAIL = "Không lưu được file video lên kho lưu trữ"
+MAX_USER_VIDEO_BYTES = 100 * 1024 * 1024
+_MP4_BOX_TYPE = b"ftyp"
+_QT_BRAND = b"qt  "
+
+
+def _invalid_video_file(message: str) -> DataValidationError:
+    return DataValidationError([ErrorDetail(field="file", message=message, code="value_error")])
+
+
+def _detect_video_format(data: bytes) -> tuple[str, str]:
+    """Kiểm magic bytes ISO BMFF (`ftyp`) cho MP4/MOV; trả (mime_type, extension)."""
+    if len(data) < 12 or data[4:8] != _MP4_BOX_TYPE:
+        raise _invalid_video_file("Video phải ở định dạng MP4 hoặc MOV")
+    if data[8:12] == _QT_BRAND:
+        return "video/quicktime", "mov"
+    return "video/mp4", "mp4"
+
+
+def _sanitize_filename(filename: str | None) -> str | None:
+    cleaned = (filename or "").strip()
+    return cleaned[:255] if cleaned else None
 
 
 async def _is_owned_by(db: AsyncSession, media: MediaFile, user_id: uuid.UUID) -> bool:
-    # File watermark/thumbnail do hệ thống sinh có uploaded_by_user_id NULL; chủ sở hữu suy ra từ ảnh tiến độ.
+    # File watermark/thumbnail và video kết quả AI do hệ thống sinh có uploaded_by_user_id NULL.
     if media.uploaded_by_user_id == user_id:
         return True
-    return await crud.is_progress_photo_media_of_user(db, media.id, user_id)
+    if await crud.is_progress_photo_media_of_user(db, media.id, user_id):
+        return True
+    return await crud.is_video_job_media_of_user(db, media.id, user_id)
 
 
 async def _can_read_catalog_media(db: AsyncSession, user_id: uuid.UUID, reference_kinds: set[str]) -> bool:
@@ -92,10 +117,7 @@ async def _build_url(media: MediaFile) -> tuple[str, datetime | None]:
     return f"/api/v1/media/{media.id}/content", None
 
 
-async def get_media(db: AsyncSession, user_id: uuid.UUID, media_id: uuid.UUID) -> MediaResponse:
-    """Metadata của media kèm URL tạm; chỉ ký URL sau khi đã qua phân quyền."""
-    media = await get_accessible_media(db, user_id, media_id)
-    url, url_expires_at = await _build_url(media)
+def _to_response(media: MediaFile, url: str, url_expires_at: datetime | None) -> MediaResponse:
     return MediaResponse(
         id=media.id,
         mime_type=media.mime_type,
@@ -107,6 +129,42 @@ async def get_media(db: AsyncSession, user_id: uuid.UUID, media_id: uuid.UUID) -
         url_expires_at=url_expires_at,
         created_at=media.created_at,
     )
+
+
+async def upload_user_video(db: AsyncSession, user_id: uuid.UUID, upload: UploadFile) -> MediaResponse:
+    """Nhận file video MP4/MOV từ user, lưu kho lưu trữ và đăng ký `media.media_files`."""
+    data = await upload.read(MAX_USER_VIDEO_BYTES + 1)
+    if not data or len(data) > MAX_USER_VIDEO_BYTES:
+        raise _invalid_video_file(f"Video phải từ 1 byte đến {MAX_USER_VIDEO_BYTES // (1024 * 1024)} MiB")
+    mime_type, ext = _detect_video_format(data)
+    media_id = uuid.uuid4()
+    object_key = f"users/{user_id}/ai-videos/{media_id}.{ext}"
+    try:
+        stored = await storage_service.put_object(object_key, data, mime_type)
+    except Exception as exc:
+        logger.exception("media: không lưu được video người dùng media_id=%s", media_id)
+        raise ServiceUnavailableError(
+            STORAGE_DOWN_MESSAGE,
+            [ErrorDetail(field="storage", message=UPLOAD_FAILED_DETAIL, code="down")],
+        ) from exc
+    media = await crud.insert_user_video(
+        db,
+        media_id=media_id,
+        user_id=user_id,
+        stored=stored,
+        mime_type=mime_type,
+        original_filename=_sanitize_filename(upload.filename),
+    )
+    await db.commit()
+    url, url_expires_at = await _build_url(media)
+    return _to_response(media, url, url_expires_at)
+
+
+async def get_media(db: AsyncSession, user_id: uuid.UUID, media_id: uuid.UUID) -> MediaResponse:
+    """Metadata của media kèm URL tạm; chỉ ký URL sau khi đã qua phân quyền."""
+    media = await get_accessible_media(db, user_id, media_id)
+    url, url_expires_at = await _build_url(media)
+    return _to_response(media, url, url_expires_at)
 
 
 async def get_media_content(db: AsyncSession, user_id: uuid.UUID, media_id: uuid.UUID) -> tuple[bytes, str]:
