@@ -129,7 +129,8 @@ def _analyze_video(deps: WorkerDeps, job_id: uuid.UUID, rule: ExerciseRule, tmp:
     try:
         summary, frame_count = _render_video(deps, rule, tmp)
         if frame_count > 0 and summary.measured_frames > 0:
-            return _build_result(summary)
+            model_version = str(getattr(deps.estimator, "model_version", MODEL_VERSION))
+            return _build_result(summary, model_version)
     except VideoDecodeError as exc:
         raise _AnalysisFailed(MSG_DECODE_FAILED) from exc
     except Exception as exc:
@@ -165,11 +166,11 @@ def _render_video(deps: WorkerDeps, rule: ExerciseRule, tmp: Path) -> tuple[Anal
     return analyzer.finish(), frame_count
 
 
-def _build_result(summary: AnalysisSummary) -> VideoJobWorkerResult:
+def _build_result(summary: AnalysisSummary, model_version: str) -> VideoJobWorkerResult:
     """Dựng part `result` gửi backend (không có `result_video_media_id`, backend tự gán)."""
     return VideoJobWorkerResult(
         model_name=MODEL_NAME,
-        model_version=MODEL_VERSION,
+        model_version=model_version,
         overall_score=summary.overall_score,
         correct_form_pct=summary.correct_form_pct,
         feedback_summary=summary.feedback_summary,

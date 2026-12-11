@@ -20,12 +20,11 @@ from typing import Any
 
 import numpy as np
 
-from app.core.config import get_settings
 from app.eval.fetch_samples import DEFAULT_DATASETS_DIR
 from app.eval.noise import IMAGE_NOISE_PRESETS, VIDEO_NOISE_PRESETS, corrupt_image_bytes, corrupt_video
 from app.eval.report import BenchmarkReport, EquipmentEvalRow, ModeMetrics, VideoEvalRow, render_markdown, to_json_dict
 from app.video_worker.analyzer import AnalysisSummary, PoseAnalyzer
-from app.video_worker.pose_model import DEFAULT_WEIGHTS, POSE_WEIGHTS_DIR
+from app.video_worker.pose_model import PREDICT_PARAMS, resolve_pose_weights
 from app.video_worker.rules import ExerciseRule, PoseRules, load_pose_rules
 from app.video_worker.stabilizer import PoseStabilizer
 from app.video_worker.tracker import SubjectTracker
@@ -76,9 +75,8 @@ def _largest_index(boxes: np.ndarray) -> int:
     return int(np.argmax(areas))
 
 
-def _resolve_pose_weights() -> str:
-    local = get_settings().MODELS_DIR / POSE_WEIGHTS_DIR / DEFAULT_WEIGHTS
-    return str(local) if local.is_file() else DEFAULT_WEIGHTS
+# Giữ bí danh nội bộ vì `app.eval.calibrate` import trực tiếp tên này.
+_resolve_pose_weights = resolve_pose_weights
 
 
 def _extract_detections(
@@ -94,7 +92,7 @@ def _extract_detections(
     for idx, frame in enumerate(source.frames()):
         if max_frames > 0 and idx >= max_frames:
             break
-        res = yolo_model.predict(frame, verbose=False)[0]
+        res = yolo_model.predict(frame, **PREDICT_PARAMS)[0]
         if res.keypoints is None:
             detections.append((np.zeros((0, 17, 3), dtype=float), None))
             continue
