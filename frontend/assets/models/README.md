@@ -11,11 +11,16 @@ theo tên, nên file phải nằm trong app trước khi build.
 Nguồn chính thức: trang MediaPipe Pose Landmarker
 <https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker#models>
 
-| Biến thể | Tên file | URL tải |
-|---|---|---|
-| Full (đang dùng) | `pose_landmarker_full.task` | <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task> |
-| Lite | `pose_landmarker_lite.task` | <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task> |
-| Heavy | `pose_landmarker_heavy.task` | <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task> |
+| Biến thể | Tên file | URL tải | SHA-256 |
+|---|---|---|---|
+| Full (đang dùng) | `pose_landmarker_full.task` | <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task> | `5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1` |
+| Lite | `pose_landmarker_lite.task` | <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task> | `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a` |
+| Heavy | `pose_landmarker_heavy.task` | <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task> | `64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b` |
+
+Dùng URL có số phiên bản (`float16/1`), không dùng `float16/latest`. Bản `latest` của Full có cùng hai model `.tflite` bên trong
+nhưng khác thời điểm đóng gói, nên mã băm của file khác và không tái lập được. CI (`android-apk.yml`, `ios-ipa.yml`) tải đúng URL
+Full ở trên và dừng build nếu SHA-256 không khớp, để bản app luôn chứa đúng model đã được đánh giá độ chính xác. Kiểm tra file
+tải tay: `sha256sum pose_landmarker_full.task`.
 
 ## Đặt file
 
