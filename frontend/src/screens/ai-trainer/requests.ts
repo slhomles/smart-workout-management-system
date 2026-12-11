@@ -3,6 +3,8 @@
  * Khớp `CreateExerciseSetRequest` (`workout.py`) và `CreatePoseAnalysisRequest` (`pose_analysis.py`).
  */
 import type {
+  CreateAiHoldSetRequest,
+  CreateAiRepSetRequest,
   CreateAiSetRequest,
   CreatePoseAnalysisRequest,
   DetectedIssue,
@@ -22,13 +24,20 @@ export type PoseAnalysisInput = {
   result: PoseSessionResult;
   mistakes: readonly Pick<ExerciseMistake, 'id' | 'code'>[];
   analyzed_at: string;
+  /** Bài isometric không đếm rep nên gửi `detected_rep_count: null` (spec fe-ai-trainer-ux-v3 §2.5). */
+  isIsometric?: boolean;
 };
 
 /** Không gửi `reps`: server tự điền bằng số phần tử `rep_events` (spec §6 ý 2). */
 export function buildAiSetRequest({ rep_events, weight_kg }: AiSetInput): CreateAiSetRequest {
-  const body: CreateAiSetRequest = { set_type: 'working', source: 'ai_realtime', rep_events };
+  const body: CreateAiRepSetRequest = { set_type: 'working', source: 'ai_realtime', rep_events };
   if (weight_kg !== undefined) body.weight_kg = weight_kg;
   return body;
+}
+
+/** Body tạo hiệp giữ isometric theo thời lượng (spec fe-ai-trainer-ux-v3 §2.5); không gửi `weight_kg` hay `reps`. */
+export function buildAiHoldSetRequest(duration_seconds: number): CreateAiHoldSetRequest {
+  return { set_type: 'working', source: 'ai_realtime', duration_seconds, rep_events: [] };
 }
 
 /** Đổi `mistake_code` sang `mistake_id` của bài; mã bài không có thì bỏ (backend sẽ từ chối id lạ). */
@@ -54,6 +63,7 @@ export function buildPoseAnalysisRequest({
   result,
   mistakes,
   analyzed_at,
+  isIsometric = false,
 }: PoseAnalysisInput): CreatePoseAnalysisRequest {
   if (result.correct_form_pct === null) {
     throw new RangeError('buildPoseAnalysisRequest: correct_form_pct null, không có khung nào được đánh giá');
@@ -63,7 +73,7 @@ export function buildPoseAnalysisRequest({
     model_name: POSE_MODEL_NAME,
     model_version: POSE_MODEL_VERSION,
     correct_form_pct: result.correct_form_pct,
-    detected_rep_count: result.rep_count,
+    detected_rep_count: isIsometric ? null : result.rep_count,
     analyzed_at,
     issues: toIssueInputs(result.issues, mistakes),
   };

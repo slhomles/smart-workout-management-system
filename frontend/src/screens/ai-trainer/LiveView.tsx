@@ -77,6 +77,7 @@ function PhaseOverlay({ flow, mistakes, session, leave, onSharePerf }: OverlayPr
     return (
       <AiSummary
         result={flow.result}
+        holdMs={flow.holdMs}
         mistakes={mistakes}
         session={session}
         onRetry={leave.requestRetry}
@@ -90,6 +91,7 @@ function PhaseOverlay({ flow, mistakes, session, leave, onSharePerf }: OverlayPr
     return (
       <TrackingOverlay
         snapshot={flow.tracking}
+        holdMs={flow.holdMs}
         bannerCode={flow.bannerCode}
         mistakes={mistakes}
         isMirrored={flow.facing === 'front'}

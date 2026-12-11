@@ -8,7 +8,7 @@ import type { DetectedIssue, PoseSessionResult } from '@/types/ai-trainer';
 import type { ExerciseMistake } from '@/types/exercise-wiki';
 import { formatNumber } from '@/utils/format';
 
-import { formatFormPct, formatTempoLine } from './ai-format';
+import { formatFormPct, formatHoldDuration, formatTempoLine } from './ai-format';
 import { mistakeTitle } from './ViolationBanner';
 
 const NO_VALUE = '—';
@@ -26,17 +26,22 @@ const CREATE_SET_MESSAGES: Partial<Record<string, string>> = {
   workout_session_not_found: 'Không tìm thấy buổi tập',
 };
 
-export function summaryStats(result: PoseSessionResult): SummaryStat[] {
+export function summaryStats(result: PoseSessionResult, holdMs: number | null = null): SummaryStat[] {
+  const formStat: SummaryStat = {
+    key: 'form',
+    icon: 'checkmark-circle-outline',
+    prefix: '',
+    value: formatFormPct(result.correct_form_pct),
+    suffix: ' đúng form',
+  };
+  if (holdMs !== null) {
+    // Bài isometric hiển thị thời gian giữ "Giữ m:ss" thay cho số rep và biên độ (spec fe-ai-trainer-ux-v3 §2.5).
+    return [{ key: 'hold', icon: 'time-outline', prefix: 'Giữ ', value: formatHoldDuration(holdMs), suffix: '' }, formStat];
+  }
   const fullRom = result.tempo === null ? NO_VALUE : `${formatNumber(result.tempo.full_rom_pct, 1)} %`;
   return [
     { key: 'reps', icon: 'repeat', prefix: '', value: String(result.rep_count), suffix: ' rep' },
-    {
-      key: 'form',
-      icon: 'checkmark-circle-outline',
-      prefix: '',
-      value: formatFormPct(result.correct_form_pct),
-      suffix: ' đúng form',
-    },
+    formStat,
     { key: 'rom', icon: 'resize-outline', prefix: 'Đủ biên độ ', value: fullRom, suffix: '' },
   ];
 }

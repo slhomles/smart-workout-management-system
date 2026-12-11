@@ -4,7 +4,7 @@
  * Tổng kết (`result`), khung xác nhận "Bỏ kết quả" (`confirm`) và cờ đã lưu hiệp (`isSaved`) cùng nằm trong
  * state để "Tập lại" (về `aligning` với phiên mới) xoá sạch chúng một lần.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Vibration } from 'react-native';
 
 import type { PoseFrame, PoseSessionResult } from '@/types/ai-trainer';
@@ -14,9 +14,10 @@ import { toPixelLandmarks, type ExerciseRule, type Landmark } from '@/utils/pose
 import type { AlignmentState } from './alignment';
 import { NO_FRAME_TIMEOUT_MS } from './constants';
 import { buildSessionOptions, getEngineProfileConfig, type EngineProfile } from './engine-profile';
-import { useTrainerFeedback, type TrainerFeedbackView } from './feedback/useTrainerFeedback';
+import { useTrainerFeedback, type TrainerFeedback, type TrainerFeedbackView } from './feedback/useTrainerFeedback';
 import { recordPublish, shouldPublish, type PublishRecord } from './publish-gate';
 import { createTrainerEngine, INITIAL_ALIGNMENT, type EngineStep, type TrackingSnapshot, type TrainerEngine } from './trainer-engine';
+import { useHoldClock, type HoldClock } from './useHoldClock';
 
 /** Landmark pixel của khung mới nhất ở bước căn khung, để vẽ khung xương trước khi đếm rep. */
 export type AlignPreview = { px: Landmark[]; width: number; height: number };
@@ -47,6 +48,8 @@ export type TrainerFlowState = {
 
 export type TrainerFlow = TrainerFlowState &
   TrainerFeedbackView & {
+    /** Thời lượng giữ (ms) cho bài isometric; `null` cho bài đếm rep (spec fe-ai-trainer-ux-v3 §2.5). */
+    holdMs: number | null;
     /** Góc quay của bài, để `AligningOverlay` chọn câu `wrong_angle` (spec fe-camera-framing §2.3). */
     view: ExerciseRule['view'];
     facing: CameraFacing;
@@ -121,52 +124,80 @@ export type UseTrainerFlowOptions = {
   mistakes?: readonly ExerciseMistake[];
 };
 
-export function useTrainerFlow(rule: ExerciseRule, options?: UseTrainerFlowOptions): TrainerFlow {
-  const profile = options?.profile ?? 'v3';
-  const config = getEngineProfileConfig(profile);
-  const [state, setState] = useState<TrainerFlowState>(INITIAL_STATE);
-  const [facing, setFacing] = useState<CameraFacing>('front');
+type EngineActionsInput = {
+  rule: ExerciseRule;
+  profile: EngineProfile;
+  feedback: Pick<TrainerFeedback, 'handleStep' | 'reset' | 'stopSpeech'>;
+  holdClock: Pick<HoldClock, 'handleStep' | 'reset' | 'freeze'>;
+  setState: Dispatch<SetStateAction<TrainerFlowState>>;
+};
+
+function useEngineActions({ rule, profile, feedback, holdClock, setState }: EngineActionsInput) {
+  const { throttlePublish } = getEngineProfileConfig(profile);
   // `null` ngoài căn chỉnh/tracking: khung về muộn sau "Dừng" bị bỏ qua.
   const engineRef = useRef<TrainerEngine | null>(null);
   const lastPublishRef = useRef<PublishRecord | null>(null);
-  const discard = useDiscardActions(setState);
-  const { handleStep, reset: resetFeedback, stopSpeech, ...feedbackView } = useTrainerFeedback(
-    options?.mistakes ?? EMPTY_MISTAKES,
-  );
+  const { handleStep: handleFeedback, reset: resetFeedback, stopSpeech } = feedback;
+  const { handleStep: handleHold, reset: resetHold, freeze: freezeHold } = holdClock;
 
   const start = useCallback(() => {
     resetFeedback();
+    resetHold();
     setState({ ...INITIAL_STATE, phase: 'camera' });
-  }, [resetFeedback]);
+  }, [resetFeedback, resetHold, setState]);
+
   const restartAligning = useCallback(() => {
     engineRef.current = createTrainerEngine(rule, buildSessionOptions(rule, profile));
     lastPublishRef.current = null;
     resetFeedback();
+    resetHold();
     setState((prev) => ({ ...INITIAL_STATE, phase: 'aligning', alignEpoch: prev.alignEpoch + 1 }));
-  }, [rule, profile, resetFeedback]);
+  }, [rule, profile, resetFeedback, resetHold, setState]);
+
   const handleFrame = useCallback(
     (frame: PoseFrame) => {
       const engine = engineRef.current;
       if (engine === null) return;
       const step = engine.feed(frame);
       for (const ms of step.vibrations) Vibration.vibrate(ms);
-      handleStep(step, frame.t_ms);
-      if (!shouldPublish(lastPublishRef.current, step, frame.t_ms, { throttle: config.throttlePublish })) return;
+      handleFeedback(step, frame.t_ms);
+      handleHold(step, frame.t_ms);
+      if (!shouldPublish(lastPublishRef.current, step, frame.t_ms, { throttle: throttlePublish })) return;
       lastPublishRef.current = recordPublish(step, frame.t_ms);
       setState((prev) => applyStep(prev, step, frame));
     },
-    [config.throttlePublish, handleStep],
+    [throttlePublish, handleFeedback, handleHold, setState],
   );
-  usePoseStallWatch(state, setState);
+
   const stop = useCallback(() => {
     const result = engineRef.current?.finish(Date.now()) ?? null;
     engineRef.current = null;
     lastPublishRef.current = null;
+    freezeHold();
     stopSpeech();
     setState((prev) => ({ ...prev, phase: 'summary', result }));
-  }, [stopSpeech]);
-  const toggleFacing = useCallback(() => setFacing((prev) => (prev === 'front' ? 'back' : 'front')), []);
+  }, [freezeHold, stopSpeech, setState]);
 
+  return { start, restartAligning, handleFrame, stop };
+}
+
+export function useTrainerFlow(rule: ExerciseRule, options?: UseTrainerFlowOptions): TrainerFlow {
+  const profile = options?.profile ?? 'v3';
+  const isIsometric = (rule.mode ?? 'reps') === 'isometric';
+  const [state, setState] = useState<TrainerFlowState>(INITIAL_STATE);
+  const [facing, setFacing] = useState<CameraFacing>('front');
+  const discard = useDiscardActions(setState);
+  const { handleStep, reset, stopSpeech, ...feedbackView } = useTrainerFeedback(options?.mistakes ?? EMPTY_MISTAKES);
+  const holdClock = useHoldClock(isIsometric);
+  const actions = useEngineActions({
+    rule,
+    profile,
+    feedback: { handleStep, reset, stopSpeech },
+    holdClock,
+    setState,
+  });
+  usePoseStallWatch(state, setState);
+  const toggleFacing = useCallback(() => setFacing((prev) => (prev === 'front' ? 'back' : 'front')), []);
   const isActive = state.phase !== 'summary';
-  return { ...state, ...discard, ...feedbackView, view: rule.view, facing, isActive, start, restartAligning, handleFrame, stop, toggleFacing };
+  return { ...state, ...discard, ...feedbackView, ...actions, holdMs: holdClock.holdMs, view: rule.view, facing, isActive, toggleFacing };
 }

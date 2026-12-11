@@ -22,7 +22,7 @@ export type CreatePoseAnalysisRequest = {
   model_name: string;
   model_version: string;
   correct_form_pct: number;
-  detected_rep_count: number;
+  detected_rep_count: number | null;
   analyzed_at: string;
   issues: PostureIssueInput[];
 };
@@ -65,13 +65,25 @@ export type ListPoseAnalysesParams = {
   cursor?: string;
 };
 
-/** Body tạo hiệp từ AI; không có `reps` vì server tự điền theo `rep_events` (spec §6 ý 2). */
-export type CreateAiSetRequest = {
+/** Body tạo hiệp AI cho bài đếm rep; không có `reps` vì server tự điền theo `rep_events` (spec fe-ai-trainer §6 ý 2). */
+export type CreateAiRepSetRequest = {
   set_type: 'working';
   source: 'ai_realtime';
   weight_kg?: number;
   rep_events: RepEvent[];
 };
+
+/** Body tạo hiệp AI cho bài giữ isometric theo thời lượng (spec fe-ai-trainer-ux-v3 §2.5). */
+export type CreateAiHoldSetRequest = {
+  set_type: 'working';
+  source: 'ai_realtime';
+  duration_seconds: number;
+  weight_kg?: never;
+  rep_events: [];
+};
+
+/** Body tạo hiệp từ AI: nhánh đếm rep hoặc nhánh giữ isometric (spec fe-ai-trainer-ux-v3 §2.1, §2.5). */
+export type CreateAiSetRequest = CreateAiRepSetRequest | CreateAiHoldSetRequest;
 
 /** Lỗi phát hiện trên thiết bị, còn theo `mistake_code` trước khi đổi sang `mistake_id`. */
 export type DetectedIssue = {

@@ -9,6 +9,7 @@ import { radius, sizes, spacing, useTheme } from '@/styles/theme';
 import type { ExerciseMistake } from '@/types/exercise-wiki';
 
 import { formatTempoLine } from './ai-format';
+import { HoldTimer } from './HoldTimer';
 import { SkeletonOverlay } from './SkeletonOverlay';
 import type { TrackingSnapshot } from './trainer-engine';
 import { ViolationBanner } from './ViolationBanner';
@@ -18,6 +19,8 @@ const NO_VI_VOICE_MESSAGE = 'Thiết bị chưa có giọng tiếng Việt — v
 
 type Props = {
   snapshot: TrackingSnapshot;
+  /** Thời lượng giữ (ms) với bài isometric; `null`/`undefined` với bài đếm rep (spec fe-ai-trainer-ux-v3 §2.5). */
+  holdMs?: number | null;
   bannerCode: string | null;
   mistakes: readonly ExerciseMistake[];
   isMirrored: boolean;
@@ -63,6 +66,7 @@ function VoiceUnavailableNotice() {
 
 export function TrackingOverlay({
   snapshot,
+  holdMs = null,
   bannerCode,
   mistakes,
   isMirrored,
@@ -87,7 +91,7 @@ export function TrackingOverlay({
         {isMissingViVoice && <VoiceUnavailableNotice />}
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.section }]} pointerEvents="box-none">
-        <RepCounter snapshot={snapshot} />
+        {holdMs !== null ? <HoldTimer holdMs={holdMs} /> : <RepCounter snapshot={snapshot} />}
         <GradientButton label={STOP_LABEL} onPress={onStop} />
       </View>
     </View>

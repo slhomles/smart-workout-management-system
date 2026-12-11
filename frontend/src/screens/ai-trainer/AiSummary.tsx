@@ -22,6 +22,8 @@ const RETRY_LABEL = 'Tập lại';
 
 export type AiSummaryProps = {
   result: PoseSessionResult;
+  /** Thời lượng giữ (ms) cho bài isometric; `null`/`undefined` với bài đếm rep (spec fe-ai-trainer-ux-v3 §2.5). */
+  holdMs?: number | null;
   mistakes: readonly ExerciseMistake[];
   /** Hiệp sẽ ghi (chế độ hiệp); `null` ở chế độ tự do. */
   session: SessionTarget | null;
@@ -45,8 +47,8 @@ function FreeModeActions({ onRetry, onBack }: Pick<AiSummaryProps, 'onRetry' | '
 }
 
 function SummaryContent(props: AiSummaryProps) {
-  const { result, mistakes, session } = props;
-  if (result.rep_count === 0) {
+  const { result, holdMs = null, mistakes, session } = props;
+  if (holdMs === null && result.rep_count === 0) {
     return (
       <View style={styles.block}>
         <AppText variant="itemTitle" align="center">
@@ -59,7 +61,7 @@ function SummaryContent(props: AiSummaryProps) {
   const tempoLine = tempoSummaryLine(result);
   return (
     <>
-      <SummaryStats stats={summaryStats(result)} />
+      <SummaryStats stats={summaryStats(result, holdMs)} />
       {tempoLine !== null && <AppText align="center">{tempoLine}</AppText>}
       <MistakeList tallies={tallyMistakes(result.issues, mistakes)} />
       {session === null ? (
@@ -67,6 +69,7 @@ function SummaryContent(props: AiSummaryProps) {
       ) : (
         <SaveSetPanel
           result={result}
+          holdMs={holdMs}
           session={session}
           mistakes={mistakes}
           onRetry={props.onRetry}
