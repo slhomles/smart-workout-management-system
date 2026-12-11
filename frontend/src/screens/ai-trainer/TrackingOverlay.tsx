@@ -1,5 +1,6 @@
 // Giai đoạn `tracking` (spec fe-ai-trainer §2.2 "Giai đoạn tracking"; §4: số rep cỡ `number` như ảnh mẫu 09, 10,
 // chữ trắng trên dải nền tối mờ từ token; banner lỗi; nút "Dừng" pill cao 56 ở nửa dưới màn).
+import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,15 +10,18 @@ import type { ExerciseMistake } from '@/types/exercise-wiki';
 
 import { formatTempoLine } from './ai-format';
 import { SkeletonOverlay } from './SkeletonOverlay';
-import { bannerCodes, type TrackingSnapshot } from './trainer-engine';
+import type { TrackingSnapshot } from './trainer-engine';
 import { ViolationBanner } from './ViolationBanner';
 
 export const STOP_LABEL = 'Dừng';
+const NO_VI_VOICE_MESSAGE = 'Thiết bị chưa có giọng tiếng Việt — vẫn rung cảnh báo';
 
 type Props = {
   snapshot: TrackingSnapshot;
+  bannerCode: string | null;
   mistakes: readonly ExerciseMistake[];
   isMirrored: boolean;
+  isMissingViVoice?: boolean;
   onStop: () => void;
 };
 
@@ -43,10 +47,32 @@ function RepCounter({ snapshot }: { snapshot: TrackingSnapshot }) {
   );
 }
 
-export function TrackingOverlay({ snapshot, mistakes, isMirrored, onStop }: Props) {
+function VoiceUnavailableNotice() {
+  const theme = useTheme();
+  return (
+    <View style={[styles.notice, { backgroundColor: theme.scrim }]} accessibilityLiveRegion="polite">
+      <View accessible={false} importantForAccessibility="no-hide-descendants">
+        <Ionicons name="information-circle-outline" size={sizes.tabIcon} color={theme.onPrimary} />
+      </View>
+      <AppText variant="meta" color={theme.onPrimary} style={styles.noticeText}>
+        {NO_VI_VOICE_MESSAGE}
+      </AppText>
+    </View>
+  );
+}
+
+export function TrackingOverlay({
+  snapshot,
+  bannerCode,
+  mistakes,
+  isMirrored,
+  isMissingViVoice = false,
+  onStop,
+}: Props) {
   const insets = useSafeAreaInsets();
   // Banner nằm dưới hàng nút tròn (cao `touch`) của `LiveView`; nút "Dừng" trên vùng an toàn đáy.
   const topInset = insets.top + spacing.lg + sizes.touch + spacing.md;
+  const codes = bannerCode !== null ? [bannerCode] : [];
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <SkeletonOverlay
@@ -57,7 +83,8 @@ export function TrackingOverlay({ snapshot, mistakes, isMirrored, onStop }: Prop
         isMirrored={isMirrored}
       />
       <View style={[styles.top, { paddingTop: topInset }]} pointerEvents="none">
-        <ViolationBanner codes={bannerCodes(snapshot)} mistakes={mistakes} />
+        <ViolationBanner codes={codes} mistakes={mistakes} />
+        {isMissingViVoice && <VoiceUnavailableNotice />}
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.section }]} pointerEvents="box-none">
         <RepCounter snapshot={snapshot} />
@@ -68,7 +95,16 @@ export function TrackingOverlay({ snapshot, mistakes, isMirrored, onStop }: Prop
 }
 
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: spacing.lg },
+  top: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: radius.card,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  noticeText: { flex: 1 },
   bottom: { flex: 1, justifyContent: 'flex-end', gap: spacing.lg, paddingHorizontal: spacing.lg },
   strip: { alignSelf: 'center', alignItems: 'center', borderRadius: radius.card, padding: spacing.lg },
   countRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
