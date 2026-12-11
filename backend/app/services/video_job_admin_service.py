@@ -64,6 +64,10 @@ def _validate_query_params(query: VideoJobQueryParams) -> None:
             raise DataValidationError(
                 [ErrorDetail(field="set_id", message="set_id chỉ dùng khi scope=own", code="invalid_filter")]
             )
+        if query.exercise_id is not None:
+            raise DataValidationError(
+                [ErrorDetail(field="exercise_id", message="exercise_id chỉ dùng khi scope=own", code="invalid_filter")]
+            )
         return
     _validate_own_query(query)
 
@@ -104,6 +108,7 @@ async def list_jobs_by_scope(
     own_query = VideoJobListQuery(
         status=query.status,
         set_id=query.set_id,
+        exercise_id=query.exercise_id,
         limit=query.limit,
         cursor=query.cursor,
     )

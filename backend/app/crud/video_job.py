@@ -6,13 +6,14 @@ Ngữ cảnh hiệp/buổi/bài lấy từ view `ai.v_pose_analysis_details` (đ
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.ai import PoseAnalysis, VideoAnalysisJob
+from app.models.ai import PoseAnalysis, PostureIssue, VideoAnalysisJob
 from app.models.enums import AnalysisMode
 from app.schemas.video_job import VideoJobListQuery
 
@@ -148,6 +149,9 @@ async def list_jobs(
     if query.set_id is not None:
         sql += " AND d.set_id = :set_id"
         params["set_id"] = query.set_id
+    if query.exercise_id is not None:
+        sql += " AND d.exercise_id = :exercise_id"
+        params["exercise_id"] = query.exercise_id
     if after is not None:
         # So sánh cả tuple: các job tạo trong cùng transaction có thể trùng created_at.
         sql += " AND (j.created_at, j.id) < (:after_created_at, :after_id)"
@@ -187,3 +191,52 @@ async def insert_system_video(db: AsyncSession, stored: "StoredObject") -> uuid.
         "checksum_sha256": stored.checksum_sha256,
     }
     return (await db.execute(text(_INSERT_SYSTEM_VIDEO_SQL), params)).scalar_one()
+
+
+_ANALYSIS_EXERCISE_SQL = """
+SELECT se.exercise_id
+FROM ai.pose_analyses pa
+JOIN training.exercise_sets es ON es.id = pa.set_id
+JOIN training.session_exercises se ON se.id = es.session_exercise_id
+WHERE pa.id = :analysis_id
+"""
+
+_POSTURE_ISSUES_DETAIL_SQL = """
+SELECT pi.id, pi.mistake_id, m.code AS mistake_code, m.title AS mistake_title,
+       m.correction_cue, pi.rep_no, pi.offset_ms, pi.frame_index, pi.severity, pi.measured_angle_deg
+FROM ai.posture_issues pi
+JOIN catalog.exercise_mistakes m ON m.id = pi.mistake_id
+WHERE pi.pose_analysis_id = :analysis_id
+ORDER BY pi.offset_ms, pi.id
+"""
+
+
+async def get_exercise_id_for_analysis(db: AsyncSession, analysis_id: uuid.UUID) -> int | None:
+    """ID bài tập của một `pose_analysis`; None nếu không tìm thấy."""
+    return await db.scalar(text(_ANALYSIS_EXERCISE_SQL), {"analysis_id": analysis_id})
+
+
+async def map_mistake_codes(db: AsyncSession, exercise_id: int, codes: Sequence[str]) -> dict[str, int]:
+    """Ánh xạ `code → id` trong `catalog.exercise_mistakes` của đúng bài `exercise_id`."""
+    unique_codes = list(dict.fromkeys(codes))
+    if not unique_codes:
+        return {}
+    sql = "SELECT code, id FROM catalog.exercise_mistakes WHERE exercise_id = :exercise_id AND code = ANY(:codes)"
+    rows = await db.execute(text(sql), {"exercise_id": exercise_id, "codes": unique_codes})
+    return {row["code"]: row["id"] for row in rows.mappings().all()}
+
+
+async def replace_posture_issues(
+    db: AsyncSession, analysis_id: uuid.UUID, issues: Sequence[PostureIssue]
+) -> None:
+    """Thay toàn bộ lỗi tư thế của một `pose_analysis` (an toàn khi retry); không commit."""
+    await db.execute(delete(PostureIssue).where(PostureIssue.pose_analysis_id == analysis_id))
+    if issues:
+        db.add_all(issues)
+    await db.flush()
+
+
+async def list_posture_issues_detail(db: AsyncSession, analysis_id: uuid.UUID) -> list[Any]:
+    """Danh sách lỗi tư thế kèm tên lỗi và gợi ý khắc phục, sắp theo thời điểm."""
+    rows = await db.execute(text(_POSTURE_ISSUES_DETAIL_SQL), {"analysis_id": analysis_id})
+    return list(rows.mappings().all())

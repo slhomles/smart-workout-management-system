@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.dependencies import CurrentUser, get_current_user, require_permission
 from app.schemas.base import ERROR_RESPONSES, Page
-from app.schemas.video_job import CreateVideoJobRequest, VideoJobResponse
+from app.schemas.video_job import CreateVideoJobRequest, VideoJobDetailResponse, VideoJobResponse
 from app.schemas.video_job_admin import AdminVideoJobResponse, VideoJobQueryParams
 from app.services import video_job_admin_service, video_job_service
 
@@ -53,7 +53,7 @@ async def create_job(
     summary="Danh sách job phân tích video (mới nhất trước)",
     description=(
         "Quyền: `ai:use` khi bỏ `scope` hoặc `scope=own` (chỉ trả job của chính mình dạng "
-        "`Page[VideoJobResponse]`, hỗ trợ lọc `status`, `set_id`); `ai_job:read` khi `scope=all` "
+        "`Page[VideoJobResponse]`, hỗ trợ lọc `status`, `set_id`, `exercise_id`); `ai_job:read` khi `scope=all` "
         "(trả job của mọi user còn hoạt động dạng `Page[AdminVideoJobResponse]` không kèm media/URL, "
         "hỗ trợ lọc `status`, `created_from`, `created_to`). Sắp `(created_at DESC, id DESC)`, "
         "phân trang cursor `limit` (1..100, mặc định 20) + `cursor`. Tham số sai/xung đột `scope` "
@@ -67,6 +67,26 @@ async def list_jobs(
 ) -> Page[VideoJobResponse] | Page[AdminVideoJobResponse]:
     """Danh sách job video theo `scope` (`own` của user; `all` quản trị), phân trang cursor."""
     return await video_job_admin_service.list_jobs_by_scope(db, current.id, query)
+
+
+@router.get(
+    "/{job_id}",
+    response_model=VideoJobDetailResponse,
+    status_code=200,
+    responses=ERROR_RESPONSES,
+    summary="Chi tiết job phân tích video kèm tempo từng rep và lỗi tư thế",
+    description=(
+        "Quyền: `ai:use`. Chỉ trả job thuộc buổi chưa xoá mềm của chính user, kèm `tempo` trung bình, "
+        "`rep_events` từng rep và `posture_issues` theo thời gian. Không tồn tại hoặc của người khác → 404 `not_found`."
+    ),
+)
+async def get_job_detail(
+    job_id: uuid.UUID,
+    current: CurrentUser = Depends(AI_USE),
+    db: AsyncSession = Depends(get_db),
+) -> VideoJobDetailResponse:
+    """Chi tiết một job phân tích video kèm bảng tempo và lỗi tư thế."""
+    return await video_job_service.get_job_detail(db, current.id, job_id)
 
 
 @router.post(

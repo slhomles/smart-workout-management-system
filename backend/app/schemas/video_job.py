@@ -5,12 +5,15 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.enums import JobStatus
-from app.schemas.workout import RepEventInput
+from app.models.enums import IssueSeverity, JobStatus
+from app.schemas.workout import RepEventInput, RepEventResponse, SetTempoSchema
 
 BIGINT_MAX = 9223372036854775807
+INT_MAX = 2147483647
+SMALLINT_MAX = 32767
+MAX_POSTURE_ISSUES = 500
 _SAMPLE_JOB_ID = "8f0c2a4e-6b1d-4c3a-9e57-2d4b6f8a1c03"
 _SAMPLE_POSE_ANALYSIS_ID = "3b9e1f70-52c4-4d8a-a6e2-7c1f0b5d9e48"
 _SAMPLE_SESSION_ID = "c41d7e2a-9f35-4b60-8e1c-5a2d3f4b6c71"
@@ -19,10 +22,17 @@ _SAMPLE_RESULT_VIDEO_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 
 
 class CreateVideoJobRequest(BaseModel):
-    """Gửi video của một hiệp để AI phân tích bất đồng bộ."""
+    """Gửi video để AI phân tích: gắn vào `set_id` có sẵn hoặc tạo nhanh theo `exercise_id`."""
 
-    set_id: int = Field(..., gt=0, le=BIGINT_MAX, description="Hiệp tập của chính user (training.exercise_sets.id)")
+    set_id: int | None = Field(None, gt=0, le=BIGINT_MAX, description="Hiệp tập của chính user (training.exercise_sets.id)")
+    exercise_id: int | None = Field(None, gt=0, le=INT_MAX, description="Bài tập hỗ trợ AI (tạo buổi/hiệp nhanh khi upload độc lập)")
     source_video_media_id: uuid.UUID = Field(..., description="Video gốc đã upload (media.media_files.id)")
+
+    @model_validator(mode="after")
+    def _exactly_one_target(self) -> "CreateVideoJobRequest":
+        if (self.set_id is None) == (self.exercise_id is None):
+            raise ValueError("Phải truyền đúng một trong hai trường set_id hoặc exercise_id")
+        return self
 
     model_config = ConfigDict(
         json_schema_extra={"example": {"set_id": 1024, "source_video_media_id": _SAMPLE_SOURCE_VIDEO_ID}}
@@ -34,6 +44,7 @@ class VideoJobListQuery(BaseModel):
 
     status: JobStatus | None = None
     set_id: int | None = None
+    exercise_id: int | None = None
     limit: int = 20
     cursor: str | None = None
 
@@ -90,6 +101,17 @@ class ClaimedVideoJobResponse(BaseModel):
     )
 
 
+class WorkerPostureIssue(BaseModel):
+    """Một lỗi tư thế worker phát hiện theo mã lỗi bài tập (khớp `ai-services` `WorkerPostureIssue`)."""
+
+    mistake_code: str = Field(..., min_length=1, max_length=64)
+    rep_no: int | None = Field(None, ge=1, le=SMALLINT_MAX)
+    offset_ms: int = Field(..., ge=0, le=INT_MAX)
+    frame_index: int | None = Field(None, ge=0, le=INT_MAX)
+    severity: IssueSeverity = IssueSeverity.WARNING
+    measured_angle_deg: float | None = Field(None, ge=0, le=360)
+
+
 class VideoJobWorkerResult(BaseModel):
     """Kết quả phân tích worker gửi trong part `result` (chưa có video kết quả, backend tự lưu)."""
 
@@ -99,6 +121,7 @@ class VideoJobWorkerResult(BaseModel):
     correct_form_pct: float | None = Field(None, ge=0, le=100)
     feedback_summary: str | None = Field(None, max_length=2000)
     rep_events: list[RepEventInput] = Field(default_factory=list, max_length=1000)
+    posture_issues: list[WorkerPostureIssue] = Field(default_factory=list, max_length=MAX_POSTURE_ISSUES)
 
     # field_validator (không phải model_validator) để `loc` của lỗi chỉ đúng `rep_events`.
     @field_validator("rep_events")
@@ -188,3 +211,26 @@ class VideoJobResponse(BaseModel):
             }
         },
     )
+
+
+class VideoJobPostureIssueResponse(BaseModel):
+    """Chi tiết một lỗi tư thế phát hiện trong video, kèm tên lỗi và gợi ý khắc phục từ Wiki."""
+
+    id: int
+    mistake_id: int
+    mistake_code: str
+    mistake_title: str
+    correction_cue: str | None
+    rep_no: int | None
+    offset_ms: int
+    frame_index: int | None
+    severity: IssueSeverity
+    measured_angle_deg: float | None
+
+
+class VideoJobDetailResponse(VideoJobResponse):
+    """Chi tiết một job phân tích video: tổng hợp điểm + tempo trung bình + từng rep + lỗi tư thế."""
+
+    tempo: SetTempoSchema | None = None
+    rep_events: list[RepEventResponse] = Field(default_factory=list)
+    posture_issues: list[VideoJobPostureIssueResponse] = Field(default_factory=list)

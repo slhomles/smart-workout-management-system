@@ -7,7 +7,12 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.video_job import CreateVideoJobRequest, VideoJobFailureRequest, VideoJobResultRequest
+from app.schemas.video_job import (
+    CreateVideoJobRequest,
+    VideoJobFailureRequest,
+    VideoJobResultRequest,
+    WorkerPostureIssue,
+)
 
 REPS3: list[dict[str, Any]] = [
     {
@@ -191,5 +196,34 @@ def test_create_video_job_request_with_valid_body_succeeds() -> None:
     media = uuid.uuid4()
 
     req = CreateVideoJobRequest(set_id=9223372036854775807, source_video_media_id=media)
+    standalone = CreateVideoJobRequest(exercise_id=10, source_video_media_id=media)
 
-    assert req.model_dump() == {"set_id": 9223372036854775807, "source_video_media_id": media}
+    assert req.model_dump() == {"set_id": 9223372036854775807, "exercise_id": None, "source_video_media_id": media}
+    assert standalone.model_dump() == {"set_id": None, "exercise_id": 10, "source_video_media_id": media}
+
+
+def test_create_video_job_request_requires_exactly_one_target() -> None:
+    media = uuid.uuid4()
+
+    with pytest.raises(ValidationError):
+        CreateVideoJobRequest(source_video_media_id=media)
+    with pytest.raises(ValidationError):
+        CreateVideoJobRequest(set_id=1, exercise_id=10, source_video_media_id=media)
+
+
+def test_worker_posture_issue_validation() -> None:
+    issue = WorkerPostureIssue(
+        mistake_code="SQUAT_BACK_ROUNDING",
+        rep_no=2,
+        offset_ms=4200,
+        frame_index=126,
+        severity="critical",
+        measured_angle_deg=35.4,
+    )
+    assert issue.mistake_code == "SQUAT_BACK_ROUNDING"
+    assert issue.measured_angle_deg == 35.4
+
+    with pytest.raises(ValidationError):
+        WorkerPostureIssue(mistake_code="SQUAT_BACK_ROUNDING", offset_ms=100, measured_angle_deg=361.0)
+    with pytest.raises(ValidationError):
+        WorkerPostureIssue(mistake_code="", offset_ms=100)

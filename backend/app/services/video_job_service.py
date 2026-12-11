@@ -6,6 +6,7 @@ Hàng đợi chính là các dòng `ai.video_analysis_jobs` ở trạng thái `q
 Hiệp tập chỉ đọc/ghi qua `workout_ai_service` của module Training (doc 05 §6.3).
 """
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Any
@@ -15,17 +16,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, DataValidationError, NotFoundError
 from app.crud import body as body_crud
 from app.crud import video_job as crud
-from app.models.ai import PoseAnalysis, VideoAnalysisJob
+from app.models.ai import PoseAnalysis, PostureIssue, VideoAnalysisJob
 from app.models.enums import JobStatus, LogSource
 from app.schemas.base import ErrorDetail, Page, build_page, decode_keyset_cursor
 from app.schemas.video_job import (
     CreateVideoJobRequest,
+    VideoJobDetailResponse,
     VideoJobFailureRequest,
     VideoJobListQuery,
+    VideoJobPostureIssueResponse,
     VideoJobResponse,
     VideoJobResultRequest,
+    WorkerPostureIssue,
 )
 from app.services import workout_ai_service
+
+logger = logging.getLogger("app.video_jobs")
 
 # Cột model_* NOT NULL nên cần giá trị khi job còn chờ; worker ghi đè khi báo kết quả (spec §6 ý 6, Q8).
 DEFAULT_MODEL_NAME = "yolov8_pose"
@@ -64,11 +70,16 @@ async def _ensure_own_video(db: AsyncSession, user_id: uuid.UUID, media_id: uuid
 
 
 async def create_job(db: AsyncSession, user_id: uuid.UUID, req: CreateVideoJobRequest) -> VideoJobResponse:
-    """Tạo pose_analyses (video_server) + job queued cho hiệp của user, trong một transaction."""
-    context = await workout_ai_service.get_owned_set_context(db, user_id, req.set_id)
-    if not context.supports_ai_tracking:
-        raise _unsupported_set_error()
-    await _ensure_own_video(db, user_id, req.source_video_media_id)
+    """Tạo pose_analyses (video_server) + job queued cho hiệp có sẵn hoặc tạo nhanh theo bài tập."""
+    if req.set_id is not None:
+        context = await workout_ai_service.get_owned_set_context(db, user_id, req.set_id)
+        if not context.supports_ai_tracking:
+            raise _unsupported_set_error()
+        await _ensure_own_video(db, user_id, req.source_video_media_id)
+    else:
+        assert req.exercise_id is not None
+        await _ensure_own_video(db, user_id, req.source_video_media_id)
+        context = await workout_ai_service.create_standalone_ai_set(db, user_id, req.exercise_id)
 
     analysis = await crud.create_pose_analysis(db, context.set_id, DEFAULT_MODEL_NAME, DEFAULT_MODEL_VERSION)
     job = await crud.create_job(db, analysis.id, req.source_video_media_id)
@@ -76,6 +87,17 @@ async def create_job(db: AsyncSession, user_id: uuid.UUID, req: CreateVideoJobRe
 
     # Đọc lại qua view để có ngữ cảnh hiệp/bài và các giá trị mặc định do DB sinh (queued_at, status...).
     return _job_response(await crud.get_job(db, user_id, job.id))
+
+
+async def get_job_detail(db: AsyncSession, user_id: uuid.UUID, job_id: uuid.UUID) -> VideoJobDetailResponse:
+    """Chi tiết job của user kèm tempo trung bình, danh sách rep và lỗi tư thế chi tiết."""
+    row = await crud.get_job(db, user_id, job_id)
+    if row is None:
+        raise NotFoundError()
+    tempo, rep_events = await workout_ai_service.get_set_tempo_and_reps(db, row["set_id"])
+    issue_rows = await crud.list_posture_issues_detail(db, row["pose_analysis_id"])
+    issues = [VideoJobPostureIssueResponse.model_validate(dict(item)) for item in issue_rows]
+    return VideoJobDetailResponse(**dict(row), tempo=tempo, rep_events=rep_events, posture_issues=issues)
 
 
 def _job_cursor(row: Any) -> dict[str, Any]:
@@ -159,8 +181,42 @@ def _apply_analysis_result(analysis: PoseAnalysis, req: VideoJobResultRequest, n
     analysis.analyzed_at = now
 
 
+async def _save_posture_issues(
+    db: AsyncSession, analysis_id: uuid.UUID, raw_issues: list[WorkerPostureIssue]
+) -> None:
+    """Ánh xạ `mistake_code` sang `catalog.exercise_mistakes.id` của đúng bài rồi ghi `ai.posture_issues`."""
+    if not raw_issues:
+        await crud.replace_posture_issues(db, analysis_id, [])
+        return
+    exercise_id = await crud.get_exercise_id_for_analysis(db, analysis_id)
+    if exercise_id is None:
+        return
+    code_map = await crud.map_mistake_codes(db, exercise_id, [item.mistake_code for item in raw_issues])
+    rows: list[PostureIssue] = []
+    skipped: set[str] = set()
+    for item in raw_issues:
+        mistake_id = code_map.get(item.mistake_code)
+        if mistake_id is None:
+            skipped.add(item.mistake_code)
+            continue
+        rows.append(
+            PostureIssue(
+                pose_analysis_id=analysis_id,
+                mistake_id=mistake_id,
+                rep_no=item.rep_no,
+                offset_ms=item.offset_ms,
+                frame_index=item.frame_index,
+                severity=item.severity,
+                measured_angle_deg=item.measured_angle_deg,
+            )
+        )
+    if skipped:
+        logger.warning("video job analysis_id=%s skipped unknown mistake codes: %s", analysis_id, sorted(skipped))
+    await crud.replace_posture_issues(db, analysis_id, rows)
+
+
 async def record_result(db: AsyncSession, job_id: uuid.UUID, req: VideoJobResultRequest) -> None:
-    """Worker báo kết quả: job còn chờ → `completed`, ghi pose_analyses và rep vào hiệp; commit một lần.
+    """Worker báo kết quả: job còn chờ → `completed`, ghi pose_analyses, lỗi tư thế và rep; commit một lần.
 
     Không có job → 404 `not_found`; job đã kết thúc → 409 `conflict`; video kết quả không dùng được
     → 422 field `result_video_media_id`. Mọi kiểm tra chạy trước lệnh ghi đầu tiên.
@@ -171,6 +227,7 @@ async def record_result(db: AsyncSession, job_id: uuid.UUID, req: VideoJobResult
     now = await body_crud.db_now(db)
     analysis = await crud.get_pose_analysis(db, job.pose_analysis_id)
     _apply_analysis_result(analysis, req, now)
+    await _save_posture_issues(db, analysis.id, req.posture_issues)
     await workout_ai_service.apply_ai_rep_events(db, analysis.set_id, req.rep_events, LogSource.AI_VIDEO)
     job.status = JobStatus.COMPLETED
     job.result_video_media_id = req.result_video_media_id

@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.models.enums import JobStatus
-from app.schemas.video_job import BIGINT_MAX
+from app.schemas.video_job import BIGINT_MAX, INT_MAX
 
 VideoJobScope = Literal["own", "all"]
 
@@ -28,6 +28,7 @@ class VideoJobQueryParams(BaseModel):
     )
     status: JobStatus | None = Field(None, description="Trạng thái job: queued|processing|completed|failed|cancelled")
     set_id: int | None = Field(None, gt=0, le=BIGINT_MAX, description="Hiệp tập (chỉ hợp lệ khi `scope=own`)")
+    exercise_id: int | None = Field(None, gt=0, le=INT_MAX, description="Bài tập (chỉ hợp lệ khi `scope=own`)")
     created_from: AwareDatetime | None = Field(
         None,
         description="Mốc tạo bắt đầu ISO-8601 có múi giờ, tính cả mốc (chỉ hợp lệ khi `scope=all`)",
