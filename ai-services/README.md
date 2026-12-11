@@ -84,6 +84,28 @@ Xem thêm `datasets/README.md` để thêm video quay trực tiếp bằng đi�
 
 Agent flow: spec có `target: ai-services` (xem `scripts/agent-flow/README.md`).
 
+## Dữ liệu đánh giá công khai
+
+Chuẩn hoá bộ dữ liệu công khai (Penn Action, COCO val2017) về định dạng ground truth chung để đánh giá độ chính xác khớp 2D (chi tiết trong `docs/features/ai-pose-eval-data.md`). Danh mục nguồn tải, mã băm SHA-256 và giấy phép của từng bộ nằm tại `datasets/public/manifest.json`.
+
+- Đặt biến môi trường `AI_EVAL_PUBLIC_DATA_DIR` (hoặc truyền `--data-dir <đường dẫn>`) trỏ tới một thư mục **nằm ngoài repo**; biến này tách biệt với `AI_EVAL_DATASETS_DIR` của `tests/test_real_ml.py`. Không commit dữ liệu thật hay file JSONL/thống kê sinh ra.
+- Bố cục bên trong thư mục dữ liệu: `raw/<dataset>/`, `extracted/<dataset>/`, `gt/<dataset>/<split>.jsonl`, `gt/stats.json`, `sequences/`, `runs/`.
+- Tự tải thủ công từng archive theo URL trong `datasets/public/manifest.json` vào đúng `raw/<dataset>/`, sau đó chạy CLI từ `ai-services/` (truyền thư mục dữ liệu qua biến môi trường hoặc `--data-dir`, không `cd` vào thư mục dữ liệu):
+
+```powershell
+cd ai-services
+.venv\Scripts\python -m app.eval.pose_data verify --data-dir <duong-dan-ngoai-repo>
+.venv\Scripts\python -m app.eval.pose_data extract --dataset penn_action --data-dir <duong-dan-ngoai-repo>
+.venv\Scripts\python -m app.eval.pose_data extract --dataset coco_val2017 --data-dir <duong-dan-ngoai-repo>
+.venv\Scripts\python -m app.eval.pose_data convert-penn [--fitness-only] --data-dir <duong-dan-ngoai-repo>
+.venv\Scripts\python -m app.eval.pose_data convert-coco --data-dir <duong-dan-ngoai-repo>
+.venv\Scripts\python -m app.eval.pose_data stats --data-dir <duong-dan-ngoai-repo>
+```
+
+Lệnh `convert-penn` cần `scipy` (đã có trong `requirements-ml.txt`). Mã thoát: `0` thành công; `1` kiểm tra thất bại (`verify` có `mismatch`/`missing`) hoặc dữ liệu/archive sai contract/không an toàn; `2` lỗi cấu hình hoặc thiếu thư viện.
+
+Các file ví dụ hợp lệ cho contract chuỗi landmark (C4) và kết quả replay (C5) nằm tại `shared/eval-contracts/`.
+
 ## Model dự kiến
 
 | Module | Model | Ghi chú |
