@@ -41,10 +41,11 @@
         }
       ],
       "expo-asset",
+      "expo-video",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Ứng dụng cần quyền thư viện ảnh để chọn ảnh thiết bị và ảnh tiến độ",
+          "photosPermission": "Ứng dụng cần quyền thư viện ảnh và video để chọn video phân tích tư thế, ảnh thiết bị và ảnh tiến độ",
           "cameraPermission": "Ứng dụng cần camera để chụp ảnh thiết bị, ảnh tiến độ và để AI chỉnh tư thế",
           "microphonePermission": false
         }

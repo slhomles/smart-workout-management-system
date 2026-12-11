@@ -17,6 +17,7 @@ import { VideoJobsList } from './VideoJobsList';
 type RouteParams = { setId?: string | string[]; set_no?: string | string[]; exercise_name?: string | string[] };
 
 const AI_USE = 'ai:use';
+const MEDIA_UPLOAD = 'media:upload';
 
 /** Param lặp (mảng) hoặc rỗng coi như thiếu: chỉ nhận một chuỗi. */
 function textParam(value: string | string[] | undefined): string | undefined {
@@ -76,7 +77,12 @@ export default function VideoAnalysisScreen() {
   }
   return (
     <Screen scroll={false}>
-      <VideoJobsList header={header} query={jobs} />
+      <VideoJobsList
+        header={header}
+        query={jobs}
+        uploadTarget={{ kind: 'set', setId }}
+        canUpload={hasPermission(me.data, MEDIA_UPLOAD)}
+      />
     </Screen>
   );
 }

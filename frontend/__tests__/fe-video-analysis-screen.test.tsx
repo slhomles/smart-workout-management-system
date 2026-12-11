@@ -40,20 +40,12 @@ const LOADING = 'Đang tải...';
 const EMPTY_JOBS = 'Chưa có lần phân tích nào cho hiệp này';
 const RETRY = 'Thử lại';
 const UPLOAD_TITLE = 'Tải video mới';
-const UPLOAD_NOTICE = 'Chưa tải video lên được từ ứng dụng. Bạn vẫn theo dõi được các lần phân tích đã gửi.';
+const PICK_VIDEO = 'Chọn video quay sẵn';
 const NO_AI = 'Bạn không có quyền dùng tính năng phân tích video';
 const PERMISSION_DENIED = 'Bạn không có quyền thực hiện thao tác này';
 const NETWORK = 'Không kết nối được máy chủ';
 const SET_NOT_FOUND = 'Không tìm thấy hiệp tập';
 const BACK = 'Quay lại';
-
-/** Tên đọc được của một nút: `accessibilityLabel` hoặc chữ bên trong. */
-function buttonNames(): string[] {
-  return screen.queryAllByRole('button').map((node) => {
-    const label: unknown = node.props.accessibilityLabel;
-    return typeof label === 'string' ? label : String(node.props.children ?? '');
-  });
-}
 
 // tsconfig chỉ nạp kiểu `jest` (không có @types/node), nên khai báo kiểu tối thiểu cho `fs`/`path` cần dùng.
 type FsModule = { readFileSync: (file: string, encoding: 'utf8') => string };
@@ -129,16 +121,13 @@ describe('VideoAnalysisScreen: đầu màn, trạng thái danh sách (spec §2.2
     expect(screen.getByRole('button', { name: RETRY })).toBeTruthy();
   });
 
-  it('FEVA-10 rỗng: hiện trạng thái rỗng, mục "Tải video mới" đúng câu, không có nút tải/chọn video', async () => {
+  it('FEVA-10 rỗng: hiện trạng thái rỗng, mục "Tải video mới" và nút chọn video quay sẵn', async () => {
     mockVideoApi({ page: PAGE([]) });
     await renderVideoScreen();
 
     expect(await screen.findByText(EMPTY_JOBS, {}, WAIT)).toBeTruthy();
     expect(screen.getByText(UPLOAD_TITLE)).toBeTruthy();
-    expect(screen.getByText(UPLOAD_NOTICE)).toBeTruthy();
-    const uploadButtons = buttonNames().filter((name) => name.includes('Tải') || name.includes('Chọn video'));
-    expect(uploadButtons).toEqual([]);
-    expect(screen.queryByText(/Chọn video/)).toBeNull();
+    expect(screen.getByRole('button', { name: PICK_VIDEO })).toBeTruthy();
   });
 });
 

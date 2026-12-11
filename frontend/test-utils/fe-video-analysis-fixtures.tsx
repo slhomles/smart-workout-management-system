@@ -7,7 +7,7 @@
  */
 import type { Me } from '@/types/auth';
 import type { Page } from '@/types/page';
-import type { VideoJob } from '@/types/video-jobs';
+import type { VideoJob, VideoJobDetail } from '@/types/video-jobs';
 
 import { DEMO_ME, meWithout } from './fe-workout-fixtures';
 
@@ -18,8 +18,11 @@ export { cleanupClients, renderWithClient } from './fe-workout-fixtures';
 // --- /auth/me ---
 const AI_USE = 'ai:use';
 
-/** Có `ai:use` và `workout:manage_own` (DEMO_ME của fe-workout đã có cả hai). */
-export const ME_AI: Me = { ...DEMO_ME };
+/** Có `ai:use`, `workout:manage_own` và `media:upload` (khớp role `user` trong `01_rbac.sql`). */
+export const ME_AI: Me = {
+  ...DEMO_ME,
+  permissions: Array.from(new Set([...DEMO_ME.permissions, 'media:upload'])),
+};
 /** Có `workout:manage_own`, không có `ai:use`. */
 export const ME_NO_AI: Me = meWithout(AI_USE, DEMO_ME);
 
@@ -68,6 +71,57 @@ export const JOB_DONE: VideoJob = videoJob({
   finished_at: '2026-11-26T03:21:00Z',
   analyzed_at: '2026-11-26T03:21:00Z',
 });
+
+export const JOB_DONE_DETAIL: VideoJobDetail = {
+  ...JOB_DONE,
+  tempo: {
+    rep_count: 2,
+    avg_eccentric_ms: 2100,
+    avg_pause_bottom_ms: 200,
+    avg_concentric_ms: 1000,
+    avg_pause_top_ms: 300,
+    time_under_tension_ms: 7200,
+    full_rom_pct: 50,
+  },
+  rep_events: [
+    {
+      rep_no: 1,
+      start_offset_ms: 500,
+      eccentric_ms: 2200,
+      pause_bottom_ms: 200,
+      concentric_ms: 1000,
+      pause_top_ms: 300,
+      min_joint_angle_deg: 82,
+      max_joint_angle_deg: 170,
+      is_full_rom: true,
+    },
+    {
+      rep_no: 2,
+      start_offset_ms: 4300,
+      eccentric_ms: 2000,
+      pause_bottom_ms: 200,
+      concentric_ms: 1000,
+      pause_top_ms: 300,
+      min_joint_angle_deg: 105,
+      max_joint_angle_deg: 168,
+      is_full_rom: false,
+    },
+  ],
+  posture_issues: [
+    {
+      id: 1,
+      mistake_id: 11,
+      mistake_code: 'SQUAT_BACK_ROUNDING',
+      mistake_title: 'Cong lưng dưới khi xuống sâu',
+      correction_cue: 'Gồng chặt cơ bụng và giữ ngực ưỡn tự nhiên',
+      rep_no: 2,
+      offset_ms: 5200,
+      frame_index: 156,
+      severity: 'critical',
+      measured_angle_deg: 35.5,
+    },
+  ],
+};
 
 export const JOB_FAILED: VideoJob = videoJob({
   id: `${JOB_ID_PREFIX}2`,

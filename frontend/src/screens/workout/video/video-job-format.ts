@@ -67,3 +67,34 @@ export function formatJobTime(iso: string): string {
   const day = `${twoDigits(date.getDate())}/${twoDigits(date.getMonth() + 1)}/${date.getFullYear()}`;
   return `${day} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }
+
+/** Mili giây của một pha tempo → giây gọn kiểu Việt Nam (vd `2200` → `"2,2s"`, `0` → `"0s"`). */
+export function formatPhaseSeconds(ms: number): string {
+  const sec = ms / 1000;
+  return Number.isInteger(sec) ? `${sec}s` : `${formatNumber(sec, 1)}s`;
+}
+
+/** Bộ 4 pha tempo `Hạ – Đáy – Nâng – Đỉnh` dạng gọn (vd `"2,2 – 0,2 – 1,0 – 0,3s"`). */
+export function formatTempoTuple(
+  eccentricMs: number,
+  pauseBottomMs: number,
+  concentricMs: number,
+  pauseTopMs: number,
+): string {
+  const fmt = (ms: number) => formatNumber(ms / 1000, 1);
+  return `${fmt(eccentricMs)} – ${fmt(pauseBottomMs)} – ${fmt(concentricMs)} – ${fmt(pauseTopMs)}s`;
+}
+
+/** Thời điểm `offset_ms` tính từ đầu video → `mm:ss` (vd `5200` → `"00:05"`). */
+export function formatOffsetTimestamp(offsetMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(offsetMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${twoDigits(minutes)}:${twoDigits(seconds)}`;
+}
+
+/** Biên độ góc min–max của một rep (vd `"82° – 170°"`). */
+export function formatAngleRange(minDeg: number | null, maxDeg: number | null): string {
+  if (minDeg === null || maxDeg === null) return EMPTY_VALUE;
+  return `${formatNumber(minDeg, 0)}° – ${formatNumber(maxDeg, 0)}°`;
+}

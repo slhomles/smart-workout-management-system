@@ -46,7 +46,7 @@ function StatusLine({ status }: { status: VideoJobStatus }) {
   );
 }
 
-function VideoJobCardView({ job }: { job: VideoJob }) {
+function VideoJobCardView({ job, isLatest = false }: { job: VideoJob; isLatest?: boolean }) {
   const theme = useTheme();
   return (
     <View testID={`video-job-${job.id}`} style={[styles.card, { backgroundColor: theme.surface }]}>
@@ -54,7 +54,7 @@ function VideoJobCardView({ job }: { job: VideoJob }) {
       <AppText variant="meta" color={theme.textMuted}>
         {`Gửi lúc ${formatJobTime(job.created_at)}`}
       </AppText>
-      <VideoJobResult job={job} />
+      <VideoJobResult job={job} isLatest={isLatest} />
     </View>
   );
 }

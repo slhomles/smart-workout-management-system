@@ -1,3 +1,6 @@
+import { createElement as mockCreateElement } from 'react';
+import { View as mockView } from 'react-native';
+
 // Thiết lập chung cho jest (frontend-standards §6). File core.
 // SecureStore giả bằng Map trong bộ nhớ: test không chạm Keychain/Keystore thật.
 const mockSecureStore = new Map<string, string>();
@@ -28,6 +31,17 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isCancelledResponse: (res: { type?: string } | null | undefined) => res?.type === 'cancelled',
   isErrorWithCode: (err: unknown): err is { code: string } =>
     typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code?: unknown }).code === 'string',
+}));
+
+jest.mock('expo-video', () => ({
+  useVideoPlayer: jest.fn(() => ({
+    loop: false,
+    currentTime: 0,
+    seekBy: jest.fn(),
+    play: jest.fn(),
+    pause: jest.fn(),
+  })),
+  VideoView: (props: Record<string, unknown>) => mockCreateElement(mockView, props),
 }));
 
 beforeEach(() => {
