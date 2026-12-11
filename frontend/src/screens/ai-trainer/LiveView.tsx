@@ -1,15 +1,22 @@
 // Camera phủ toàn màn và lớp phủ theo giai đoạn (spec fe-ai-trainer §2.2 "aligning", "tracking", "summary",
 // "Bỏ kết quả"; §4: nút tròn mờ "Quay lại", "Đổi camera" ở trên, trong vùng an toàn).
-import { StyleSheet, View } from 'react-native';
+import { useCallback } from 'react';
+import { Platform, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PoseCamera } from '@/screens/ai-trainer/camera';
 import { spacing, useTheme } from '@/styles/theme';
+import type { PoseFrame } from '@/types/ai-trainer';
 import type { ExerciseMistake } from '@/types/exercise-wiki';
 
 import { AiSummary } from './AiSummary';
 import { AligningOverlay } from './AligningOverlay';
+import type { PoseDelegateKind } from './camera/pose-camera-config';
+import type { PoseDelegateControl } from './camera/usePoseDelegate';
 import { ConfirmDiscard } from './ConfirmDiscard';
+import type { EngineProfileConfig } from './engine-profile';
+import { PerfHud } from './perf/PerfHud';
+import { usePerfProbe, type PerfProbe } from './perf/usePerfProbe';
 import { RoundIconButton } from './RoundIconButton';
 import { TrackingOverlay } from './TrackingOverlay';
 import type { SessionTarget } from './trainer-access';
@@ -20,6 +27,9 @@ type Props = {
   mistakes: readonly ExerciseMistake[];
   /** Hiệp sẽ ghi (chế độ hiệp); `null` ở chế độ tự do. */
   session: SessionTarget | null;
+  delegate: PoseDelegateControl;
+  engine: Readonly<EngineProfileConfig>;
+  isPerf: boolean;
   onCameraError: (message: string) => void;
   onBack: () => void;
 };
@@ -42,9 +52,27 @@ function leaveActions(flow: TrainerFlow, onBack: () => void): LeaveActions {
   };
 }
 
-type OverlayProps = Pick<Props, 'flow' | 'mistakes' | 'session'> & { leave: LeaveActions };
+type OverlayProps = Pick<Props, 'flow' | 'mistakes' | 'session'> & {
+  leave: LeaveActions;
+  onSharePerf?: () => void;
+};
 
-function PhaseOverlay({ flow, mistakes, session, leave }: OverlayProps) {
+function sharePerfReport(
+  buildReport: PerfProbe['buildReport'],
+  engine: Readonly<EngineProfileConfig>,
+  delegate: PoseDelegateKind,
+): void {
+  const report = buildReport({
+    createdAt: new Date().toISOString(),
+    platform: Platform.OS,
+    profile: engine.profile,
+    delegate,
+    modelVariant: engine.modelVariant,
+  });
+  void Share.share({ message: JSON.stringify(report, null, 2) }).catch(() => undefined);
+}
+
+function PhaseOverlay({ flow, mistakes, session, leave, onSharePerf }: OverlayProps) {
   if (flow.phase === 'summary' && flow.result !== null) {
     return (
       <AiSummary
@@ -54,6 +82,7 @@ function PhaseOverlay({ flow, mistakes, session, leave }: OverlayProps) {
         onRetry={leave.requestRetry}
         onBack={leave.requestBack}
         onSetSaved={flow.markSaved}
+        onSharePerf={onSharePerf}
       />
     );
   }
@@ -91,14 +120,70 @@ function TopBar({ flow, onBack }: Pick<Props, 'flow' | 'onBack'>) {
   );
 }
 
-export function LiveView({ flow, mistakes, session, onCameraError, onBack }: Props) {
+export function LiveView({ flow, mistakes, session, delegate, engine, isPerf, onCameraError, onBack }: Props) {
   const theme = useTheme();
   const leave = leaveActions(flow, onBack);
+  const perf = usePerfProbe({
+    isEnabled: isPerf,
+    epoch: flow.alignEpoch,
+    readySinceMs: flow.alignment.ready_since_ms,
+  });
+  const { handleFrame } = flow;
+  const { reportFirstResult, reportDetectorError } = delegate;
+  const { measureFrame, buildReport } = perf;
+
+  const handlePose = useCallback(
+    (frame: PoseFrame) => {
+      reportFirstResult();
+      measureFrame(frame, handleFrame);
+    },
+    [reportFirstResult, measureFrame, handleFrame],
+  );
+
+  const handleDetectorError = useCallback(
+    (message: string) => {
+      if (!reportDetectorError()) onCameraError(message);
+    },
+    [reportDetectorError, onCameraError],
+  );
+
+  const handleSharePerf = useCallback(
+    () => sharePerfReport(buildReport, engine, delegate.delegate),
+    [buildReport, engine, delegate.delegate],
+  );
+
   return (
     <View style={[styles.fill, { backgroundColor: theme.background }]}>
-      <PoseCamera facing={flow.facing} isActive={flow.isActive} onPose={flow.handleFrame} onError={onCameraError} />
-      <PhaseOverlay flow={flow} mistakes={mistakes} session={session} leave={leave} />
+      <PoseCamera
+        key={delegate.cameraKey}
+        facing={flow.facing}
+        isActive={flow.isActive}
+        delegate={delegate.delegate}
+        useFormat={engine.useCameraFormat}
+        onPose={handlePose}
+        onError={onCameraError}
+        onDetectorError={handleDetectorError}
+        onInference={isPerf ? perf.onInference : undefined}
+      />
+      <PhaseOverlay
+        flow={flow}
+        mistakes={mistakes}
+        session={session}
+        leave={leave}
+        onSharePerf={isPerf ? handleSharePerf : undefined}
+      />
       <TopBar flow={flow} onBack={leave.requestBack} />
+      {isPerf && flow.isActive && (
+        <PerfHud
+          snapshot={perf.snapshot}
+          meta={{
+            profile: engine.profile,
+            delegate: delegate.delegate,
+            modelVariant: engine.modelVariant,
+            formatLabel: perf.formatLabel,
+          }}
+        />
+      )}
       {flow.confirm !== null && <ConfirmDiscard onDiscard={leave.discard} onStay={flow.cancelDiscard} />}
     </View>
   );

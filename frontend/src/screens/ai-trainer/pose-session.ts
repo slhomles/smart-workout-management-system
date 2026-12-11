@@ -7,6 +7,7 @@
 import type { DetectedIssue, FrameResult, PoseFrame, PoseSessionResult } from '@/types/ai-trainer';
 import {
   correctFormPct,
+  createMarginGate,
   createRepCounter,
   evaluateChecks,
   POSE_RULES,
@@ -15,6 +16,7 @@ import {
   type ExerciseRule,
   type JointTriple,
   type Landmark,
+  type MarginGate,
   type MeasureFn,
   type Phase,
   type PoseFrameContext,
@@ -34,6 +36,7 @@ export type PoseSessionOptions = {
   minVisibility?: number;
   stabilizer?: StabilizerOption;
   use3d?: boolean;
+  margin?: boolean;
 };
 
 export type PoseSession = {
@@ -50,6 +53,7 @@ type SessionContext = {
   holdJoint: JointTriple | null;
   measureConfig: FrameMeasureConfig;
   stabilizer: PoseStabilizer | null;
+  marginGate: MarginGate | null;
   counter: RepCounter | null;
   t0: number | null;
   snapshot: CounterSnapshot;
@@ -86,6 +90,7 @@ function createContext(options: PoseSessionOptions): SessionContext {
     ...modeConfig,
     measureConfig: { stabilizer, minVisibility, use3d },
     stabilizer,
+    marginGate: options.margin === false ? null : createMarginGate(),
     t0: null,
     snapshot: { state: 'idle', phase: null, rep_count: 0 },
     previousCodes: new Set(),
@@ -113,6 +118,7 @@ function lastRep(ctx: SessionContext): RepEvent | null {
 }
 
 function hiddenFrameResult(ctx: SessionContext): FrameResult {
+  ctx.marginGate?.reset();
   return {
     is_body_visible: false,
     ...ctx.snapshot,
@@ -184,7 +190,10 @@ function resolveCompletedRep(
 }
 
 function evaluateFrameViolations(ctx: SessionContext, input: FrameEvalInput): PoseViolation[] {
-  const raw = evaluateChecks(ctx.rule.checks, input.phase, input.measure, input.frameCtx);
+  const { checks } = ctx.rule;
+  const raw = ctx.marginGate
+    ? ctx.marginGate.evaluate(checks, input.phase, input.measure, input.frameCtx)
+    : evaluateChecks(checks, input.phase, input.measure, input.frameCtx);
   return ctx.stabilizer === null ? raw : ctx.stabilizer.debounceViolations(raw, input.tMs);
 }
 

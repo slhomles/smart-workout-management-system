@@ -12,6 +12,8 @@ import { toPixelLandmarks, type ExerciseRule, type Landmark } from '@/utils/pose
 
 import type { AlignmentState } from './alignment';
 import { NO_FRAME_TIMEOUT_MS } from './constants';
+import { buildSessionOptions, getEngineProfileConfig, type EngineProfile } from './engine-profile';
+import { recordPublish, shouldPublish, type PublishRecord } from './publish-gate';
 import { createTrainerEngine, INITIAL_ALIGNMENT, type EngineStep, type TrackingSnapshot, type TrainerEngine } from './trainer-engine';
 
 /** Landmark pixel của khung mới nhất ở bước căn khung, để vẽ khung xương trước khi đếm rep. */
@@ -109,29 +111,43 @@ function useDiscardActions(setState: (update: (prev: TrainerFlowState) => Traine
   return { askDiscard, cancelDiscard, markSaved };
 }
 
-export function useTrainerFlow(rule: ExerciseRule): TrainerFlow {
+export type UseTrainerFlowOptions = {
+  profile?: EngineProfile;
+};
+
+export function useTrainerFlow(rule: ExerciseRule, options?: UseTrainerFlowOptions): TrainerFlow {
+  const profile = options?.profile ?? 'v3';
+  const config = getEngineProfileConfig(profile);
   const [state, setState] = useState<TrainerFlowState>(INITIAL_STATE);
   const [facing, setFacing] = useState<CameraFacing>('front');
   // `null` ngoài căn chỉnh/tracking: khung về muộn sau "Dừng" bị bỏ qua.
   const engineRef = useRef<TrainerEngine | null>(null);
+  const lastPublishRef = useRef<PublishRecord | null>(null);
   const discard = useDiscardActions(setState);
 
   const start = useCallback(() => setState({ ...INITIAL_STATE, phase: 'camera' }), []);
   const restartAligning = useCallback(() => {
-    engineRef.current = createTrainerEngine(rule);
+    engineRef.current = createTrainerEngine(rule, buildSessionOptions(rule, profile));
+    lastPublishRef.current = null;
     setState((prev) => ({ ...INITIAL_STATE, phase: 'aligning', alignEpoch: prev.alignEpoch + 1 }));
-  }, [rule]);
-  const handleFrame = useCallback((frame: PoseFrame) => {
-    const engine = engineRef.current;
-    if (engine === null) return;
-    const step = engine.feed(frame);
-    for (const ms of step.vibrations) Vibration.vibrate(ms);
-    setState((prev) => applyStep(prev, step, frame));
-  }, []);
+  }, [rule, profile]);
+  const handleFrame = useCallback(
+    (frame: PoseFrame) => {
+      const engine = engineRef.current;
+      if (engine === null) return;
+      const step = engine.feed(frame);
+      for (const ms of step.vibrations) Vibration.vibrate(ms);
+      if (!shouldPublish(lastPublishRef.current, step, frame.t_ms, { throttle: config.throttlePublish })) return;
+      lastPublishRef.current = recordPublish(step, frame.t_ms);
+      setState((prev) => applyStep(prev, step, frame));
+    },
+    [config.throttlePublish],
+  );
   usePoseStallWatch(state, setState);
   const stop = useCallback(() => {
     const result = engineRef.current?.finish(Date.now()) ?? null;
     engineRef.current = null;
+    lastPublishRef.current = null;
     setState((prev) => ({ ...prev, phase: 'summary', result }));
   }, []);
   const toggleFacing = useCallback(() => setFacing((prev) => (prev === 'front' ? 'back' : 'front')), []);

@@ -18,6 +18,10 @@ export {
 export type { AiTrainerCandidate } from './rules';
 export { checkPose, evaluateChecks } from './check';
 export type { MeasureFn, PoseFrameContext } from './check';
+export { createMarginGate } from './margin';
+export type { MarginGate } from './margin';
+export { createHoldTimer, DEFAULT_HOLD_MAX_GAP_MS } from './hold-timer';
+export type { HoldTimer } from './hold-timer';
 export { createRepCounter, phaseOf } from './rep-counter';
 export type { RepCounter } from './rep-counter';
 export { correctFormPct, summarizeTempo } from './tempo';

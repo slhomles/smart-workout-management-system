@@ -10,9 +10,19 @@ import { useWorkoutSession } from '@/hooks/workout/useWorkoutSession';
 import type { ExerciseDetail } from '@/types/exercise-wiki';
 import { canUseAiTrainer, getPoseRules, type ExerciseRule } from '@/utils/pose';
 
+import { usePoseDelegate } from './camera/usePoseDelegate';
 import { CameraStage } from './CameraStage';
+import { getEngineProfileConfig } from './engine-profile';
 import { IntroView } from './IntroView';
-import { accessDenialMessage, isSessionMode, resolveSessionTarget, type SessionTarget, type TrainerParams } from './trainer-access';
+import {
+  accessDenialMessage,
+  isSessionMode,
+  parseTrainerTuning,
+  resolveSessionTarget,
+  type SessionTarget,
+  type TrainerParams,
+  type TrainerTuning,
+} from './trainer-access';
 import { BlockedView, QueryStatusView, type NotFoundView } from './TrainerStatusViews';
 import { useTrainerFlow } from './useTrainerFlow';
 
@@ -21,27 +31,41 @@ const EXERCISE_NOT_FOUND: NotFoundView = { code: 'exercise_not_found', title: 'K
 const SESSION_NOT_FOUND: NotFoundView = { code: 'workout_session_not_found', title: 'Không tìm thấy buổi tập' };
 const UNSUPPORTED_MESSAGE = 'Bài này chưa hỗ trợ AI chỉnh tư thế';
 
-type FlowProps = { detail: ExerciseDetail; rule: ExerciseRule; target: SessionTarget | null };
+type FlowProps = { detail: ExerciseDetail; rule: ExerciseRule; target: SessionTarget | null; tuning: TrainerTuning };
 
 function goBack(): void {
   router.back();
 }
 
-function TrainerFlowView({ detail, rule, target }: FlowProps) {
-  const flow = useTrainerFlow(rule);
+function TrainerFlowView({ detail, rule, target, tuning }: FlowProps) {
+  const engine = getEngineProfileConfig(tuning.profile);
+  const flow = useTrainerFlow(rule, { profile: tuning.profile });
+  const isCameraRunning = flow.phase === 'aligning' || flow.phase === 'tracking';
+  // Nạp lựa chọn delegate ngay từ giai đoạn intro để sẵn sàng trước khi mount camera (spec fe-pose-engine-v3 §2.5).
+  const delegate = usePoseDelegate({ profile: tuning.profile, override: tuning.delegateOverride, isCameraRunning });
   if (flow.phase === 'intro') return <IntroView detail={detail} target={target} onStart={flow.start} />;
-  return <CameraStage flow={flow} mistakes={detail.mistakes} session={target} onBack={goBack} />;
+  return (
+    <CameraStage
+      flow={flow}
+      mistakes={detail.mistakes}
+      session={target}
+      delegate={delegate}
+      engine={engine}
+      isPerf={tuning.isPerf}
+      onBack={goBack}
+    />
+  );
 }
 
 type SessionGateProps = Omit<FlowProps, 'target'> & { sessionId: string; sessionExerciseId: string; slug: string };
 
 /** Chế độ hiệp: bài phải có trong buổi, đúng slug, buổi còn đang tập (spec §2.2 "Chế độ hiệp"). */
-function SessionGate({ sessionId, sessionExerciseId, slug, detail, rule }: SessionGateProps) {
+function SessionGate({ sessionId, sessionExerciseId, slug, detail, rule, tuning }: SessionGateProps) {
   const session = useWorkoutSession(sessionId);
   if (session.data === undefined) return <QueryStatusView query={session} notFound={SESSION_NOT_FOUND} />;
   const check = resolveSessionTarget(session.data, sessionExerciseId, slug);
   if (check.target === null) return <BlockedView title={check.message} icon="search-outline" />;
-  return <TrainerFlowView detail={detail} rule={rule} target={check.target} />;
+  return <TrainerFlowView detail={detail} rule={rule} target={check.target} tuning={tuning} />;
 }
 
 function ExerciseGate({ params }: { params: TrainerParams }) {
@@ -50,6 +74,7 @@ function ExerciseGate({ params }: { params: TrainerParams }) {
   // Bài phải vừa bật cờ AI vừa có luật tư thế (frontend-standards §8.3).
   const rule = canUseAiTrainer(detail.data) ? getPoseRules(detail.data.slug) : null;
   if (rule === null) return <BlockedView title={UNSUPPORTED_MESSAGE} icon="body-outline" />;
+  const tuning = parseTrainerTuning(params);
   const { session_id, session_exercise_id } = params;
   if (session_id && session_exercise_id) {
     return (
@@ -59,10 +84,11 @@ function ExerciseGate({ params }: { params: TrainerParams }) {
         slug={params.slug}
         detail={detail.data}
         rule={rule}
+        tuning={tuning}
       />
     );
   }
-  return <TrainerFlowView detail={detail.data} rule={rule} target={null} />;
+  return <TrainerFlowView detail={detail.data} rule={rule} target={null} tuning={tuning} />;
 }
 
 export default function AiTrainerScreen() {
