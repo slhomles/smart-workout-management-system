@@ -51,6 +51,7 @@ class CallOptions:
     timeout: int = 2700
     claude_model: str | None = None
     gemini_model: str | None = None
+    gemini_effort: str | None = None
     permission_mode: str = "auto"
     perm_config: Path | None = None
     perm_timeout: int = 1800
@@ -165,8 +166,15 @@ def call_claude(account: Account, opts: CallOptions) -> dict:
 def call_gemini(account: Account, opts: CallOptions, repo: Path) -> dict:
     """Gọi Antigravity CLI (`agy`) bằng Google OAuth cô lập qua `HOME` (tuyệt đối không dùng API key)."""
     env = gemini_cli.build_agy_env(account.home_dir, cwd=opts.cwd)
-    cmd = gemini_cli.build_agy_cmd(find_cli("gemini"), account.model or opts.gemini_model,
-                                   opts.add_dirs, opts.read_only)
+    cmd = gemini_cli.build_agy_cmd(
+        gemini_cli.AgyCmdConfig(
+            binary=find_cli("gemini"),
+            model=account.model or opts.gemini_model,
+            effort=gemini_cli.effort_for_role(opts.role, opts.gemini_effort),
+            add_dirs=tuple(opts.add_dirs),
+            read_only=opts.read_only,
+        )
+    )
     role_md = gemini_cli.load_role_prompt(repo, opts.role)
     full_prompt = (f"=== HƯỚNG DẪN VAI TRÒ ({opts.role}) ===\n{role_md}\n\n"
                    f"=== YÊU CẦU LƯỢT NÀY ===\n{opts.prompt}\n" if role_md else opts.prompt)
