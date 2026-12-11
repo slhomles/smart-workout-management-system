@@ -209,6 +209,77 @@ python -m app.eval.standards cards [--proposals <proposals.json>] --out <file.md
 
 Mã thoát CLI: `0` thành công; `1` kiểm tra thất bại (`check` thiếu/thừa item hoặc lệch `rules_sha256`, hoặc dữ liệu sai contract `EvalContractError`); `2` lỗi cấu hình, thiếu tệp/thư viện hoặc dữ liệu không an toàn (`EvalConfigError`, `EvalDependencyError`, `UnsafePickleError`, `PoseRulesError`).
 
+## Đánh giá đếm rep và bắt lỗi
+
+Bộ công cụ đánh giá đếm rep (E7), bắt lỗi form (E8) kèm số lần báo nhầm mỗi phút trên chuỗi làm đúng (E11), độ khớp giữa engine app (TypeScript) và worker (Python) trên cùng chuỗi landmark C4, cùng tốc độ xử lý video của worker (E10) (chi tiết trong `docs/features/ai-pose-rep-form-eval.md`).
+
+- **Dữ liệu và đầu ra ngoài repo:** dữ liệu đầu vào và mọi tệp C4, C5 hay báo cáo sinh từ dữ liệu thật đều đặt ngoài repo, không commit.
+- **RepCount-A là tuỳ chọn:** kết quả chính đánh giá trên EC3D (mỗi chuỗi là 1 rep); RepCount-A chỉ chạy thêm khi có bộ dữ liệu nhiều rep liên tiếp. Bố cục thư mục `--raw`/`--videos` của RepCount-A gồm `annotation/<split>.csv` và `video/<split>/<name>`; lệnh `convert-repcount` ghi `<data_dir>/gt/repcount_a/<split>.jsonl` qua `--data-dir <đường dẫn>` hoặc biến môi trường `AI_EVAL_PUBLIC_DATA_DIR`.
+- **Chạy đối chiếu luật v2 và v3:** truyền tệp luật tuỳ chọn qua `run-py --rules <file>` (bản v2 lấy bằng `git show <commit>:shared/constants/pose-rules.json > <duong-dan-ngoai-repo>/pose-rules-v2.json`). Mã băm `rules_sha256` được ghi trong từng tệp C5 và lệnh `parity` đánh dấu cờ `is_same_rules`.
+- **Khác biệt đã biết của worker:** báo cáo `parity` liệt kê sẵn các khác biệt đã biết của worker Python so với app TypeScript (debounce theo khung thay vì thời gian, reset bộ lọc theo `>` thay vì `>=`, không ghi mã partial vào số đếm lỗi, `evaluated_frames` và `count_unit`) như một hạn chế.
+
+Chạy từ `ai-services/`:
+
+```bash
+cd ai-services
+
+# 1) Sinh chuỗi landmark C4 2D có nhiễu từ tập test EC3D và C7 BlazePose Full
+python -m app.eval.rep_form synth-ec3d \
+  --ec3d <duong-dan-ngoai-repo>/gt/ec3d/sequences.jsonl \
+  --metrics <duong-dan-ngoai-repo>/metrics-blazepose-full-clean.json \
+  --seed 0 --split test \
+  --out <duong-dan-ngoai-repo>/sequences/ec3d-test
+
+# 2) Replay TypeScript bằng lệnh của module `fe-pose-engine-v3` cho thư mục C5 `ts` (<duong-dan-ngoai-repo>/runs/ec3d-c5/ts)
+
+# 3) Chạy engine Python của worker trên chuỗi C4 để sinh thư mục C5 `py` (thêm `--rules <file>` khi chạy luật v2)
+python -m app.eval.rep_form run-py \
+  --sequences <duong-dan-ngoai-repo>/sequences/ec3d-test \
+  --out <duong-dan-ngoai-repo>/runs/ec3d-c5/py
+
+# 4) Chấm bắt lỗi form (E8) và số lần báo nhầm mỗi phút (E11)
+python -m app.eval.rep_form score-form \
+  --pred <duong-dan-ngoai-repo>/runs/ec3d-c5/py \
+  --sequences <duong-dan-ngoai-repo>/sequences/ec3d-test \
+  --out <duong-dan-ngoai-repo>/reports/form
+
+# 5) So khớp kết quả app (`ts`) và worker (`py`)
+python -m app.eval.rep_form parity \
+  --a <duong-dan-ngoai-repo>/runs/ec3d-c5/ts \
+  --b <duong-dan-ngoai-repo>/runs/ec3d-c5/py \
+  --out <duong-dan-ngoai-repo>/reports/parity
+
+# 6) Chạy worker trên video thật để đo tốc độ xử lý E10 (tốc độ ghi vào `_speed.json`)
+python -m app.eval.rep_form run-py \
+  --videos <duong-dan-ngoai-repo>/videos/squat \
+  --weights models/pose/best.pt --exercise <slug> \
+  --out <duong-dan-ngoai-repo>/runs/video-speed
+
+# 7) Tuỳ chọn RepCount-A: chuyển nhãn -> xuất C4 -> chạy engine Python -> chấm đếm rep E7 (`--gt` là JSONL RepCount hoặc thư mục C4 EC3D)
+python -m app.eval.rep_form convert-repcount \
+  --raw <duong-dan-ngoai-repo>/raw/repcount_a --split test \
+  --classes squat,push_up,pull_up,bench_pressing \
+  --data-dir <duong-dan-ngoai-repo>
+python -m app.eval.rep_form export-landmarks \
+  --task <duong-dan-ngoai-repo>/pose_landmarker_full.task \
+  --videos <duong-dan-ngoai-repo>/raw/repcount_a \
+  --labels <duong-dan-ngoai-repo>/gt/repcount_a/test.jsonl \
+  --out <duong-dan-ngoai-repo>/sequences/repcount-test
+python -m app.eval.rep_form run-py \
+  --sequences <duong-dan-ngoai-repo>/sequences/repcount-test \
+  --out <duong-dan-ngoai-repo>/runs/repcount-c5/py
+python -m app.eval.rep_form score-reps \
+  --pred <duong-dan-ngoai-repo>/runs/repcount-c5/py \
+  --gt <duong-dan-ngoai-repo>/gt/repcount_a/test.jsonl \
+  --out <duong-dan-ngoai-repo>/reports/reps
+```
+
+Tệp đầu ra của từng lệnh chấm có tên cố định và tất định (hai lần chạy giống từng byte): `score-reps` ghi `rep_metrics.json`, `rep_metrics.csv`, `rep_metrics.md`; `parity` ghi `parity.json`, `parity.csv`, `parity.md`; `score-form` ghi `form_metrics.json`, `form_per_code.csv`, `form_metrics.md`.
+
+Lệnh `export-landmarks` cần `mediapipe`, còn `run-py --videos` cần `ultralytics` và OpenCV (`requirements-ml.txt`).
+
+Mã thoát CLI: `0` thành công; `1` dữ liệu sai contract (`EvalContractError`, ví dụ `parity` nhầm phía `--a`/`--b`); `2` lỗi cấu hình, thiếu tệp/thư viện (`EvalConfigError`, `EvalDependencyError`, `PoseRulesError`).
+
 ## Model dự kiến
 
 | Module | Model | Ghi chú |

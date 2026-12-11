@@ -12,6 +12,7 @@ from typing import Any
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.eval.pose_data.errors import EvalConfigError, EvalContractError, EvalDependencyError
+from app.eval.rep_form.cli_data import DATA_COMMANDS, add_data_parsers
 from app.eval.rep_form.form_metrics import score_form
 from app.eval.rep_form.mistakes_map import load_mistakes_map
 from app.eval.rep_form.parity import compare_engines
@@ -59,6 +60,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Bộ công cụ đánh giá đếm rep (E7), độ khớp app–worker và bắt lỗi form (E8/E11).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    add_data_parsers(sub)
     _add_scoring_parsers(sub)
     return parser
 
@@ -135,6 +137,7 @@ def _cmd_score_form(args: argparse.Namespace) -> int:
 
 
 _COMMANDS: dict[str, _CommandHandler] = {
+    **DATA_COMMANDS,
     "score-reps": _cmd_score_reps,
     "parity": _cmd_parity,
     "score-form": _cmd_score_form,
