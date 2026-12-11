@@ -123,6 +123,56 @@ cd ai-services
 
 Chạy `predict` với model thật cần `requirements-ml.txt`; khi thiếu `matplotlib`, lệnh `score` tự bỏ bước vẽ PNG và ghi chú trong `summary.md`. Mã thoát: `0` thành công; `1` dữ liệu sai contract (`EvalContractError`); `2` lỗi cấu hình hoặc thiếu thư viện (`EvalConfigError`, `EvalDependencyError`).
 
+## Fine-tune YOLOv8-Pose
+
+Bộ công cụ fine-tune YOLOv8-Pose trên tập `train` của Penn Action (các lớp động tác thể hình) cho worker phân tích video (chi tiết trong `docs/features/ai-pose-finetune.md`).
+
+- **Quy ước trọng số cục bộ:** đặt trọng số fine-tune tại `MODELS_DIR/pose/best.pt`. Worker nạp theo thứ tự ưu tiên: `MODELS_DIR/pose/best.pt` → `MODELS_DIR/pose/yolov8n-pose.pt` → tên `"yolov8n-pose.pt"` (Ultralytics tự tải). **Không commit `*.pt`** (đã có trong `.gitignore`).
+- **Không đặt mặc định phần cứng/vùng:** CLI `vertex-job` không có giá trị mặc định cho `--region`, `--machine-type`, `--accelerator-type` hay `--image-uri`; tra trang chính thức của Vertex AI lúc chạy. Cấu hình gợi ý: `g2-standard-8` + 1 × `NVIDIA_L4` (dự phòng `n1-standard-8` + 1 × `NVIDIA_TESLA_T4`), **trần chi phí 30 USD**. Dự phòng Colab/Kaggle dùng `notebooks/finetune_yolov8_pose_colab.ipynb` với cùng `app/eval/finetune/train.py`.
+- **Xác thực Google Cloud:** chạy thủ công `gcloud auth login`; **không commit khoá service account**.
+
+Các lệnh CLI (`python -m app.eval.finetune`, chạy từ `ai-services/`, mã thoát `0` thành công, `1` lỗi contract, `2` lỗi cấu hình) và trình tự thủ công:
+
+```bash
+cd ai-services
+
+# 1) Chạy YOLOv8n-pose gốc trên tập train Penn Action để tạo file dự đoán C3 căn trái/phải
+python -m app.eval.pose_accuracy predict \
+  --dataset penn_action --split train --fitness-only --stride 4 \
+  --runner yolo --weights yolov8n-pose.pt --condition clean --protocol full_frame \
+  --run-id <run-id-align>
+
+# 2) Xuất dữ liệu YOLO-pose (chia theo video, căn trái/phải, nén penn_fitness.zip)
+python -m app.eval.finetune export-yolo \
+  --fitness-only --stride 4 --val-frac 0.1 --seed 20261210 \
+  --align-lr <file-C3-vua-tao> --zip
+
+# 3) Tải penn_fitness.zip, app/eval/finetune/train.py và yolov8n-pose.pt lên bucket GCS
+# 4) Sinh cấu hình job Vertex AI (smoke test 1 giờ; sau đó YOLOv8n ~5 giờ, YOLOv8s ~7 giờ) và chạy đúng lệnh gcloud in ra
+python -m app.eval.finetune vertex-job \
+  --region <region> --machine-type g2-standard-8 \
+  --accelerator-type NVIDIA_L4 --accelerator-count 1 \
+  --image-uri <vertex-pytorch-gpu-image-uri> \
+  --bucket <ten-bucket> --run-name smoke --timeout-hours 1 \
+  --out vertex-smoke.json
+
+# 5) Sau khi tải kết quả từ bucket về thư mục cục bộ, ghi hồ sơ job C8 (run-manifest.json)
+python -m app.eval.finetune manifest \
+  --run-dir <thu-muc-ket-qua> --provider vertex \
+  --gcloud-output <file-log-gcloud> --region <region> \
+  --machine-type g2-standard-8 --accelerator-type NVIDIA_L4 --accelerator-count 1 \
+  --image-uri <vertex-pytorch-gpu-image-uri> --price-per-hour <gia-usd-gio> --duration-s <giay>
+
+# 6) Chép best.pt vào MODELS_DIR/pose/best.pt, đánh giá trước/sau bằng `python -m app.eval.pose_accuracy` (predict/score/compare)
+# 7) Sinh model card Markdown
+python -m app.eval.finetune model-card \
+  --summary <thu-muc-ket-qua>/train-summary.json \
+  --before <metrics-penn-truoc.json> --before <metrics-coco-truoc.json> \
+  --after <metrics-penn-sau.json> --after <metrics-coco-sau.json> \
+  --manifest <thu-muc-ket-qua>/run-manifest.json \
+  --out <thu-muc-ket-qua>/model-card.md
+```
+
 ## Model dự kiến
 
 | Module | Model | Ghi chú |
