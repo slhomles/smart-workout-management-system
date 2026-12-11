@@ -396,8 +396,16 @@ def test_yolo_runner_nonlocal_weights_uses_nohash(monkeypatch: pytest.MonkeyPatc
     assert runner.model_id == f"yolov8n-pose@{MODEL_VERSION}+nohash"
 
 
-def test_yolo_runner_empty_detection_returns_none_joints(monkeypatch: pytest.MonkeyPatch) -> None:
-    _install_fake_ultralytics(monkeypatch, [_yolo_result(np.zeros((0, 17, 3)), [])])
+@pytest.mark.parametrize(
+    "empty_kp",
+    [np.zeros((0, 17, 3)), np.zeros((1, 0, 3))],
+    ids=["zero-people", "ultralytics-empty-keypoints"],
+)
+def test_yolo_runner_empty_detection_returns_none_joints(
+    monkeypatch: pytest.MonkeyPatch,
+    empty_kp: np.ndarray,
+) -> None:
+    _install_fake_ultralytics(monkeypatch, [_yolo_result(empty_kp, [])])
     runner = YoloRunner("yolov8n-pose.pt")
 
     out = runner.predict(np.zeros((16, 16, 3), dtype=np.uint8), None)

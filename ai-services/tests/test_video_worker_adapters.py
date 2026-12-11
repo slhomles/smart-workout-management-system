@@ -100,7 +100,11 @@ def test_predict_with_two_people_largest_box_first_returns_first_person(monkeypa
 
 
 @pytest.mark.tc("AVW-17")
-@pytest.mark.parametrize("kp", [np.zeros((0, 17, 3)), None], ids=["no-person", "keypoints-none"])
+@pytest.mark.parametrize(
+    "kp",
+    [np.zeros((0, 17, 3)), np.zeros((1, 0, 3)), None],
+    ids=["no-person", "empty-keypoints-axis", "keypoints-none"],
+)
 def test_predict_without_person_returns_none(monkeypatch: pytest.MonkeyPatch, kp: np.ndarray | None) -> None:
     _install_fake_ultralytics(monkeypatch, _pose_result(kp, []))
 
