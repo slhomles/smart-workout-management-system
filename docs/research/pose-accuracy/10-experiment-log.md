@@ -65,6 +65,23 @@
 - Bản nháp plan trước đó ghi "95,5–96,3% trên Yoga/Dance/HIIT"; con số này **không có** trong model card hiện hành nên đã bỏ.
   E1 sẽ tính PDJ theo đúng định nghĩa này để đặt cạnh số của Google.
 
+### Tra cứu tài liệu cho từng ngưỡng
+
+- **Phạm vi:** 32 mục cần nguồn, gồm `rep`/`hold`, các mã lỗi và mã chưa đủ biên độ của 15 bài.
+- **Nguồn đã kiểm:** tra PubMed qua E-utilities, lấy đúng PMID, DOI và đọc **tóm tắt** của 14 bài báo có bình duyệt (Schoenfeld 2010,
+  2014; Myer 2014; Kushner 2015; Bloomquist 2013; Kubo 2019; Escamilla 2000; Lee 2018; Farrokhi 2008; Youdas 2010; Fenwick 2009;
+  van den Tillaar 2019; Oliveira 2009; Evangelista 2025).
+- **Cách ghi nhận định:** mỗi nhận định chỉ ghi đúng điều tóm tắt nói, vị trí ghi "Tóm tắt (PubMed)". Toàn văn phần lớn cần trả phí
+  nên chưa được trích.
+- **Trang ExRx:** 15 trang mà luật gốc trích đều trả lỗi 403 khi tải tự động. Không cố lách; các trang vẫn được giữ làm nguồn, kèm ghi
+  chú "chưa đối chiếu, cần người đọc lại".
+- **Kết quả:** 21/32 mục có ít nhất một nguồn bình duyệt; 11 mục chỉ có trang ExRx (mức bằng chứng C cho tới khi có dữ liệu).
+  File: `sources/literature.json`.
+- **Số liệu đáng chú ý:** Bloomquist 2013 định nghĩa squat sâu là gập gối 0–120° và squat nông 0–60°; Youdas 2010 đo biên độ khuỷu
+  khi pull-up trung bình 93,4 ± 14,6°.
+- **Sửa phát sinh:** bảng ROC trong spec M4 ghi `tilt:hip-shoulder:horizontal` cho `PLANK_HIP_PIKE`, trong khi luật đo đoạn
+  vai→hông. Đã sửa thành `tilt:shoulder-hip:horizontal` để tra được hồi quy sai số đúng phép đo.
+
 ### Viết spec cho agent flow
 
 Bốn module đầu (`ai-pose-eval-data`, `ai-pose-keypoint-eval`, `ai-pose-finetune`, `ai-pose-standards-v3`) có spec trong
