@@ -29,3 +29,6 @@ export const MAX_POSE_ISSUES = 500;
 /** Thời gian tối thiểu hiện banner lỗi và thời gian chờ nói lại cùng mã lỗi (ms, spec fe-ai-trainer-ux-v3 §2.3). */
 export const BANNER_MIN_MS = 1200;
 export const SPEECH_COOLDOWN_MS = 4000;
+
+/** Ngưỡng dung sai căn khung (ms): khung chưa sẵn sàng dưới mức này không đặt lại đếm ngược (spec fe-ai-trainer-ux-v3 §2.4). */
+export const ALIGN_GRACE_MS = 400;
