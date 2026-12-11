@@ -1,0 +1,40 @@
+{
+  "schema": "sw-replay/v1",
+  "sequence_id": "ec3d_synth-squat-demo-2rep",
+  "exercise_slug": "barbell-back-squat",
+  "engine": "ts",
+  "engine_version": "0.3.0+v3",
+  "rules_sha256": "e9b7aa62b76a71fcd7ec087d54bdc8fc95eda0e7d6b130d070d11cbad1bd87b6",
+  "rep_count": 2,
+  "rep_events": [
+    {
+      "rep_no": 1,
+      "start_offset_ms": 300,
+      "eccentric_ms": 1100,
+      "pause_bottom_ms": 200,
+      "concentric_ms": 900,
+      "pause_top_ms": 300,
+      "min_joint_angle_deg": 84.5,
+      "max_joint_angle_deg": 171.2,
+      "is_full_rom": true
+    },
+    {
+      "rep_no": 2,
+      "start_offset_ms": 2800,
+      "eccentric_ms": 950,
+      "pause_bottom_ms": 150,
+      "concentric_ms": 850,
+      "pause_top_ms": 250,
+      "min_joint_angle_deg": 112.0,
+      "max_joint_angle_deg": 169.8,
+      "is_full_rom": false
+    }
+  ],
+  "evaluated_frames": 150,
+  "mistake_counts": {
+    "SQUAT_SHALLOW_DEPTH": 1
+  },
+  "count_unit": "issues",
+  "partial_reps": 0,
+  "hold_ms": null
+}

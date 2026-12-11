@@ -68,3 +68,25 @@ def expect_list(value: object, path: str, *, length: int | None = None) -> list[
     if length is not None and len(value) != length:
         fail(path, f"phải có đúng {length} phần tử")
     return value
+
+
+def expect_number_in_range(
+    value: object, path: str, *, min_value: float, max_value: float
+) -> float:
+    """Kiểm giá trị là số hữu hạn nằm trong đoạn `[min_value, max_value]`."""
+    number = expect_finite_number(value, path)
+    if number < min_value or number > max_value:
+        fail(path, f"phải nằm trong khoảng [{min_value}, {max_value}]")
+    return number
+
+
+def expect_optional_int(
+    value: object, path: str, *, min_value: int | None = None
+) -> int | None:
+    """Kiểm giá trị là `None` hoặc số nguyên (loại `bool`) không nhỏ hơn `min_value`."""
+    return None if value is None else expect_int(value, path, min_value=min_value)
+
+
+def expect_optional_finite_number(value: object, path: str) -> float | None:
+    """Kiểm giá trị là `None` hoặc số hữu hạn (loại `bool`, `NaN`, `±inf`)."""
+    return None if value is None else expect_finite_number(value, path)
