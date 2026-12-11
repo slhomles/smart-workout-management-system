@@ -839,7 +839,8 @@
           "locator": "Abstract"
         }
       ],
-      "evidence_level": "C"
+      "evidence_level": "C",
+      "note": "Số buổi (tối đa 5, tối thiểu 3) và cửa sổ 28 ngày là lựa chọn thiết kế; tài liệu chỉ cho lý do so với nhiều buổi thay vì một buổi (giảm sai số đo)."
     },
     "thresholds": {
       "value": {
