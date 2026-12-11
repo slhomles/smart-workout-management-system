@@ -156,6 +156,7 @@ Tài khoản đăng nhập thật do DevOps tạo và gán vào nhóm (`CREATE R
 | Ghi nhận buổi tập, Volume | `workout_sessions` → `session_exercises` → `exercise_sets`; volume tính ở `v_set_metrics` / `v_session_summary` |
 | AI dự đoán phục hồi | Đầu vào `v_session_muscle_load` + `catalog.muscle_groups.base_recovery_hours` + lần tập gần nhất của từng nhóm cơ (`previous_trained_at`) → đầu ra `recovery_predictions`. Nguồn tham số: `shared/constants/recovery-provenance.json` |
 | Nhãn cá nhân hoá phục hồi | `training.v_recovery_performance_observations`: e1RM hiệu chỉnh RIR của buổi sau so với trung vị các buổi trước (`recovered` / `uncertain` / `not_recovered`), kèm % hồi phục model đã dự đoán tại buổi đó |
+| Hệ số phục hồi cá nhân | `training.v_recovery_muscle_evidence` (mỗi nhãn thành bằng chứng theo nhóm cơ primary) → `training.v_recovery_personal_factors` (hệ số `k` mỗi user × nhóm cơ, co về 1,0 khi ít dữ liệu); backend gửi `k` cho AI và lưu ở `recovery_predictions.personal_factor` (migration `0004`) |
 | Cảnh báo khi xếp lịch nhóm cơ chưa hồi phục | App đối chiếu buổi trong `scheduled_workouts` với Heatmap; user vẫn xác nhận thì ghi `recovery_warning_ack_at` |
 | Báo cáo phục hồi dài hạn | Lịch sử `recovery_predictions` ⨝ `workout_sessions` |
 

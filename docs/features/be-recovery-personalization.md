@@ -31,7 +31,8 @@ Không thêm hay đổi endpoint. `POST /api/v1/workout-sessions/{id}/predict-re
   - `backend/app/models/training.py`: `RecoveryPrediction.personal_factor` (`Numeric(3, 2, asdecimal=False)`, nullable);
   - `backend/app/crud/recovery.py`: `_SESSION_LOADS_SELECT` lấy thêm `personal_factor` từ `v_recovery_personal_factors` (không có dòng thì `1.00`); `upsert_predictions` ghi `personal_factor` đã gửi cho từng nhóm cơ (cả khi chạy lại);
   - `backend/app/schemas/recovery.py`: `MuscleLoadSchema.personal_factor: float = 1.0`;
-  - `backend/app/services/recovery_service.py`: truyền hệ số đã gửi cho crud khi upsert.
+  - `backend/app/services/recovery_service.py`: truyền hệ số đã gửi cho crud khi upsert;
+  - `backend/tests/integration/test_workout_routine_api.py`: WRT-19 so payload với view tải trừ `personal_factor` (`workout-routine.md` sửa cùng lúc).
 - **Tài liệu**: `docs/database/data-dictionary.md` sinh lại; `docs/database/design-overview.md` mục phục hồi nhắc hai view mới.
 
 ## 3. Ngoài phạm vi

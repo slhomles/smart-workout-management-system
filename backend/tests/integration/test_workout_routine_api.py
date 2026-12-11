@@ -1223,10 +1223,10 @@ async def _view_loads(db, session_id: str) -> dict[int, dict]:
 async def _check_ai_payload(db, payload: RecoveryPredictionInput, session_id: str, ended_at: datetime) -> None:
     """Payload gửi AI: đúng buổi, đúng user, `trained_at` = ended_at, tải khớp từng dòng của view.
 
-    `previous_trained_at` không có trong view tải, kiểm riêng ở BERB-01 (test_recovery_base_v2_api.py).
+    `previous_trained_at`, `personal_factor` không có trong view tải, kiểm riêng ở BERB-01, BERP-05, BERP-07.
     """
     assert (str(payload.session_id), str(payload.user_id), payload.trained_at) == (session_id, DEMO_ID, ended_at)
-    sent = {load.muscle_group_id: load.model_dump(exclude={"previous_trained_at"}) for load in payload.muscle_loads}
+    sent = {load.muscle_group_id: load.model_dump(exclude={"previous_trained_at", "personal_factor"}) for load in payload.muscle_loads}
     assert len(sent) == len(payload.muscle_loads)
     assert sent == await _view_loads(db, session_id)
     chest = sent[(await _muscle_ids(db))["chest"]]

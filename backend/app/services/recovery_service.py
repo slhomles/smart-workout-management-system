@@ -152,7 +152,8 @@ async def predict_for_session(
         muscle_loads=[MuscleLoadSchema.model_validate(dict(row)) for row in loads],
     )
     output = await _request_predictions(payload)
-    await crud.upsert_predictions(db, session_id, output)
+    factors = {load.muscle_group_id: load.personal_factor for load in payload.muscle_loads}
+    await crud.upsert_predictions(db, session_id, output, factors)
     await db.commit()
     rows = await crud.list_session_predictions(db, session_id, output.model_version)
     return PredictRecoveryResponse(

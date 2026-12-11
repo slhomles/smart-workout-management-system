@@ -192,3 +192,5 @@ class RecoveryPrediction(Base):
     fatigue_score: Mapped[float] = mapped_column(Numeric(5, 2, asdecimal=False), nullable=False)
     recovered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     predicted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+    # Migration 0004: hệ số cá nhân đã gửi AI; NULL = dự đoán trước khi có cá nhân hoá (coi như 1,0).
+    personal_factor: Mapped[float | None] = mapped_column(Numeric(3, 2, asdecimal=False), nullable=True)

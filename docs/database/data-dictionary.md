@@ -1183,10 +1183,12 @@ Kết quả model PyTorch sau mỗi buổi tập: mức mệt mỏi và thời �
 | 4 | `fatigue_score` | numeric(5,2) | NOT NULL |  |  | Mức mệt mỏi ngay sau buổi tập (0–100). |
 | 5 | `recovered_at` | timestamp with time zone | NOT NULL |  |  | Thời điểm dự kiến hồi phục hoàn toàn. |
 | 6 | `predicted_at` | timestamp with time zone | NOT NULL | now() |  | Thời điểm chạy dự đoán. |
+| 8 | `personal_factor` | numeric(3,2) |  |  |  | Hệ số phục hồi cá nhân (0,5–2,0) đã gửi AI khi dự đoán, lấy từ training.v_recovery_personal_factors; AI nhân số giờ hồi phục với hệ số này. NULL: dự đoán trước khi có cá nhân hoá, coi như 1,0. Dùng để quy dự đoán về model nền khi tính bằng chứng. |
 
 **Ràng buộc:**
 
 - `ck_recovery_predictions_fatigue` — `CHECK (((fatigue_score >= (0)::numeric) AND (fatigue_score <= (100)::numeric)))`
+- `ck_recovery_predictions_personal_factor` — `CHECK (((personal_factor IS NULL) OR ((personal_factor >= 0.5) AND (personal_factor <= 2.0))))`
 
 **Index:**
 
@@ -1437,7 +1439,9 @@ Thẻ báo cáo (ảnh) đã xuất để lưu/chia sẻ mạng xã hội. Tuầ
 | `body.v_latest_body_metrics` | view | Lần đo gần nhất của mỗi user cùng các chỉ số tính toán. |
 | `body.v_weekly_weight_trend` | view | Cân nặng/%mỡ trung bình theo tuần (theo múi giờ user), chênh lệch so với tuần trước và cờ chững cân (plateau). |
 | `training.v_muscle_recovery_status` | view | Heatmap phục hồi: với mỗi user × nhóm cơ, lấy dự đoán mới nhất, tính % hồi phục (đường cong mũ, training.fn_recovery_pct) và số giờ còn lại tại thời điểm truy vấn. recovery_status: fatigued (đỏ) / recovering (vàng) / ready (xanh). Luôn lọc theo user_id khi truy vấn. |
+| `training.v_recovery_muscle_evidence` | view | Bằng chứng cá nhân hoá phục hồi: mỗi dòng là một user × nhóm cơ primary × buổi có nhãn recovered/not_recovered (v_recovery_performance_observations), so với dự đoán của buổi gần nhất trước đó có tập nhóm cơ (buổi đó không có dự đoán thì bỏ qua). base_hours = giờ dự đoán / personal_factor đã dùng; ratio = elapsed_hours / base_hours. evidence_log: recovered và ratio < 1 → ln(ratio); not_recovered và ratio >= 1 → ln(1,2 × ratio); chặn trong [0,67; 1,5]; còn lại 0. Nhiều bài cùng nhóm cơ trong một buổi thì lấy trung bình. Căn cứ: shared/constants/recovery-provenance.json mục personalization. Luôn lọc theo user_id khi truy vấn. |
 | `training.v_recovery_performance_observations` | view | Nhãn hiệu suất buổi sau để cá nhân hoá model phục hồi: mỗi dòng là một buổi (completed) của user × bài tập đã có buổi trước. e1RM hiệu chỉnh RIR = kg × (1 + (reps + 10 − RPE)/30), chỉ set working/failure, RPE ≥ 7, reps + RIR ≤ 10; so với trung vị tối đa 5 buổi trong 28 ngày trước (cần ≥ 3 buổi). recovery_label: recovered (change_pct ≥ recovered_threshold_pct: −5%, hoặc −8% cho người mới/từ 65 tuổi), not_recovered (≤ −10%), uncertain. predicted_recovery_pct: % hồi phục dự đoán thấp nhất trong các nhóm cơ primary tại thời điểm buổi này. Căn cứ: shared/constants/recovery-provenance.json mục performance_label. Luôn lọc theo user_id khi truy vấn. |
+| `training.v_recovery_personal_factors` | view | Hệ số phục hồi cá nhân k của từng user × nhóm cơ: tối đa 20 bằng chứng gần nhất trong 180 ngày (v_recovery_muscle_evidence), k = exp(tổng evidence_log / (5 + n)) khi n >= 3, ngược lại 1,00; chặn [0,67; 1,5]. Không có dòng nghĩa là k = 1,00. Backend gửi k cho AI service, AI nhân số giờ hồi phục với k. Căn cứ: shared/constants/recovery-provenance.json mục personalization. Luôn lọc theo user_id khi truy vấn. |
 | `training.v_session_muscle_load` | view | Khối lượng tập phân bổ cho từng nhóm cơ trong mỗi buổi (volume × activation_ratio). Đây là đặc trưng đầu vào của model PyTorch dự đoán phục hồi. |
 | `training.v_session_summary` | view | Tổng hợp buổi tập: thời lượng, số bài, số hiệp hoàn thành, tổng rep, tổng volume (không tính khởi động), calo ước tính = MET × kg × giờ (cân nặng = lần đo gần nhất trước buổi tập). |
 | `training.v_set_metrics` | view | Từng hiệp kèm volume (reps × kg) và 1RM ước tính (Epley). |

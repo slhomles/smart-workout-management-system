@@ -115,6 +115,8 @@ class MuscleLoadSchema(BaseModel):
     avg_rpe: float | None
     base_recovery_hours: int
     previous_trained_at: AwareDatetime | None = None
+    # Hệ số phục hồi cá nhân (view training.v_recovery_personal_factors), 06 §2.3.
+    personal_factor: float = 1.0
 
 
 class RecoveryPredictionInput(BaseModel):
