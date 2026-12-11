@@ -2,7 +2,8 @@
 
 Hàm thuần: cùng đầu vào luôn cho cùng đầu ra, không đọc giờ hiện tại, không ngẫu nhiên, không giữ trạng thái
 (06-ai-contracts.md §2.3). Hằng số nằm ở `params.py`, nguồn từng hằng số ở `shared/constants/recovery-provenance.json`.
-Đổi công thức hay hằng số thì PHẢI đổi `MODEL_VERSION`, vì phiên bản nằm trong khoá chính của
+Số giờ hồi phục nhân thêm `personal_factor` của từng nhóm cơ (spec ai-recovery-personalization; `k = 1` giữ nguyên
+kết quả nên phiên bản vẫn là `heuristic-v2`). Đổi công thức hay hằng số thì PHẢI đổi `MODEL_VERSION`, vì phiên bản nằm trong khoá chính của
 `training.recovery_predictions`.
 """
 
@@ -37,7 +38,8 @@ def register_recovery_model() -> None:
 
 def _predict_muscle_recovery(load: MuscleLoadRequest, trained_at: datetime) -> PredictedRecovery:
     fatigue_score = _fatigue_score(load, trained_at)
-    recovered_at = _recovered_at(trained_at, load.base_recovery_hours, fatigue_score)
+    recovery_hours = load.base_recovery_hours * fatigue_score / params.FATIGUE_SCORE_AT_BASE * load.personal_factor
+    recovered_at = _recovered_at(trained_at, recovery_hours)
     return PredictedRecovery(muscle_group_id=load.muscle_group_id, fatigue_score=fatigue_score,
                              recovered_at=recovered_at)
 
@@ -82,8 +84,7 @@ def _novel_factor(previous_trained_at: datetime | None, trained_at: datetime) ->
     return 1.0
 
 
-def _recovered_at(trained_at: datetime, base_recovery_hours: int, fatigue_score: float) -> datetime:
-    # Dùng điểm đã làm tròn để thời điểm hồi phục khớp đúng điểm trả về; khi đó phần lẻ của số giây luôn là
-    # bội của 0,2 nên làm tròn tới giây không bao giờ rơi vào ca .5 (spec ai-recovery-base-v2 §6 ý 1).
-    recovery_hours = base_recovery_hours * fatigue_score / params.FATIGUE_SCORE_AT_BASE
+def _recovered_at(trained_at: datetime, recovery_hours: float) -> datetime:
+    # Số giờ tính từ điểm mệt đã làm tròn (để khớp điểm trả về) nhân hệ số cá nhân 2 chữ số thập phân: phần lẻ của
+    # số giây là bội của 9/125 nên làm tròn tới giây không rơi vào ca .5 (spec ai-recovery-personalization §6 ý 1).
     return trained_at.astimezone(timezone.utc) + timedelta(seconds=round(recovery_hours * SECONDS_PER_HOUR))

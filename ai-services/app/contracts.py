@@ -32,6 +32,7 @@ class MuscleLoad(BaseModel):
     avg_rpe: float | None
     base_recovery_hours: int
     previous_trained_at: AwareDatetime | None = None
+    personal_factor: float = 1.0
 
 
 class RecoveryPredictionInput(BaseModel):

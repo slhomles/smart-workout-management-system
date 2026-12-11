@@ -36,7 +36,7 @@ def test_doc_examples_are_valid() -> None:
 def test_field_names_match_backend_schemas() -> None:
     assert set(MuscleLoad.model_fields) == {"muscle_group_id", "direct_sets", "effective_sets", "total_reps",
                                             "weighted_volume_kg", "avg_rpe", "base_recovery_hours",
-                                            "previous_trained_at"}
+                                            "previous_trained_at", "personal_factor"}
     assert set(RecoveryPredictionInput.model_fields) == {"session_id", "user_id", "trained_at", "muscle_loads"}
     assert set(PredictedRecovery.model_fields) == {"muscle_group_id", "fatigue_score", "recovered_at"}
     assert set(AiClassifyResult.model_fields) == {"model_name", "model_version", "latency_ms", "predictions"}

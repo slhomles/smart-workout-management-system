@@ -21,12 +21,17 @@ MAX_RPE = 10.0
 # CHECK `ck_muscle_groups_recovery_hours`: base_recovery_hours trong 12–168 giờ.
 MIN_BASE_RECOVERY_HOURS = 12
 MAX_BASE_RECOVERY_HOURS = 168
-# Thời gian phục hồi dài nhất heuristic-v2 có thể trả = MAX_BASE_RECOVERY_HOURS × 2 (fatigue 100 = 2 lần mốc nền,
-# spec ai-recovery-base-v2 §6 ý 6). Viết số cứng thay vì import từ `heuristic.py` vì heuristic đã import module này.
-MAX_RECOVERY_HOURS = 336
+# Hệ số cá nhân `personal_factor` (06 §2.3, spec ai-recovery-personalization §6 ý 2).
+MIN_PERSONAL_FACTOR = 0.5
+MAX_PERSONAL_FACTOR = 2.0
+DEFAULT_PERSONAL_FACTOR = 1.0
+# Thời gian phục hồi dài nhất có thể trả = MAX_BASE_RECOVERY_HOURS × 2 (fatigue 100 = 2 lần mốc nền) × MAX_PERSONAL_FACTOR
+# (spec ai-recovery-personalization §6 ý 5). Viết số cứng thay vì import từ `heuristic.py` vì heuristic đã import module này.
+MAX_RECOVERY_HOURS = 672
 
 NonNegativeFiniteFloat = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 Rpe = Annotated[float, Field(ge=MIN_RPE, le=MAX_RPE, allow_inf_nan=False)]
+PersonalFactor = Annotated[float, Field(ge=MIN_PERSONAL_FACTOR, le=MAX_PERSONAL_FACTOR, allow_inf_nan=False)]
 
 # Đúng request ví dụ của 06-ai-contracts.md §2.3; UUID là dữ liệu giả lập.
 REQUEST_EXAMPLE: dict[str, Any] = {
@@ -56,6 +61,8 @@ class MuscleLoadRequest(BaseModel):
     base_recovery_hours: int = Field(..., ge=MIN_BASE_RECOVERY_HOURS, le=MAX_BASE_RECOVERY_HOURS)
     # Lần gần nhất trước buổi này user tập nhóm cơ đó; null hoặc vắng mặt = chưa có lịch sử (06 §2.3).
     previous_trained_at: AwareDatetime | None = None
+    # Hệ số phục hồi cá nhân do backend học từ nhãn hiệu suất; vắng mặt là 1,0, không nhận null (06 §2.3).
+    personal_factor: PersonalFactor = DEFAULT_PERSONAL_FACTOR
 
 
 class RecoveryPredictRequest(BaseModel):
