@@ -24,7 +24,7 @@ register_recovery_model()
     status_code=200,
     summary="Dự đoán phục hồi cơ theo tải tập của một buổi",
     description=(
-        "Tính `heuristic-v1` tất định cho từng phần tử `muscle_loads`, trả `predictions` giữ đúng thứ tự gửi lên "
+        "Tính `heuristic-v2` tất định cho từng phần tử `muscle_loads`, trả `predictions` giữ đúng thứ tự gửi lên "
         "(`muscle_loads` rỗng thì `predictions: []`). API nội bộ, không xác thực (06-ai-contracts §2)."
     ),
     responses={

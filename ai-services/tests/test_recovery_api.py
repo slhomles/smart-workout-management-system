@@ -1,5 +1,8 @@
 """Test HTTP cho `POST /recovery/predict` (AIRP-01–09, 12, 13, 14) qua fixture `client`.
 
+Giá trị mong đợi theo `heuristic-v2` (spec docs/features/ai-recovery-base-v2.md §5: giữ ID, đổi giá trị). Các body
+ở đây không gửi `previous_trained_at`, tức nhóm cơ chưa có lịch sử, nên mọi ca nhân hệ số chưa quen bài 1,5.
+
 AIRP-05(b) và AIRP-13(a) gọi thẳng `predict_recovery` và các model Pydantic để đối chiếu với kết quả HTTP/hợp đồng.
 Quy ước theo spec docs/features/ai-recovery-predict.md §5: `T0`, `BODY` (= `_body`), `L` (= `_muscle_load`),
 `DOC`, `MULTI`, OK-BODY (= `_assert_ok_body`) và ERR (= `_assert_err_body`). UUID trong body là dữ liệu giả lập
@@ -80,7 +83,7 @@ def _post_predict_ok(client: TestClient, body: dict[str, Any]) -> list[tuple[flo
     assert res.status_code == 200, res.text
     payload = res.json()
     _assert_ok_body(payload)
-    assert payload["model_version"] == "heuristic-v1"
+    assert payload["model_version"] == "heuristic-v2"
     return [(prediction["fatigue_score"], prediction["recovered_at"]) for prediction in payload["predictions"]]
 
 
@@ -133,10 +136,10 @@ def test_predict_contract_example_returns_locked_body_and_request_id(client: Tes
 
     assert res.status_code == 200
     assert res.headers["X-Request-ID"] == "req_airp0001"
-    # 55,0 điểm hiệp (10 × 5,5 × 8/8) + 12,0 điểm volume (2400/200) = 67,0; phục hồi 72 × 1,17 = 84,24 giờ.
+    # m = 0,65 (RPE 8) × (5,5/4)^0,25 × 1,5 (chưa quen) = 1,0567 → 52,8 điểm; phục hồi 72 × 52,8/50 = 76,032 giờ.
     assert res.json() == {
-        "model_version": "heuristic-v1",
-        "predictions": [{"muscle_group_id": 1, "fatigue_score": 67.0, "recovered_at": "2026-11-30T13:14:24Z"}],
+        "model_version": "heuristic-v2",
+        "predictions": [{"muscle_group_id": 1, "fatigue_score": 52.8, "recovered_at": "2026-11-30T05:01:55Z"}],
     }
     _assert_ok_body(res.json())
 
@@ -148,44 +151,45 @@ def test_predict_multiple_muscle_groups_returns_one_prediction_each_in_request_o
     assert res.status_code == 200
     body = res.json()
     _assert_ok_body(body)
-    assert body["model_version"] == "heuristic-v1"
+    assert body["model_version"] == "heuristic-v2"
     assert [prediction["muscle_group_id"] for prediction in body["predictions"]] == [13, 1, 7, 20, 22]
     assert [(prediction["fatigue_score"], prediction["recovered_at"]) for prediction in body["predictions"]] == [
-        (50.0, "2026-11-29T13:00:00Z"),
-        (30.0, "2026-11-29T01:00:00Z"),  # avg_rpe null nên dùng RPE 7
-        (100.0, "2026-12-01T13:00:00Z"),  # chặn trần 100
-        (25.0, "2026-11-28T13:00:00Z"),  # điểm volume chặn ở 20
-        (0.0, "2026-11-27T19:00:00Z"),
+        (48.8, "2026-11-29T11:33:36Z"),
+        (42.9, "2026-11-29T04:28:48Z"),  # avg_rpe null nên dùng RPE 8
+        (100.0, "2026-12-03T01:00:00Z"),  # RPE 10, set dài 10 rep, 12 set: m chặn ở 2,0
+        (34.1, "2026-11-28T09:44:10Z"),  # 0,5 set: hệ số số set chặn dưới 0,7
+        (34.1, "2026-11-28T01:33:07Z"),
     ]
 
 
 @pytest.mark.tc("AIRP-03")
 @pytest.mark.parametrize(("load", "expected"), [
-    pytest.param(_muscle_load(LoadCase(13, 4.0, 0.0, 6.0, 60)), (30.0, "2026-11-29T01:00:00Z"), id="a-rpe-6"),
-    pytest.param(_muscle_load(LoadCase(13, 4.0, 0.0, 10.0, 60)), (50.0, "2026-11-29T13:00:00Z"), id="b-rpe-10"),
-    pytest.param(_muscle_load(LoadCase(13, 4.0, 0.0, None, 60)), (35.0, "2026-11-29T04:00:00Z"), id="c-rpe-null"),
-    pytest.param(_muscle_load(CHEST_LOAD, direct_sets=1, total_reps=0), (50.0, "2026-11-29T13:00:00Z"),
+    pytest.param(_muscle_load(LoadCase(13, 4.0, 0.0, 6.0, 60)), (30.0, "2026-11-28T13:00:00Z"), id="a-rpe-6"),
+    pytest.param(_muscle_load(LoadCase(13, 4.0, 0.0, 10.0, 60)), (90.0, "2026-12-01T13:00:00Z"), id="b-rpe-10"),
+    pytest.param(_muscle_load(LoadCase(13, 4.0, 0.0, None, 60)), (48.8, "2026-11-29T11:33:36Z"), id="c-rpe-null"),
+    pytest.param(_muscle_load(CHEST_LOAD, direct_sets=1, total_reps=0), (48.8, "2026-11-29T11:33:36Z"),
                  id="d-few-direct-sets-reps"),
-    pytest.param(_muscle_load(CHEST_LOAD, direct_sets=30, total_reps=500), (50.0, "2026-11-29T13:00:00Z"),
+    pytest.param(_muscle_load(CHEST_LOAD, direct_sets=30, total_reps=500), (48.8, "2026-11-29T11:33:36Z"),
                  id="e-many-direct-sets-reps"),
 ])
 def test_predict_rpe_or_unused_fields_change_returns_expected_score_and_time(
         client: TestClient, load: dict[str, Any], expected: tuple[float, str]) -> None:
-    # (d) và (e) cho cùng kết quả vì `heuristic-v1` không dùng `direct_sets`, `total_reps` (spec §6 ý 6).
+    # (b) RPE 10 với 10 rep/set nên nhân thêm hệ số set dài 1,2. (d) và (e) cho cùng kết quả: `direct_sets`,
+    # `total_reps` chỉ tác động qua hệ số set dài, mà hệ số này chỉ áp dụng khi RPE >= 9,5 (spec base-v2 §6 ý 1).
     assert _post_predict_ok(client, _body([load])) == [expected]
 
 
 @pytest.mark.tc("AIRP-04")
 @pytest.mark.parametrize(("trained_at", "expected_recovered_at"), [
-    pytest.param("2026-11-27T08:00:00+07:00", "2026-11-29T13:00:00Z", id="a-plus-07"),
-    pytest.param("2026-11-27T01:00:00-05:00", "2026-11-29T18:00:00Z", id="b-minus-05"),
-    pytest.param("2020-01-01T00:00:00Z", "2020-01-03T12:00:00Z", id="c-past-not-now"),
+    pytest.param("2026-11-27T08:00:00+07:00", "2026-11-29T11:33:36Z", id="a-plus-07"),
+    pytest.param("2026-11-27T01:00:00-05:00", "2026-11-29T16:33:36Z", id="b-minus-05"),
+    pytest.param("2020-01-01T00:00:00Z", "2020-01-03T10:33:36Z", id="c-past-not-now"),
 ])
 def test_predict_any_timezone_or_past_trained_at_returns_utc_time_from_trained_at(
         client: TestClient, trained_at: str, expected_recovered_at: str) -> None:
     body = _body([_muscle_load(CHEST_LOAD)], trained_at)
 
-    assert _post_predict_ok(client, body) == [(50.0, expected_recovered_at)]
+    assert _post_predict_ok(client, body) == [(48.8, expected_recovered_at)]
 
 
 @pytest.mark.tc("AIRP-12")
@@ -196,7 +200,7 @@ def test_import_app_main_in_new_process_registers_recovery_model() -> None:
     versions = json.loads(result.stdout.strip().splitlines()[-1])
 
     # Chỉ kiểm khoá `recovery`: module AI khác sau này cũng đăng ký model của mình lúc import.
-    assert versions.get("recovery") == "heuristic-v1"
+    assert versions.get("recovery") == "heuristic-v2"
 
 
 @pytest.mark.tc("AIRP-12")
@@ -208,15 +212,15 @@ def test_predict_with_empty_registry_returns_ok_without_registering(client: Test
     assert res.status_code == 200
     body = res.json()
     _assert_ok_body(body)
-    assert body["model_version"] == "heuristic-v1"
+    assert body["model_version"] == "heuristic-v2"
     # Endpoint không đọc cũng không ghi registry: heuristic luôn sẵn sàng nên không bao giờ trả 503.
     assert registry.models == {}
 
 
 # Body thành công của AIRP-01, dùng lại cho AIRP-06(b): field thừa không được làm đổi kết quả.
 DOC_RESPONSE_BODY = {
-    "model_version": "heuristic-v1",
-    "predictions": [{"muscle_group_id": 1, "fatigue_score": 67.0, "recovered_at": "2026-11-30T13:14:24Z"}],
+    "model_version": "heuristic-v2",
+    "predictions": [{"muscle_group_id": 1, "fatigue_score": 52.8, "recovered_at": "2026-11-30T05:01:55Z"}],
 }
 AIRP07_HEADERS = {"X-Request-ID": "req_airp0007"}
 AIRP08_HEADERS = {"X-Request-ID": "req_airp0008"}
@@ -233,7 +237,7 @@ def test_predict_empty_muscle_loads_returns_empty_predictions(client: TestClient
     res = client.post(PREDICT_PATH, json=_body([]))
 
     assert res.status_code == 200, res.text
-    assert res.json() == {"model_version": "heuristic-v1", "predictions": []}
+    assert res.json() == {"model_version": "heuristic-v2", "predictions": []}
     _assert_ok_body(res.json())
 
 
@@ -314,10 +318,11 @@ def test_predict_boundary_load_values_returns_ok(client: TestClient) -> None:
     assert res.status_code == 200, res.text
     body = res.json()
     _assert_ok_body(body)
-    # Mệt 0 nên phục hồi 0,5 × base: 6 giờ và 84 giờ sau T0.
+    # 0 set nên hệ số số set chặn dưới 0,7; m = 0,4 × 0,7 × 1,5 = 0,42 (RPE 1) và 1,0 × 0,7 × 1,5 = 1,05 (RPE 10,
+    # 0 hiệp trực tiếp nên không tính set dài): 5,04 giờ và 176,4 giờ sau T0.
     assert body["predictions"] == [
-        {"muscle_group_id": 2, "fatigue_score": 0.0, "recovered_at": "2026-11-27T07:00:00Z"},
-        {"muscle_group_id": 3, "fatigue_score": 0.0, "recovered_at": "2026-11-30T13:00:00Z"},
+        {"muscle_group_id": 2, "fatigue_score": 21.0, "recovered_at": "2026-11-27T06:02:24Z"},
+        {"muscle_group_id": 3, "fatigue_score": 52.5, "recovered_at": "2026-12-04T09:24:00Z"},
     ]
 
 
@@ -407,7 +412,8 @@ def test_validate_contract_body_with_module_or_contract_model_keeps_all_values(
     validated = model.model_validate(body)
 
     assert str(validated.user_id) == body["user_id"]
-    assert [load.model_dump() for load in validated.muscle_loads] == body["muscle_loads"]
+    # `exclude_unset`: body không gửi `previous_trained_at` (field tuỳ chọn) nên không so field đó.
+    assert [load.model_dump(exclude_unset=True) for load in validated.muscle_loads] == body["muscle_loads"]
 
 
 @pytest.mark.tc("AIRP-13")
