@@ -5,6 +5,7 @@ torchvision==0.19.0
 ultralytics==8.2.0
 mediapipe==0.10.14
 opencv-python-headless==4.10.0.84
+scipy==1.13.1
 
 # --- Notebook R&D (tuỳ chọn) ---
 jupyter==1.0.0
