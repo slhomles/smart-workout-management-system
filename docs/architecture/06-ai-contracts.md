@@ -39,7 +39,7 @@ Không có tiền tố `/api/v1`. Đây là API nội bộ, chỉ mở trong m�
 `200` khi service chạy và model bắt buộc đã nạp xong (hoặc đang dùng model dự phòng, xem §2.4):
 
 ```json
-{ "status": "ok", "models": { "recovery": "heuristic-v1", "equipment": "yolov8_cls_gym@1.0.0" }, "checked_at": "2026-11-27T13:00:00Z" }
+{ "status": "ok", "models": { "recovery": "heuristic-v2", "equipment": "yolov8_cls_gym@1.0.0" }, "checked_at": "2026-11-27T13:00:00Z" }
 ```
 
 Model chưa sẵn sàng thì trả `503 service_unavailable`. Backend chỉ xét status code.
@@ -55,30 +55,40 @@ Request: `RecoveryPredictionInput` trong `backend/app/schemas/recovery.py`.
   "trained_at": "2026-11-27T01:00:00Z",
   "muscle_loads": [
     { "muscle_group_id": 1, "direct_sets": 4, "effective_sets": 5.5, "total_reps": 40,
-      "weighted_volume_kg": 2400.0, "avg_rpe": 8.0, "base_recovery_hours": 72 }
+      "weighted_volume_kg": 2400.0, "avg_rpe": 8.0, "base_recovery_hours": 72,
+      "previous_trained_at": "2026-11-20T01:00:00Z" }
   ]
 }
 ```
+
+| Field của `muscle_loads[]` | Quy tắc |
+|---|---|
+| `muscle_group_id` | Số nguyên 1–32767, không trùng trong `muscle_loads` |
+| `direct_sets`, `total_reps` | Số nguyên ≥ 0 |
+| `effective_sets`, `weighted_volume_kg` | Số thực hữu hạn ≥ 0 |
+| `avg_rpe` | Key bắt buộc; `null` hoặc số thực 1–10 |
+| `base_recovery_hours` | Số nguyên 12–168 (`ck_muscle_groups_recovery_hours`) |
+| `previous_trained_at` | **Tuỳ chọn** (thêm ngày 11/12/2026). Lần gần nhất trước buổi này user tập nhóm cơ đó; có múi giờ, không muộn hơn `trained_at`. `null` hoặc vắng mặt nghĩa là chưa có lịch sử |
 
 Response `200`: `RecoveryPredictionOutput`.
 
 ```json
 {
-  "model_version": "heuristic-v1",
+  "model_version": "heuristic-v2",
   "predictions": [
-    { "muscle_group_id": 1, "fatigue_score": 80.0, "recovered_at": "2026-11-29T13:00:00Z" }
+    { "muscle_group_id": 1, "fatigue_score": 35.2, "recovered_at": "2026-11-29T03:41:17Z" }
   ]
 }
 ```
 
 | Field | Quy tắc |
 |---|---|
-| `model_version` | 1–50 ký tự. Bản heuristic dùng `heuristic-v1`; model PyTorch sau này dùng `recovery-torch-<semver>` |
+| `model_version` | 1–50 ký tự. Bản heuristic hiện tại là `heuristic-v2` (bản trước `heuristic-v1`); model PyTorch sau này dùng `recovery-torch-<semver>` |
 | `predictions` | Một phần tử cho **mỗi** `muscle_group_id` trong request, không thêm nhóm khác |
 | `fatigue_score` | Số thực trong [0, 100] (CHECK `ck_recovery_predictions_fatigue`) |
 | `recovered_at` | Có múi giờ, `>= trained_at` |
 
-`muscle_loads` rỗng thì trả `predictions: []`. Thuật toán `heuristic-v1` do module `ai-recovery-predict` định nghĩa trong spec. Thuật toán PHẢI tất định, tức cùng input thì cùng output, để test được.
+`muscle_loads` rỗng thì trả `predictions: []`. Thuật toán `heuristic-v2` do module `ai-recovery-base-v2` định nghĩa trong spec, căn cứ tham số ở `shared/constants/recovery-provenance.json`. Thuật toán PHẢI tất định, tức cùng input thì cùng output, để test được. Hồ sơ người dùng (tuổi, giới, trình độ) không nằm trong hợp đồng vì tài liệu cho hệ số 1,0 (`docs/research/recovery/`).
 
 ### 2.4. `POST /equipment-recognition/classify`
 

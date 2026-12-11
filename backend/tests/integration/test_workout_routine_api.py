@@ -922,16 +922,19 @@ async def _seed_heatmap_predictions(db) -> str:
 
 
 def _check_heatmap_with_predictions(items: list[dict], session: str) -> None:
-    """(a) chest fatigued, triceps recovering, front_delts đã hồi phục; quads/lats không lấy dự đoán nào."""
+    """(a) chest fatigued, triceps recovering, front_delts đã hồi phục; quads/lats không lấy dự đoán nào.
+
+    % theo đường cong mũ (migration 0003): chest nghỉ 1/60 thời gian → 5, triceps nghỉ 1/2 → 82.
+    """
     by_code = _by_code(items)
     assert _pick(by_code["chest"], ("recovery_status", "recovery_pct", "remaining_hours", "fatigue_score")) == {
-        "recovery_status": "fatigued", "recovery_pct": 2, "remaining_hours": 59.0, "fatigue_score": 80.0,
+        "recovery_status": "fatigued", "recovery_pct": 5, "remaining_hours": 59.0, "fatigue_score": 80.0,
     }
     assert _pick(by_code["chest"], ("last_session_id", "model_version")) == {
         "last_session_id": session, "model_version": "test-v1",
     }
     assert _pick(by_code["triceps"], ("recovery_status", "recovery_pct", "remaining_hours")) == {
-        "recovery_status": "recovering", "recovery_pct": 50, "remaining_hours": 1.0,
+        "recovery_status": "recovering", "recovery_pct": 82, "remaining_hours": 1.0,
     }
     assert _pick(by_code["front_delts"], ("recovery_status", "recovery_pct")) == {
         "recovery_status": "ready", "recovery_pct": 100,
@@ -1218,14 +1221,17 @@ async def _view_loads(db, session_id: str) -> dict[int, dict]:
 
 
 async def _check_ai_payload(db, payload: RecoveryPredictionInput, session_id: str, ended_at: datetime) -> None:
-    """Payload gửi AI: đúng buổi, đúng user, `trained_at` = ended_at, tải khớp từng dòng của view."""
+    """Payload gửi AI: đúng buổi, đúng user, `trained_at` = ended_at, tải khớp từng dòng của view.
+
+    `previous_trained_at` không có trong view tải, kiểm riêng ở BERB-01 (test_recovery_base_v2_api.py).
+    """
     assert (str(payload.session_id), str(payload.user_id), payload.trained_at) == (session_id, DEMO_ID, ended_at)
-    sent = {load.muscle_group_id: load.model_dump() for load in payload.muscle_loads}
+    sent = {load.muscle_group_id: load.model_dump(exclude={"previous_trained_at"}) for load in payload.muscle_loads}
     assert len(sent) == len(payload.muscle_loads)
     assert sent == await _view_loads(db, session_id)
     chest = sent[(await _muscle_ids(db))["chest"]]
     assert _pick(chest, ("direct_sets", "total_reps", "weighted_volume_kg", "base_recovery_hours")) == {
-        "direct_sets": 3, "total_reps": 24, "weighted_volume_kg": 1440.0, "base_recovery_hours": 60,
+        "direct_sets": 3, "total_reps": 24, "weighted_volume_kg": 1440.0, "base_recovery_hours": 48,
     }
 
 

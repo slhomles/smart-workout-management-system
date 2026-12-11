@@ -21,7 +21,7 @@ _EXAMPLE_MUSCLE_RECOVERY: JsonDict = {
     "muscle_name": "Ngực",
     "heatmap_region_key": "chest",
     "recovery_status": "fatigued",
-    "recovery_pct": 2,
+    "recovery_pct": 5,
     "remaining_hours": 59.0,
     "fatigue_score": 80.0,
     "last_trained_at": "2026-11-27T01:00:00Z",
@@ -114,6 +114,7 @@ class MuscleLoadSchema(BaseModel):
     weighted_volume_kg: float
     avg_rpe: float | None
     base_recovery_hours: int
+    previous_trained_at: AwareDatetime | None = None
 
 
 class RecoveryPredictionInput(BaseModel):

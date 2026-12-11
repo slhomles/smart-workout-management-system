@@ -25,7 +25,7 @@ INSERT INTO catalog.body_regions (code, name, display_order) VALUES
 INSERT INTO catalog.muscle_groups (code, name, name_en, body_region_id, heatmap_region_key, base_recovery_hours, display_order)
 SELECT v.code, v.name, v.name_en, br.id, v.heatmap, v.hours, v.ord
 FROM (VALUES
-    ('chest',     'Ngực',  'Pectoralis Major', 'upper_body', 'chest', 60, 1),
+    ('chest',     'Ngực',  'Pectoralis Major', 'upper_body', 'chest', 48, 1),
     ('back',      'Lưng',  'Back',             'upper_body', NULL,    48, 2),
     ('shoulders', 'Vai',   'Deltoids',         'upper_body', NULL,    48, 3),
     ('arms',      'Tay',   'Arms',             'upper_body', NULL,    48, 4),

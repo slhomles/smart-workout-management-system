@@ -284,6 +284,6 @@ Mã thoát CLI: `0` thành công; `1` dữ liệu sai contract (`EvalContractErr
 
 | Module | Model | Ghi chú |
 |---|---|---|
-| `ai-recovery-predict` | Heuristic `heuristic-v1` | PyTorch là hướng phát triển |
+| `ai-recovery-predict`, `ai-recovery-base-v2` | Heuristic `heuristic-v2` (tham số có nguồn: `shared/constants/recovery-provenance.json`) | PyTorch là hướng phát triển |
 | `ai-equipment-classify` | YOLOv8-cls (fine-tune `datasets/gym-equipment`) | Thiếu trọng số thì dùng model dự phòng, `model_version` có hậu tố `-fallback` |
 | `ai-video-worker` | YOLOv8-Pose + OpenCV | Luật tư thế và FSM đếm rep dùng chung `shared/constants/pose-rules.json` với app |

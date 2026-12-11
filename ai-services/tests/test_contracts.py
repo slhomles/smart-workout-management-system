@@ -18,10 +18,11 @@ RECOVERY_INPUT = {
     "user_id": "00000000-0000-0000-0000-000000000003",
     "trained_at": "2026-11-27T01:00:00Z",
     "muscle_loads": [{"muscle_group_id": 1, "direct_sets": 4, "effective_sets": 5.5, "total_reps": 40,
-                      "weighted_volume_kg": 2400.0, "avg_rpe": 8.0, "base_recovery_hours": 72}],
+                      "weighted_volume_kg": 2400.0, "avg_rpe": 8.0, "base_recovery_hours": 72,
+                      "previous_trained_at": "2026-11-20T01:00:00Z"}],
 }
-RECOVERY_OUTPUT = {"model_version": "heuristic-v1",
-                   "predictions": [{"muscle_group_id": 1, "fatigue_score": 80.0, "recovered_at": "2026-11-29T13:00:00Z"}]}
+RECOVERY_OUTPUT = {"model_version": "heuristic-v2",
+                   "predictions": [{"muscle_group_id": 1, "fatigue_score": 35.2, "recovered_at": "2026-11-29T03:41:17Z"}]}
 CLASSIFY_OUTPUT = {"model_name": "yolov8_cls_gym", "model_version": "1.0.0", "latency_ms": 180,
                    "predictions": [{"label": "cable_crossover_machine", "confidence": 0.9234}]}
 
@@ -34,7 +35,8 @@ def test_doc_examples_are_valid() -> None:
 
 def test_field_names_match_backend_schemas() -> None:
     assert set(MuscleLoad.model_fields) == {"muscle_group_id", "direct_sets", "effective_sets", "total_reps",
-                                            "weighted_volume_kg", "avg_rpe", "base_recovery_hours"}
+                                            "weighted_volume_kg", "avg_rpe", "base_recovery_hours",
+                                            "previous_trained_at"}
     assert set(RecoveryPredictionInput.model_fields) == {"session_id", "user_id", "trained_at", "muscle_loads"}
     assert set(PredictedRecovery.model_fields) == {"muscle_group_id", "fatigue_score", "recovered_at"}
     assert set(AiClassifyResult.model_fields) == {"model_name", "model_version", "latency_ms", "predictions"}

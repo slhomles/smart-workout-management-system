@@ -97,7 +97,11 @@ async def list_prediction_history(
 # Tải của buổi kèm thời gian phục hồi tham chiếu của nhóm cơ (đầu vào model phục hồi, spec §6 ý 9).
 _SESSION_LOADS_SELECT = """
 SELECT l.muscle_group_id, l.direct_sets, l.effective_sets, l.total_reps, l.weighted_volume_kg, l.avg_rpe,
-       mg.base_recovery_hours
+       mg.base_recovery_hours,
+       (SELECT max(p.ended_at)
+        FROM training.v_session_muscle_load p
+        WHERE p.user_id = l.user_id AND p.muscle_group_id = l.muscle_group_id
+          AND p.session_id <> l.session_id AND p.ended_at < :trained_at) AS previous_trained_at
 FROM training.v_session_muscle_load l
 JOIN catalog.muscle_groups mg ON mg.id = l.muscle_group_id
 WHERE l.session_id = :session_id
@@ -116,9 +120,13 @@ ORDER BY rp.muscle_group_id
 """
 
 
-async def list_session_muscle_loads(db: AsyncSession, session_id: uuid.UUID) -> list[Any]:
-    """Tải theo nhóm cơ của một buổi (view training.v_session_muscle_load), sắp `muscle_group_id ASC`."""
-    rows = await db.execute(text(_SESSION_LOADS_SELECT), {"session_id": session_id})
+async def list_session_muscle_loads(db: AsyncSession, session_id: uuid.UUID, trained_at: datetime) -> list[Any]:
+    """Tải theo nhóm cơ của một buổi (view training.v_session_muscle_load), sắp `muscle_group_id ASC`.
+
+    `previous_trained_at`: lần gần nhất trước `trained_at` user tập nhóm cơ đó ở buổi khác (NULL nếu chưa có),
+    để AI nhận ra nhóm cơ chưa quen bài (spec be-recovery-base-v2 §6 ý 1).
+    """
+    rows = await db.execute(text(_SESSION_LOADS_SELECT), {"session_id": session_id, "trained_at": trained_at})
     return list(rows.mappings().all())
 
 

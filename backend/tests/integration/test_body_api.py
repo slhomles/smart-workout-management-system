@@ -198,11 +198,17 @@ async def test_report_export_and_download_image(client: AsyncClient, auth_header
     _err(await client.post("/api/v1/reports", json=body, headers=h), 409, "report_already_exists")
 
 
+def _not_period_start() -> str:
+    """Ngày không phải thứ Hai và không phải ngày 1 của tháng: sai mốc cho cả báo cáo tuần lẫn tháng."""
+    day = date.fromisoformat(_last_monday()) + timedelta(days=1)
+    return (day + timedelta(days=1) if day.day == 1 else day).isoformat()
+
+
 async def test_report_validation_and_not_found(client: AsyncClient, auth_headers):
     h = await auth_headers("demo")
-    tuesday = (date.fromisoformat(_last_monday()) + timedelta(days=1)).isoformat()
-    _err(await client.post("/api/v1/reports", json={"period_start": tuesday}, headers=h), 422, "validation_error")
-    _err(await client.post("/api/v1/reports", json={"report_type": "monthly_summary", "period_start": tuesday}, headers=h), 422, "validation_error")
+    bad_start = _not_period_start()
+    _err(await client.post("/api/v1/reports", json={"period_start": bad_start}, headers=h), 422, "validation_error")
+    _err(await client.post("/api/v1/reports", json={"report_type": "monthly_summary", "period_start": bad_start}, headers=h), 422, "validation_error")
     _err(await client.get(f"/api/v1/reports/{MISSING_ID}", headers=h), 404, "report_not_found")
     _err(await client.get("/api/v1/reports", headers=await auth_headers("editor")), 403, "permission_denied")
 

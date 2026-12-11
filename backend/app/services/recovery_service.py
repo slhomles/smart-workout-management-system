@@ -141,13 +141,14 @@ async def predict_for_session(
     Buổi không có hiệp tính tải thì trả danh sách rỗng và không gọi AI. Lỗi AI → 503, không ghi gì.
     """
     session = await _owned_finished_session(db, user_id, session_id)
-    loads = await crud.list_session_muscle_loads(db, session_id)
+    trained_at = session.ended_at or session.started_at
+    loads = await crud.list_session_muscle_loads(db, session_id, trained_at)
     if not loads:
         return PredictRecoveryResponse(session_id=session_id, model_version=None, predictions=[])
     payload = RecoveryPredictionInput(
         session_id=session_id,
         user_id=user_id,
-        trained_at=session.ended_at or session.started_at,
+        trained_at=trained_at,
         muscle_loads=[MuscleLoadSchema.model_validate(dict(row)) for row in loads],
     )
     output = await _request_predictions(payload)

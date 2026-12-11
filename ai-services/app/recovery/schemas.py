@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 # `catalog.muscle_groups.id` là smallint sinh bằng IDENTITY nên chỉ nhận 1–32767.
 MIN_MUSCLE_GROUP_ID = 1
@@ -21,9 +21,9 @@ MAX_RPE = 10.0
 # CHECK `ck_muscle_groups_recovery_hours`: base_recovery_hours trong 12–168 giờ.
 MIN_BASE_RECOVERY_HOURS = 12
 MAX_BASE_RECOVERY_HOURS = 168
-# Thời gian phục hồi dài nhất heuristic-v1 có thể trả = MAX_BASE_RECOVERY_HOURS × 1,5 (hệ số tối đa, spec §6 ý 5).
-# Viết số cứng thay vì import từ `heuristic.py` vì heuristic đã import module này (tránh vòng import).
-MAX_RECOVERY_HOURS = 252
+# Thời gian phục hồi dài nhất heuristic-v2 có thể trả = MAX_BASE_RECOVERY_HOURS × 2 (fatigue 100 = 2 lần mốc nền,
+# spec ai-recovery-base-v2 §6 ý 6). Viết số cứng thay vì import từ `heuristic.py` vì heuristic đã import module này.
+MAX_RECOVERY_HOURS = 336
 
 NonNegativeFiniteFloat = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 Rpe = Annotated[float, Field(ge=MIN_RPE, le=MAX_RPE, allow_inf_nan=False)]
@@ -35,7 +35,8 @@ REQUEST_EXAMPLE: dict[str, Any] = {
     "trained_at": "2026-11-27T01:00:00Z",
     "muscle_loads": [
         {"muscle_group_id": 1, "direct_sets": 4, "effective_sets": 5.5, "total_reps": 40,
-         "weighted_volume_kg": 2400.0, "avg_rpe": 8.0, "base_recovery_hours": 72},
+         "weighted_volume_kg": 2400.0, "avg_rpe": 8.0, "base_recovery_hours": 72,
+         "previous_trained_at": "2026-11-20T01:00:00Z"},
     ],
 }
 
@@ -53,6 +54,8 @@ class MuscleLoadRequest(BaseModel):
     # kiểu của union (vd `avg_rpe.float`).
     avg_rpe: Rpe | None
     base_recovery_hours: int = Field(..., ge=MIN_BASE_RECOVERY_HOURS, le=MAX_BASE_RECOVERY_HOURS)
+    # Lần gần nhất trước buổi này user tập nhóm cơ đó; null hoặc vắng mặt = chưa có lịch sử (06 §2.3).
+    previous_trained_at: AwareDatetime | None = None
 
 
 class RecoveryPredictRequest(BaseModel):
@@ -60,7 +63,7 @@ class RecoveryPredictRequest(BaseModel):
 
     model_config = ConfigDict(json_schema_extra={"example": REQUEST_EXAMPLE})
 
-    # Chỉ nhận vào để khớp hợp đồng; heuristic-v1 không dùng khi tính.
+    # Chỉ nhận vào để khớp hợp đồng; heuristic-v2 không dùng khi tính.
     session_id: uuid.UUID
     user_id: uuid.UUID
     trained_at: AwareDatetime
@@ -85,4 +88,19 @@ class RecoveryPredictRequest(BaseModel):
         muscle_group_ids = [load.muscle_group_id for load in muscle_loads]
         if len(set(muscle_group_ids)) != len(muscle_group_ids):
             raise ValueError("muscle_group_id không được trùng trong muscle_loads")
+        return muscle_loads
+
+    @field_validator("muscle_loads")
+    @classmethod
+    def _ensure_history_not_after_training(
+        cls, muscle_loads: list[MuscleLoadRequest], info: ValidationInfo
+    ) -> list[MuscleLoadRequest]:
+        """`previous_trained_at` là lần tập TRƯỚC buổi này nên không được muộn hơn `trained_at` (spec §6 ý 3)."""
+        trained_at = info.data.get("trained_at")
+        if trained_at is None:
+            # `trained_at` sai đã có lỗi riêng; không so được thì bỏ qua để không báo lỗi thừa.
+            return muscle_loads
+        if any(load.previous_trained_at is not None and load.previous_trained_at > trained_at
+               for load in muscle_loads):
+            raise ValueError("previous_trained_at không được muộn hơn trained_at")
         return muscle_loads

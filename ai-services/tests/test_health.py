@@ -16,12 +16,12 @@ def test_health_without_models_returns_ok(client: TestClient) -> None:
 
 def test_health_lists_ready_model_versions(client: TestClient) -> None:
     registry.register("recovery")
-    registry.mark_ready("recovery", "heuristic-v1")
+    registry.mark_ready("recovery", "heuristic-v2")
     registry.register("equipment", required=False)
 
     body = client.get("/health").json()
 
-    assert body["models"] == {"equipment": None, "recovery": "heuristic-v1"}
+    assert body["models"] == {"equipment": None, "recovery": "heuristic-v2"}
 
 
 def test_health_required_model_not_ready_returns_503(client: TestClient) -> None:
