@@ -14,6 +14,7 @@ allow_new_dependencies: no
 
 > Spec này là **đầu vào duy nhất** của agent flow (`scripts/agent-flow/README.md`).
 > Agent không được sửa file này. Muốn đổi phạm vi hay test case thì sửa file rồi chạy lại runner.
+> **Cập nhật 11/12/2026:** thuật toán (mục 6 ý 5, 6) và giá trị mong đợi theo `heuristic-v1` đã được thay bằng `heuristic-v2` trong [`ai-recovery-base-v2.md`](ai-recovery-base-v2.md). Q1, Q2, Q5 được trả lời ở đó.
 
 ## 1. Mục tiêu
 
