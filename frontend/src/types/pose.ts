@@ -49,6 +49,7 @@ export type FormCheck = {
   joint?: JointTriple;
   min_deg?: number | null;
   max_deg?: number | null;
+  margin_deg?: number;
   segment?: JointPair;
   axis?: TiltAxis;
   points?: JointPair;

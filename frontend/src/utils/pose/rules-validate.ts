@@ -36,6 +36,7 @@ const JOINT_TRIPLE_LENGTH = 3;
 const JOINT_PAIR_LENGTH = 2;
 const MAX_DEGREE = 180;
 const MAX_TILT_DEGREE = 90;
+const MAX_MARGIN_DEGREE = 20;
 const MAX_ALIGNMENT_RATIO = 5;
 const MAX_VALGUS_RATIO = 2;
 const SUPPORTED_VERSION = 1;
@@ -134,7 +135,14 @@ function validatePhases(value: unknown, path: string): void {
   }
 }
 
-function validateCheckTail(check: JsonObject, path: string): void {
+function validateMarginDeg(check: JsonObject, path: string, isAllowed: boolean): void {
+  if (check.margin_deg === undefined) return;
+  if (!isAllowed) fail(`${path}.margin_deg`, 'chỉ áp dụng cho check joint_angle và segment_tilt');
+  expectDegree(check.margin_deg, `${path}.margin_deg`, MAX_MARGIN_DEGREE);
+}
+
+function validateCheckTail(check: JsonObject, path: string, isMarginAllowed: boolean): void {
+  validateMarginDeg(check, path, isMarginAllowed);
   validatePhases(check.phases, `${path}.phases`);
   expectOneOf(check.severity, SEVERITIES, `${path}.severity`);
 }
@@ -143,7 +151,7 @@ function validateJointAngleCheck(check: JsonObject, path: string): void {
   expectJoint(check.joint, `${path}.joint`);
   expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
   validateBounds(check, path, MAX_DEGREE);
-  validateCheckTail(check, path);
+  validateCheckTail(check, path, true);
 }
 
 function validateSegmentTiltCheck(check: JsonObject, path: string): void {
@@ -151,20 +159,20 @@ function validateSegmentTiltCheck(check: JsonObject, path: string): void {
   expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
   expectOneOf(check.axis, TILT_AXES, `${path}.axis`);
   validateBounds(check, path, MAX_TILT_DEGREE);
-  validateCheckTail(check, path);
+  validateCheckTail(check, path, true);
 }
 
 function validateXAlignmentCheck(check: JsonObject, path: string): void {
   expectJointPair(check.points, `${path}.points`);
   expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
   expectPositiveRatio(check.max_ratio, MAX_ALIGNMENT_RATIO, `${path}.max_ratio`);
-  validateCheckTail(check, path);
+  validateCheckTail(check, path, false);
 }
 
 function validateKneeValgusCheck(check: JsonObject, path: string): void {
   expectMistakeCode(check.mistake_code, `${path}.mistake_code`);
   expectPositiveRatio(check.min_ratio, MAX_VALGUS_RATIO, `${path}.min_ratio`);
-  validateCheckTail(check, path);
+  validateCheckTail(check, path, false);
 }
 
 const CHECK_VALIDATORS: Record<CheckType, CheckValidator> = {
