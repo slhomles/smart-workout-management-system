@@ -140,7 +140,9 @@ describe('ScanScreen: thêm vào buổi tập đang dở', () => {
     await fireEvent.press(button(ADD_CHEST));
     await fireEvent.press(button(ADD_FACE_PULL));
 
-    for (const name of ADD_BUTTONS) expect(button(name)).toBeDisabled();
+    await waitFor(() => {
+      for (const name of ADD_BUTTONS) expect(button(name)).toBeDisabled();
+    });
     expect(mockedAddSessionExercise).toHaveBeenCalledTimes(1);
     expect(mockedAddSessionExercise).toHaveBeenCalledWith('ws-1', ADD_BODY(12));
     expect(mockedStartSession).not.toHaveBeenCalled();
