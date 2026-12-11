@@ -126,7 +126,8 @@ Một dòng JSONL mỗi người trong một khung. File: `<data_dir>/gt/<datase
   - `joints`: 12 khớp lấy theo `PENN13_IDX` từ `x[t]`, `y[t]`, `visibility[t]`, bỏ `head`;
   - `v`: `visibility = 1` → 2; `visibility = 0` nhưng toạ độ nằm trong ảnh (`0 < x < width` và `0 < y < height`) → 1;
     còn lại → 0 kèm `x = y = 0`;
-  - `bbox_xyxy`: từ `bbox[t]` theo §6 ý 1. Dòng bbox thiếu (NaN, toàn 0, hoặc không có `x2 > x1`, `y2 > y1`) thì dựng từ
+  - `bbox_xyxy`: từ `bbox[t]` theo §6 ý 1. Dòng bbox hỏng (NaN, toàn 0, hoặc không có `x2 > x1`, `y2 > y1`) hoặc **không có** (mảng
+    `bbox` ít dòng hơn `nframes`, thiếu ở cuối) thì dựng từ
     các khớp có `v > 0`, nới mỗi phía 10% chiều tương ứng và kẹp trong ảnh; không có khớp nào → `null`;
   - `image_path`: `extracted/penn_action/Penn_Action/frames/<video_id>/<t + 1 dạng 6 chữ số>.jpg`;
   - `split`, `view`, `exercise_slug`, `width`, `height` theo §6 ý 1; `subject_id = null`.
@@ -336,7 +337,8 @@ Mỗi test gắn `@pytest.mark.tc("<ID>")`. Mọi test chạy không cần scipy
      104/107, pullup 98/101, bench_press 69/71, clean_and_jerk 43/45, jumping_jacks 56/56, situp 50/50.
    - `nframes` bằng số dòng của `x` và bằng số ảnh trong `frames/<video_id>/` ở cả 2.326 video; ảnh tên `000001.jpg`… (bắt đầu từ 1).
    - `bbox` là `[x1, y1, x2, y2]`: mép phải chỉ cách khớp thấy rõ xa nhất trung vị 8 px. 5 video có vài dòng bbox hỏng, xử lý theo
-     §2.5.
+     §2.5. Chạy thật còn thấy 2 video (1154, 1865) có `bbox` ít hơn `nframes` đúng 1 dòng: dòng thiếu coi như dòng hỏng; mảng
+     nhiều dòng hơn `nframes` vẫn là lỗi.
    - `dimensions` là `[height, width, nframes]`. Khoảng 6% video ghi `width` lớn hơn ảnh thật 1 px (481 so với 480), nên ưu tiên
      kích thước ảnh thật.
    - Khớp có `visibility = 0` hầu như vẫn có toạ độ nằm trong ảnh (469.447 điểm, là vị trí người gán ước lượng); chỉ 54 điểm nằm

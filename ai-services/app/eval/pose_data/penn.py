@@ -142,6 +142,24 @@ def _extract_2d_array(
     return arr_2d
 
 
+def _extract_bbox_rows(raw: dict[str, object], nframes: int) -> np.ndarray:
+    """Đọc `bbox`; dòng thiếu ở cuối được thêm NaN để `_frame_bbox` dựng lại từ khớp như dòng hỏng.
+
+    Hai video thật của Penn Action (1154, 1865) có `bbox` ít hơn `nframes` đúng 1 dòng (spec §6 ý 1).
+    """
+    value = require_key(raw, "bbox")
+    try:
+        arr = np.atleast_2d(np.asarray(value, dtype=np.float64))
+    except (TypeError, ValueError):
+        fail("bbox", "phải là mảng số")
+    if arr.ndim != 2 or arr.shape[1] != PENN_BBOX_COLS or arr.shape[0] > nframes:
+        fail("bbox", f"phải có shape ({nframes}, {PENN_BBOX_COLS}), nhận {arr.shape}")
+    missing_rows = nframes - arr.shape[0]
+    if missing_rows == 0:
+        return arr
+    return np.vstack([arr, np.full((missing_rows, PENN_BBOX_COLS), np.nan)])
+
+
 def _classify_joint(
     x_val: float, y_val: float, vis_val: float, size: tuple[int, int]
 ) -> list[float | int]:
@@ -257,7 +275,7 @@ def penn_to_records(
     x_arr = _extract_2d_array(raw, "x", (meta.nframes, PENN_JOINTS_COUNT))
     y_arr = _extract_2d_array(raw, "y", (meta.nframes, PENN_JOINTS_COUNT))
     vis_arr = _extract_2d_array(raw, "visibility", (meta.nframes, PENN_JOINTS_COUNT))
-    bbox_arr = _extract_2d_array(raw, "bbox", (meta.nframes, PENN_BBOX_COLS))
+    bbox_arr = _extract_bbox_rows(raw, meta.nframes)
     sw12_seq = to_sw12(np.stack([x_arr, y_arr, vis_arr], axis=-1), "penn13")
     return [
         _build_frame_record(valid_video_id, frame_idx, meta, (sw12_seq[frame_idx], bbox_arr[frame_idx]))

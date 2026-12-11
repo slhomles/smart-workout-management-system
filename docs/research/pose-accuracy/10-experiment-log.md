@@ -93,6 +93,17 @@
   bên phải ảnh (x = 251), còn nhãn `left_shoulder` của Penn ở bên trái ảnh (x ≈ 212). Một model khác hẳn cũng cho thấy nhãn Penn bị
   đảo, khớp với quyết định ở mục trinh sát Penn.
 
+### Chuyển dữ liệu thật bằng công cụ của module `ai-pose-eval-data`
+
+- Bot xong module lúc 11:25 (PR #111). Chạy `verify`: cả 4 file khớp SHA-256 trong manifest.
+- **Lỗi lần chạy đầu:** `convert-penn` dừng vì 2/2.326 video (1154 pull-up, 1865 squat) có `bbox` ít hơn số khung đúng 1 dòng. Lúc trinh
+  sát đã kiểm số dòng của toạ độ khớp và số ảnh, nhưng **chưa kiểm số dòng của `bbox`**. Đã sửa: dòng thiếu được dựng lại từ khớp như
+  dòng hỏng, kèm test hồi quy; mảng thừa dòng vẫn báo lỗi.
+- **Kết quả:**
+  - Penn Action: train 1.258 video / 87.543 khung, test 1.068 video / 76.298 khung. Riêng 7 lớp tập luyện: 46.168 khung train,
+    47.124 khung test (squat test 11.313 khung, trong đó 8.762 khung quay nghiêng).
+  - COCO val2017: 2.390 người trên 1.488 ảnh đạt tiêu chí (≥ 96 × 96 px, ≥ 8/12 khớp).
+
 ### Viết spec cho agent flow
 
 Bốn module đầu (`ai-pose-eval-data`, `ai-pose-keypoint-eval`, `ai-pose-finetune`, `ai-pose-standards-v3`) có spec trong
