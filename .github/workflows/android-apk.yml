@@ -75,17 +75,18 @@ jobs:
         run: npm ci --no-audit --no-fund --ignore-scripts
 
       # File model MediaPipe không commit vào git (frontend/assets/models/README.md) — tải trước prebuild.
+      # Ghim bản có số phiên bản và kiểm SHA-256 để mọi bản build đóng gói đúng model đã được đánh giá độ chính xác.
+      # Đổi model thì cập nhật cùng lúc URL, mã băm ở đây, ở ios-ipa.yml và bảng trong README trên.
       - name: Download MediaPipe Pose Landmarker model
+        env:
+          POSE_MODEL_URL: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+          POSE_MODEL_SHA256: 5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1
         run: |
           mkdir -p frontend/assets/models
-          curl -fsSL -o frontend/assets/models/pose_landmarker_full.task \
-            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
+          curl -fsSL -o frontend/assets/models/pose_landmarker_full.task "$POSE_MODEL_URL"
           SIZE="$(stat -c%s frontend/assets/models/pose_landmarker_full.task)"
           echo "pose_landmarker_full.task: ${SIZE} bytes"
-          if [[ "$SIZE" -lt 1000000 ]]; then
-            echo "File model tải về không hợp lệ (< 1 MB)" >&2
-            exit 1
-          fi
+          echo "${POSE_MODEL_SHA256}  frontend/assets/models/pose_landmarker_full.task" | sha256sum -c -
 
       - name: Run Expo prebuild (Android)
         working-directory: frontend
