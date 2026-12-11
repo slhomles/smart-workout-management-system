@@ -135,7 +135,7 @@ Thuộc tiền tố `/api/v1/ai/video-jobs` của module set-rep-tempo (doc 05 �
 |---|---|---|---|
 | POST | `/api/v1/ai/video-jobs/claim` | `200` job, hoặc `204` khi hết job | Lấy job `queued` ưu tiên cao nhất, cũ nhất (`FOR UPDATE SKIP LOCKED`) rồi `start_job`. Body `{ "worker_id": "worker-01" }` (1–100 ký tự) |
 | GET | `/api/v1/ai/video-jobs/{job_id}/source-video` | `200` stream file (`Content-Type` của video gốc) | Chỉ khi job đang `processing` |
-| POST | `/api/v1/ai/video-jobs/{job_id}/result` | `200` `VideoJobResponse` | `multipart/form-data`: part `video` (MP4 kết quả đã vẽ khung xương) và part `result` (JSON `VideoJobResultRequest` **không** có `result_video_media_id`). Backend lưu video qua `storage_service`, tạo `media_files`, rồi gọi `record_result` |
+| POST | `/api/v1/ai/video-jobs/{job_id}/result` | `200` `VideoJobResponse` | `multipart/form-data`: part `video` (MP4 kết quả đã vẽ khung xương) và part `result` (JSON `VideoJobWorkerResult` gồm `rep_events`, tuỳ chọn `posture_issues`, **không** có `result_video_media_id`). Backend lưu video qua `storage_service`, tạo `media_files`, lưu `ai.posture_issues` (nếu có), rồi gọi `record_result` |
 | POST | `/api/v1/ai/video-jobs/{job_id}/failure` | `200` `VideoJobResponse` | Body `VideoJobFailureRequest` `{ "error_message": "…" }` |
 
 Response của `claim`:
@@ -159,6 +159,7 @@ Lỗi chỉ dùng mã đã đăng ký: `unauthorized` 401, `not_found` 404 (job 
 2. Tải video gốc bằng `GET …/source-video`.
 3. Chạy YOLOv8-Pose và OpenCV:
    - suy ra các rep (`rep_events`: số mili giây từng pha, đúng `RepEventInput`);
+   - ghi nhận các đợt lỗi tư thế (`posture_issues`: `mistake_code` thuộc `catalog.exercise_mistakes.code`, `rep_no`, `offset_ms`, `frame_index`, `severity`, `measured_angle_deg` trong `[0, 360]` hoặc `null`, tối đa 500 phần tử; mặc định `[]` để tương thích ngược);
    - chấm `overall_score`, `correct_form_pct` trên thang [0, 100];
    - viết `feedback_summary` bằng tiếng Việt;
    - render MP4 có khung xương.
