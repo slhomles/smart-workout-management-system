@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "ai-services/**"
+      - "shared/**"
       - ".github/workflows/ci-ai-services.yml"
   pull_request:
     branches: [main]
     paths:
       - "ai-services/**"
+      - "shared/**"
       - ".github/workflows/ci-ai-services.yml"
 
 jobs:

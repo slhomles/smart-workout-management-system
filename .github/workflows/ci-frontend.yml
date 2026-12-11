@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "frontend/**"
+      - "shared/**"
       - ".github/workflows/ci-frontend.yml"
   pull_request:
     branches: [main]
     paths:
       - "frontend/**"
+      - "shared/**"
       - ".github/workflows/ci-frontend.yml"
 
 jobs:
