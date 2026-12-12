@@ -1,0 +1,25 @@
+{
+  "created_at": "2026-12-11T17:05:56Z",
+  "ultralytics": "8.2.0",
+  "torch": "2.4.0+cu124",
+  "cuda_available": true,
+  "gpu_name": "Tesla T4",
+  "epochs_run": 35,
+  "best_epoch": 34,
+  "best_fitness": 1.32285,
+  "weights_sha256": "14a52ba08c6dda9325512e0b272c552b882c908cd4c48758db272b6e116dbc60",
+  "args": {
+    "data": "/tmp/work/penn_fitness.zip",
+    "output_dir": "/tmp/work/train_out",
+    "model": "/tmp/work/weights/yolov8n-pose.pt",
+    "epochs": 50,
+    "patience": 10,
+    "imgsz": 640,
+    "batch": 32,
+    "lr0": 0.002,
+    "freeze": 10,
+    "seed": 0,
+    "work_dir": "/tmp/work/yolo_train",
+    "print_cli": false
+  }
+}

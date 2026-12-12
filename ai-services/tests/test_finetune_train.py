@@ -338,3 +338,24 @@ def test_train_script_imports_only_stdlib_and_never_imports_app() -> None:
     assert all(level == 0 for level in top_levels + all_levels)
     assert [name for name in top_roots if name not in allowed_top] == []
     assert [name for name in all_roots if name == "app"] == []
+
+
+@pytest.mark.tc("PFTN-05")
+def test_train_disables_supported_ultralytics_integration_callbacks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.eval.finetune import train
+
+    zip_path = _write_dataset_zip(tmp_path / "dataset.zip")
+    work_dir = tmp_path / "work"
+    out_dir = tmp_path / "out"
+    fake_settings = {"raytune": True, "wandb": True, "mlflow": True, "sync": True}
+    _install_fake_ultralytics(monkeypatch)
+    setattr(sys.modules["ultralytics"], "settings", fake_settings)
+    monkeypatch.setitem(sys.modules, "torch", None)
+
+    code = train.main(["--data", str(zip_path), "--output-dir", str(out_dir), "--work-dir", str(work_dir)])
+
+    assert code == 0
+    assert fake_settings == {"raytune": False, "wandb": False, "mlflow": False, "sync": True}

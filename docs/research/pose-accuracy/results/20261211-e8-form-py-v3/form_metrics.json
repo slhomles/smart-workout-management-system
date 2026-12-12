@@ -1,0 +1,191 @@
+{
+  "confusion": {
+    "Lunges": {
+      "cols": [
+        "partial_rom",
+        "none"
+      ],
+      "counts": [
+        [
+          1,
+          11
+        ],
+        [
+          9,
+          1
+        ]
+      ],
+      "rows": [
+        "none",
+        "partial_rom"
+      ]
+    },
+    "Plank": {
+      "cols": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG",
+        "none"
+      ],
+      "counts": [
+        [
+          7,
+          7,
+          0
+        ],
+        [
+          9,
+          9,
+          0
+        ],
+        [
+          9,
+          9,
+          0
+        ]
+      ],
+      "rows": [
+        "none",
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ]
+    },
+    "SQUAT": {
+      "cols": [
+        "SQUAT_BACK_ROUNDING",
+        "SQUAT_SHALLOW_DEPTH",
+        "none"
+      ],
+      "counts": [
+        [
+          1,
+          0,
+          9
+        ],
+        [
+          0,
+          0,
+          7
+        ],
+        [
+          0,
+          0,
+          4
+        ]
+      ],
+      "rows": [
+        "none",
+        "SQUAT_BACK_ROUNDING",
+        "SQUAT_SHALLOW_DEPTH"
+      ]
+    }
+  },
+  "false_alarms": {
+    "overall": {
+      "alarms": 15,
+      "minutes": 1.3578,
+      "n_sequences": 29,
+      "per_minute": 11.0475
+    },
+    "per_act": {
+      "Lunges": {
+        "alarms": 0,
+        "minutes": 0.7022,
+        "n_sequences": 12,
+        "per_minute": 0.0
+      },
+      "Plank": {
+        "alarms": 14,
+        "minutes": 0.3461,
+        "n_sequences": 7,
+        "per_minute": 40.4494
+      },
+      "SQUAT": {
+        "alarms": 1,
+        "minutes": 0.3094,
+        "n_sequences": 10,
+        "per_minute": 3.2316
+      }
+    }
+  },
+  "macro_f1": 0.4897,
+  "n_extra_predictions": 0,
+  "n_missing": 0,
+  "n_scored": 68,
+  "n_sequences": 88,
+  "per_code": [
+    {
+      "act": "Lunges",
+      "code": "partial_rom",
+      "f1": 0.9,
+      "fn": 1,
+      "fp": 1,
+      "precision": 0.9,
+      "recall": 0.9,
+      "support": 10,
+      "tp": 9
+    },
+    {
+      "act": "Plank",
+      "code": "PLANK_HIP_PIKE",
+      "f1": 0.5294,
+      "fn": 0,
+      "fp": 16,
+      "precision": 0.36,
+      "recall": 1.0,
+      "support": 9,
+      "tp": 9
+    },
+    {
+      "act": "Plank",
+      "code": "PLANK_HIP_SAG",
+      "f1": 0.5294,
+      "fn": 0,
+      "fp": 16,
+      "precision": 0.36,
+      "recall": 1.0,
+      "support": 9,
+      "tp": 9
+    },
+    {
+      "act": "SQUAT",
+      "code": "SQUAT_BACK_ROUNDING",
+      "f1": 0.0,
+      "fn": 7,
+      "fp": 1,
+      "precision": 0.0,
+      "recall": 0.0,
+      "support": 7,
+      "tp": 0
+    },
+    {
+      "act": "SQUAT",
+      "code": "SQUAT_SHALLOW_DEPTH",
+      "f1": null,
+      "fn": 4,
+      "fp": 0,
+      "precision": null,
+      "recall": 0.0,
+      "support": 4,
+      "tp": 0
+    }
+  ],
+  "pred": "ec3d-test-py-v3",
+  "sequences": "ec3d-test",
+  "uncovered": [
+    {
+      "act": "Lunges",
+      "label": "knee_passes_toe",
+      "n_sequences": 10
+    },
+    {
+      "act": "SQUAT",
+      "label": "feet_too_wide",
+      "n_sequences": 5
+    },
+    {
+      "act": "SQUAT",
+      "label": "knees_inward",
+      "n_sequences": 5
+    }
+  ]
+}

@@ -1,0 +1,720 @@
+{
+  "angles": [
+    {
+      "bias": 5.8842,
+      "coverage": 1.0,
+      "exercises": [
+        "barbell-back-squat",
+        "bulgarian-split-squat",
+        "goblet-squat",
+        "romanian-deadlift",
+        "walking-lunge"
+      ],
+      "fit": {
+        "intercept": 26.8833,
+        "r2": 0.7629,
+        "resid_sd": 19.981,
+        "slope": 0.8344
+      },
+      "insufficient": false,
+      "loa": [
+        -35.2845,
+        47.0528
+      ],
+      "mae": 14.3083,
+      "mae_ci95": [
+        8.2293,
+        21.5975
+      ],
+      "measurement": "angle:hip-knee-ankle",
+      "n": 53,
+      "rmse": 21.6214,
+      "sd": 21.0044,
+      "view": "back"
+    },
+    {
+      "bias": 3.8983,
+      "coverage": 0.9312,
+      "exercises": [
+        "barbell-back-squat",
+        "bulgarian-split-squat",
+        "goblet-squat",
+        "romanian-deadlift",
+        "walking-lunge"
+      ],
+      "fit": {
+        "intercept": 17.2994,
+        "r2": 0.808,
+        "resid_sd": 12.3821,
+        "slope": 0.9083
+      },
+      "insufficient": false,
+      "loa": [
+        -20.8319,
+        28.6286
+      ],
+      "mae": 9.5828,
+      "mae_ci95": [
+        7.64,
+        11.6092
+      ],
+      "measurement": "angle:hip-knee-ankle",
+      "n": 230,
+      "rmse": 13.1798,
+      "sd": 12.6175,
+      "view": "front"
+    },
+    {
+      "bias": 1.6179,
+      "coverage": 0.8658,
+      "exercises": [
+        "barbell-back-squat",
+        "bulgarian-split-squat",
+        "goblet-squat",
+        "romanian-deadlift",
+        "walking-lunge"
+      ],
+      "fit": {
+        "intercept": 10.3893,
+        "r2": 0.8546,
+        "resid_sd": 14.0192,
+        "slope": 0.9204
+      },
+      "insufficient": false,
+      "loa": [
+        -26.4423,
+        29.6782
+      ],
+      "mae": 9.3675,
+      "mae_ci95": [
+        7.9944,
+        10.9383
+      ],
+      "measurement": "angle:hip-knee-ankle",
+      "n": 903,
+      "rmse": 14.3997,
+      "sd": 14.3165,
+      "view": "side"
+    },
+    {
+      "bias": 0.3781,
+      "coverage": 0.9479,
+      "exercises": [
+        "barbell-bench-press",
+        "barbell-curl",
+        "barbell-row",
+        "dumbbell-bench-press",
+        "dumbbell-row",
+        "overhead-press",
+        "pull-up",
+        "push-up"
+      ],
+      "fit": {
+        "intercept": 5.2526,
+        "r2": 0.9112,
+        "resid_sd": 13.6108,
+        "slope": 0.9521
+      },
+      "insufficient": false,
+      "loa": [
+        -26.5964,
+        27.3527
+      ],
+      "mae": 9.5472,
+      "mae_ci95": [
+        8.1272,
+        10.6717
+      ],
+      "measurement": "angle:shoulder-elbow-wrist",
+      "n": 291,
+      "rmse": 13.7441,
+      "sd": 13.7625,
+      "view": "back"
+    },
+    {
+      "bias": -1.8635,
+      "coverage": 0.8416,
+      "exercises": [
+        "barbell-bench-press",
+        "barbell-curl",
+        "barbell-row",
+        "dumbbell-bench-press",
+        "dumbbell-row",
+        "overhead-press",
+        "pull-up",
+        "push-up"
+      ],
+      "fit": {
+        "intercept": 9.3115,
+        "r2": 0.8191,
+        "resid_sd": 18.8914,
+        "slope": 0.8927
+      },
+      "insufficient": false,
+      "loa": [
+        -40.043,
+        36.3159
+      ],
+      "mae": 12.6534,
+      "mae_ci95": [
+        10.7064,
+        15.1764
+      ],
+      "measurement": "angle:shoulder-elbow-wrist",
+      "n": 494,
+      "rmse": 19.5486,
+      "sd": 19.4793,
+      "view": "front"
+    },
+    {
+      "bias": -2.9311,
+      "coverage": 0.7854,
+      "exercises": [
+        "barbell-bench-press",
+        "barbell-curl",
+        "barbell-row",
+        "dumbbell-bench-press",
+        "dumbbell-row",
+        "overhead-press",
+        "pull-up",
+        "push-up"
+      ],
+      "fit": {
+        "intercept": 11.5583,
+        "r2": 0.7717,
+        "resid_sd": 21.6939,
+        "slope": 0.8727
+      },
+      "insufficient": false,
+      "loa": [
+        -46.9302,
+        41.068
+      ],
+      "mae": 15.616,
+      "mae_ci95": [
+        13.7745,
+        17.5527
+      ],
+      "measurement": "angle:shoulder-elbow-wrist",
+      "n": 915,
+      "rmse": 22.6269,
+      "sd": 22.4485,
+      "view": "side"
+    },
+    {
+      "bias": 18.5733,
+      "coverage": 0.5,
+      "exercises": [
+        "plank",
+        "push-up"
+      ],
+      "fit": {
+        "intercept": 168.726,
+        "r2": 0.0218,
+        "resid_sd": 5.8258,
+        "slope": 0.0431
+      },
+      "insufficient": false,
+      "loa": [
+        -9.3705,
+        46.5171
+      ],
+      "mae": 18.5733,
+      "mae_ci95": null,
+      "measurement": "angle:shoulder-hip-ankle",
+      "n": 3,
+      "rmse": 21.9198,
+      "sd": 14.257,
+      "view": "back"
+    },
+    {
+      "bias": 4.8408,
+      "coverage": 0.6944,
+      "exercises": [
+        "plank",
+        "push-up"
+      ],
+      "fit": {
+        "intercept": 149.8686,
+        "r2": 0.0135,
+        "resid_sd": 11.1339,
+        "slope": 0.1243
+      },
+      "insufficient": false,
+      "loa": [
+        -22.8388,
+        32.5204
+      ],
+      "mae": 10.2328,
+      "mae_ci95": [
+        5.9031,
+        16.6925
+      ],
+      "measurement": "angle:shoulder-hip-ankle",
+      "n": 25,
+      "rmse": 14.6593,
+      "sd": 14.1223,
+      "view": "front"
+    },
+    {
+      "bias": 2.6458,
+      "coverage": 0.5882,
+      "exercises": [
+        "plank",
+        "push-up"
+      ],
+      "fit": {
+        "intercept": 166.0673,
+        "r2": 0.0018,
+        "resid_sd": 6.6847,
+        "slope": 0.0364
+      },
+      "insufficient": false,
+      "loa": [
+        -16.96,
+        22.2517
+      ],
+      "mae": 7.6323,
+      "mae_ci95": [
+        6.4277,
+        8.7453
+      ],
+      "measurement": "angle:shoulder-hip-ankle",
+      "n": 320,
+      "rmse": 10.3319,
+      "sd": 10.003,
+      "view": "side"
+    },
+    {
+      "bias": 3.82,
+      "coverage": 0.968,
+      "exercises": [
+        "barbell-back-squat",
+        "barbell-curl",
+        "conventional-deadlift",
+        "overhead-press",
+        "pull-up",
+        "romanian-deadlift"
+      ],
+      "fit": {
+        "intercept": 37.1616,
+        "r2": 0.8245,
+        "resid_sd": 9.6912,
+        "slope": 0.7925
+      },
+      "insufficient": false,
+      "loa": [
+        -17.9885,
+        25.6286
+      ],
+      "mae": 7.6747,
+      "mae_ci95": [
+        5.9206,
+        9.847
+      ],
+      "measurement": "angle:shoulder-hip-knee",
+      "n": 333,
+      "rmse": 11.7485,
+      "sd": 11.1268,
+      "view": "back"
+    },
+    {
+      "bias": 2.3858,
+      "coverage": 0.9233,
+      "exercises": [
+        "barbell-back-squat",
+        "barbell-curl",
+        "conventional-deadlift",
+        "overhead-press",
+        "pull-up",
+        "romanian-deadlift"
+      ],
+      "fit": {
+        "intercept": 17.7446,
+        "r2": 0.7781,
+        "resid_sd": 9.3679,
+        "slope": 0.905
+      },
+      "insufficient": false,
+      "loa": [
+        -16.3034,
+        21.0751
+      ],
+      "mae": 7.098,
+      "mae_ci95": [
+        6.0246,
+        8.2414
+      ],
+      "measurement": "angle:shoulder-hip-knee",
+      "n": 409,
+      "rmse": 9.818,
+      "sd": 9.5353,
+      "view": "front"
+    },
+    {
+      "bias": 1.8922,
+      "coverage": 0.8674,
+      "exercises": [
+        "barbell-back-squat",
+        "barbell-curl",
+        "conventional-deadlift",
+        "overhead-press",
+        "pull-up",
+        "romanian-deadlift"
+      ],
+      "fit": {
+        "intercept": 5.1472,
+        "r2": 0.9155,
+        "resid_sd": 11.1453,
+        "slope": 0.9747
+      },
+      "insufficient": false,
+      "loa": [
+        -20.0159,
+        23.8002
+      ],
+      "mae": 8.4069,
+      "mae_ci95": [
+        7.5089,
+        9.3337
+      ],
+      "measurement": "angle:shoulder-hip-knee",
+      "n": 674,
+      "rmse": 11.3284,
+      "sd": 11.1776,
+      "view": "side"
+    }
+  ],
+  "condition": "occlusion",
+  "dataset": "penn_action",
+  "detection_rate": {
+    "hi": 0.9318,
+    "lo": 0.8919,
+    "value": 0.9132
+  },
+  "latency_ms": {
+    "mean": 13.4096,
+    "n": 6119,
+    "p50": 12.7214,
+    "p95": 18.3337,
+    "warmup_excluded": 10
+  },
+  "model_id": "yolov8n-pose-ft@8.2.0+14a52ba08c6d",
+  "n_excluded_torso": 0,
+  "n_flipped_frames": 205,
+  "n_frames": 6129,
+  "n_videos": 547,
+  "nme": {
+    "bbox": {
+      "hi": 0.1035,
+      "lo": 0.0728,
+      "value": 0.0862
+    },
+    "torso": {
+      "hi": 0.1538,
+      "lo": 0.1183,
+      "value": 0.1338
+    }
+  },
+  "nme_per_joint": {
+    "torso": {
+      "left_ankle": 0.1767,
+      "left_elbow": 0.1167,
+      "left_hip": 0.1341,
+      "left_knee": 0.1419,
+      "left_shoulder": 0.1595,
+      "left_wrist": 0.1344,
+      "right_ankle": 0.1516,
+      "right_elbow": 0.0975,
+      "right_hip": 0.1186,
+      "right_knee": 0.1284,
+      "right_shoulder": 0.1326,
+      "right_wrist": 0.1171
+    }
+  },
+  "pck": {
+    "bbox": {
+      "0.05": {
+        "hi": 0.718,
+        "lo": 0.6646,
+        "value": 0.6928
+      },
+      "0.1": {
+        "hi": 0.8623,
+        "lo": 0.817,
+        "value": 0.8409
+      },
+      "0.2": {
+        "hi": 0.8982,
+        "lo": 0.8586,
+        "value": 0.88
+      }
+    },
+    "torso": {
+      "0.05": {
+        "hi": 0.4451,
+        "lo": 0.3947,
+        "value": 0.4201
+      },
+      "0.1": {
+        "hi": 0.7079,
+        "lo": 0.6616,
+        "value": 0.6854
+      },
+      "0.2": {
+        "hi": 0.8567,
+        "lo": 0.8169,
+        "value": 0.8382
+      }
+    }
+  },
+  "pck_detected": {
+    "bbox": {
+      "0.05": {
+        "hi": 0.7653,
+        "lo": 0.7209,
+        "value": 0.745
+      },
+      "0.1": {
+        "hi": 0.9176,
+        "lo": 0.8877,
+        "value": 0.9043
+      },
+      "0.2": {
+        "hi": 0.9564,
+        "lo": 0.933,
+        "value": 0.9463
+      }
+    },
+    "torso": {
+      "0.05": {
+        "hi": 0.4788,
+        "lo": 0.427,
+        "value": 0.4517
+      },
+      "0.1": {
+        "hi": 0.7542,
+        "lo": 0.7161,
+        "value": 0.737
+      },
+      "0.2": {
+        "hi": 0.9132,
+        "lo": 0.8867,
+        "value": 0.9014
+      }
+    }
+  },
+  "pck_fliptol": {
+    "bbox": {
+      "0.05": {
+        "hi": 0.7228,
+        "lo": 0.67,
+        "value": 0.698
+      },
+      "0.1": {
+        "hi": 0.8655,
+        "lo": 0.8211,
+        "value": 0.8453
+      },
+      "0.2": {
+        "hi": 0.8997,
+        "lo": 0.8602,
+        "value": 0.8818
+      }
+    },
+    "torso": {
+      "0.05": {
+        "hi": 0.4473,
+        "lo": 0.3968,
+        "value": 0.422
+      },
+      "0.1": {
+        "hi": 0.7109,
+        "lo": 0.6657,
+        "value": 0.6891
+      },
+      "0.2": {
+        "hi": 0.8615,
+        "lo": 0.8203,
+        "value": 0.8428
+      }
+    }
+  },
+  "pck_per_joint": {
+    "bbox": {
+      "0.2": {
+        "left_ankle": 0.8699,
+        "left_elbow": 0.8754,
+        "left_hip": 0.8873,
+        "left_knee": 0.8813,
+        "left_shoulder": 0.8752,
+        "left_wrist": 0.874,
+        "right_ankle": 0.8747,
+        "right_elbow": 0.8708,
+        "right_hip": 0.8986,
+        "right_knee": 0.884,
+        "right_shoulder": 0.8859,
+        "right_wrist": 0.8827
+      }
+    },
+    "torso": {
+      "0.2": {
+        "left_ankle": 0.8242,
+        "left_elbow": 0.841,
+        "left_hip": 0.8298,
+        "left_knee": 0.8425,
+        "left_shoulder": 0.8285,
+        "left_wrist": 0.8266,
+        "right_ankle": 0.8341,
+        "right_elbow": 0.853,
+        "right_hip": 0.8391,
+        "right_knee": 0.848,
+        "right_shoulder": 0.8375,
+        "right_wrist": 0.8518
+      }
+    }
+  },
+  "pdj": {
+    "hi": 0.6902,
+    "lo": 0.64,
+    "value": 0.6669
+  },
+  "protocol": "full_frame",
+  "schema": "sw-metrics/v1",
+  "split": "test",
+  "strata": [
+    {
+      "action": "bench_press",
+      "insufficient": false,
+      "n_videos": 23,
+      "pck_torso_02": 0.8078,
+      "view": "front"
+    },
+    {
+      "action": "bench_press",
+      "insufficient": false,
+      "n_videos": 48,
+      "pck_torso_02": 0.8031,
+      "view": "side"
+    },
+    {
+      "action": "clean_and_jerk",
+      "insufficient": true,
+      "n_videos": 1,
+      "pck_torso_02": 0.823,
+      "view": "back"
+    },
+    {
+      "action": "clean_and_jerk",
+      "insufficient": false,
+      "n_videos": 18,
+      "pck_torso_02": 0.9026,
+      "view": "front"
+    },
+    {
+      "action": "clean_and_jerk",
+      "insufficient": false,
+      "n_videos": 26,
+      "pck_torso_02": 0.8859,
+      "view": "side"
+    },
+    {
+      "action": "jumping_jacks",
+      "insufficient": true,
+      "n_videos": 1,
+      "pck_torso_02": 0.875,
+      "view": "back"
+    },
+    {
+      "action": "jumping_jacks",
+      "insufficient": false,
+      "n_videos": 49,
+      "pck_torso_02": 0.8218,
+      "view": "front"
+    },
+    {
+      "action": "jumping_jacks",
+      "insufficient": false,
+      "n_videos": 6,
+      "pck_torso_02": 0.349,
+      "view": "side"
+    },
+    {
+      "action": "pullup",
+      "insufficient": false,
+      "n_videos": 37,
+      "pck_torso_02": 0.8617,
+      "view": "back"
+    },
+    {
+      "action": "pullup",
+      "insufficient": false,
+      "n_videos": 37,
+      "pck_torso_02": 0.8953,
+      "view": "front"
+    },
+    {
+      "action": "pullup",
+      "insufficient": false,
+      "n_videos": 27,
+      "pck_torso_02": 0.8369,
+      "view": "side"
+    },
+    {
+      "action": "pushup",
+      "insufficient": true,
+      "n_videos": 1,
+      "pck_torso_02": 0.1406,
+      "view": "back"
+    },
+    {
+      "action": "pushup",
+      "insufficient": false,
+      "n_videos": 19,
+      "pck_torso_02": 0.4512,
+      "view": "front"
+    },
+    {
+      "action": "pushup",
+      "insufficient": false,
+      "n_videos": 87,
+      "pck_torso_02": 0.7326,
+      "view": "side"
+    },
+    {
+      "action": "situp",
+      "insufficient": false,
+      "n_videos": 2,
+      "pck_torso_02": 0.3415,
+      "view": "front"
+    },
+    {
+      "action": "situp",
+      "insufficient": false,
+      "n_videos": 48,
+      "pck_torso_02": 0.7207,
+      "view": "side"
+    },
+    {
+      "action": "squat",
+      "insufficient": false,
+      "n_videos": 5,
+      "pck_torso_02": 0.8786,
+      "view": "back"
+    },
+    {
+      "action": "squat",
+      "insufficient": false,
+      "n_videos": 21,
+      "pck_torso_02": 0.9349,
+      "view": "front"
+    },
+    {
+      "action": "squat",
+      "insufficient": false,
+      "n_videos": 91,
+      "pck_torso_02": 0.8885,
+      "view": "side"
+    }
+  ]
+}

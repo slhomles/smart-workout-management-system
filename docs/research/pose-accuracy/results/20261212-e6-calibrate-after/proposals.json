@@ -1,0 +1,1664 @@
+{
+  "items": [
+    {
+      "current_value": 162.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-back-squat",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": 162.0,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 6877,
+        "n_videos": 82,
+        "p10": 66.0,
+        "p50": 116.27,
+        "p90": 170.11,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 165.0,
+          "flexed_deg": 71.0,
+          "partial_deg": 118.0
+        }
+      },
+      "true_value_suggested": 165.0
+    },
+    {
+      "current_value": 84.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-back-squat",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": 78.0,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 6877,
+        "n_videos": 82,
+        "p10": 66.0,
+        "p50": 116.27,
+        "p90": 170.11,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 165.0,
+          "flexed_deg": 71.0,
+          "partial_deg": 118.0
+        }
+      },
+      "true_value_suggested": 71.0
+    },
+    {
+      "current_value": 120.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-back-squat",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": 120.0,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 6877,
+        "n_videos": 82,
+        "p10": 66.0,
+        "p50": 116.27,
+        "p90": 170.11,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 165.0,
+          "flexed_deg": 71.0,
+          "partial_deg": 118.0
+        }
+      },
+      "true_value_suggested": 118.0
+    },
+    {
+      "current_value": 40.0,
+      "evidence_level_suggested": "A",
+      "exercise_slug": "barbell-back-squat",
+      "field": "min_deg",
+      "item_key": "SQUAT_BACK_ROUNDING",
+      "mapped_measured": 90.0,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": {
+        "act": "SQUAT",
+        "approximate": false,
+        "auc": 0.2125,
+        "auc_ci95": [
+          0.0,
+          0.3162
+        ],
+        "dataset": "ec3d",
+        "direction": "less",
+        "f1": {
+          "f1": 0.5231,
+          "fpr": 1.0,
+          "precision": 0.3542,
+          "recall": 1.0,
+          "threshold": 91.38,
+          "tpr": 1.0
+        },
+        "feature": "min",
+        "n_neg": 31,
+        "n_pos": 17,
+        "positive_label": "front_bent",
+        "split": "train",
+        "subjects": [
+          "Hugues",
+          "Isinsu",
+          "Sena"
+        ],
+        "youden": {
+          "f1": 0.5231,
+          "fpr": 1.0,
+          "precision": 0.3542,
+          "recall": 1.0,
+          "threshold": 91.38,
+          "tpr": 1.0
+        }
+      },
+      "rom": null,
+      "true_value_suggested": 91.38
+    },
+    {
+      "current_value": 120.0,
+      "evidence_level_suggested": "A",
+      "exercise_slug": "barbell-back-squat",
+      "field": "partial_deg",
+      "item_key": "SQUAT_SHALLOW_DEPTH",
+      "mapped_measured": 84.0,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": {
+        "act": "SQUAT",
+        "approximate": false,
+        "auc": 0.9696,
+        "auc_ci95": [
+          0.9355,
+          1.0
+        ],
+        "dataset": "ec3d",
+        "direction": "greater",
+        "f1": {
+          "f1": 0.9032,
+          "fpr": 0.0,
+          "precision": 1.0,
+          "recall": 0.8235,
+          "threshold": 78.24,
+          "tpr": 0.8235
+        },
+        "feature": "min",
+        "n_neg": 31,
+        "n_pos": 17,
+        "positive_label": "not_low_enough",
+        "split": "train",
+        "subjects": [
+          "Hugues",
+          "Isinsu",
+          "Sena"
+        ],
+        "youden": {
+          "f1": 0.9032,
+          "fpr": 0.0,
+          "precision": 1.0,
+          "recall": 0.8235,
+          "threshold": 78.24,
+          "tpr": 0.8235
+        }
+      },
+      "rom": null,
+      "true_value_suggested": 78.24
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-bench-press",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": 158.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 2078,
+        "n_videos": 34,
+        "p10": 29.38,
+        "p50": 100.34,
+        "p90": 169.84,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 165.0,
+          "flexed_deg": 34.0,
+          "partial_deg": 100.0
+        }
+      },
+      "true_value_suggested": 165.0
+    },
+    {
+      "current_value": 85.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-bench-press",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": 52.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 2078,
+        "n_videos": 34,
+        "p10": 29.38,
+        "p50": 100.34,
+        "p90": 169.84,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 165.0,
+          "flexed_deg": 34.0,
+          "partial_deg": 100.0
+        }
+      },
+      "true_value_suggested": 34.0
+    },
+    {
+      "current_value": 125.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-bench-press",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": 105.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 2078,
+        "n_videos": 34,
+        "p10": 29.38,
+        "p50": 100.34,
+        "p90": 169.84,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 165.0,
+          "flexed_deg": 34.0,
+          "partial_deg": 100.0
+        }
+      },
+      "true_value_suggested": 100.0
+    },
+    {
+      "current_value": 150.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-curl",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 60.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-curl",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 100.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-curl",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 30.0,
+      "evidence_level_suggested": "C",
+      "exercise_slug": "barbell-curl",
+      "field": "max_deg",
+      "item_key": "CURL_ELBOW_DRIFT",
+      "mapped_measured": null,
+      "margin_deg_suggested": null,
+      "measurement": "angle:hip-shoulder-elbow",
+      "measurement_error": null,
+      "notes": [
+        "unmapped"
+      ],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-curl",
+      "field": "min_deg",
+      "item_key": "CURL_BODY_SWING",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 155.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-row",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 85.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-row",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 120.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "barbell-row",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 60.0,
+      "evidence_level_suggested": "C",
+      "exercise_slug": "barbell-row",
+      "field": "max_deg",
+      "item_key": "BB_ROW_BODY_ENGLISH",
+      "mapped_measured": null,
+      "margin_deg_suggested": null,
+      "measurement": "tilt:hip-shoulder:horizontal",
+      "measurement_error": null,
+      "notes": [
+        "unmapped"
+      ],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "bulgarian-split-squat",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 95.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "bulgarian-split-squat",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 130.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "bulgarian-split-squat",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 165.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "conventional-deadlift",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 100.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "conventional-deadlift",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 140.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "conventional-deadlift",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 0.45,
+      "evidence_level_suggested": "C",
+      "exercise_slug": "conventional-deadlift",
+      "field": "max_ratio",
+      "item_key": "DEADLIFT_BAR_DRIFT",
+      "mapped_measured": null,
+      "margin_deg_suggested": null,
+      "measurement": "xalign:wrist-ankle",
+      "measurement_error": null,
+      "notes": [
+        "unmapped"
+      ],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "dumbbell-bench-press",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 85.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "dumbbell-bench-press",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 125.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "dumbbell-bench-press",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 155.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "dumbbell-row",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 85.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "dumbbell-row",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 120.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "dumbbell-row",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 55.0,
+      "evidence_level_suggested": "C",
+      "exercise_slug": "dumbbell-row",
+      "field": "max_deg",
+      "item_key": "DB_ROW_ROUNDED_BACK",
+      "mapped_measured": null,
+      "margin_deg_suggested": null,
+      "measurement": "tilt:hip-shoulder:horizontal",
+      "measurement_error": null,
+      "notes": [
+        "unmapped"
+      ],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "goblet-squat",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 90.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "goblet-squat",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 130.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "goblet-squat",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 45.0,
+      "evidence_level_suggested": "A",
+      "exercise_slug": "goblet-squat",
+      "field": "max_deg",
+      "item_key": "GOBLET_TORSO_LEAN",
+      "mapped_measured": null,
+      "margin_deg_suggested": null,
+      "measurement": "tilt:hip-shoulder:vertical",
+      "measurement_error": null,
+      "notes": [
+        "unmapped"
+      ],
+      "roc": {
+        "act": "SQUAT",
+        "approximate": false,
+        "auc": 0.5285,
+        "auc_ci95": [
+          0.3333,
+          0.82
+        ],
+        "dataset": "ec3d",
+        "direction": "greater",
+        "f1": {
+          "f1": 0.5357,
+          "fpr": 0.7742,
+          "precision": 0.3846,
+          "recall": 0.8824,
+          "threshold": 2.22,
+          "tpr": 0.8824
+        },
+        "feature": "max",
+        "n_neg": 31,
+        "n_pos": 17,
+        "positive_label": "front_bent",
+        "split": "train",
+        "subjects": [
+          "Hugues",
+          "Isinsu",
+          "Sena"
+        ],
+        "youden": {
+          "f1": 0.4,
+          "fpr": 0.2258,
+          "precision": 0.4615,
+          "recall": 0.3529,
+          "threshold": 4.43,
+          "tpr": 0.3529
+        }
+      },
+      "rom": null,
+      "true_value_suggested": 4.43
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "overhead-press",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 80.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "overhead-press",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 120.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "overhead-press",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "overhead-press",
+      "field": "min_deg",
+      "item_key": "OHP_LUMBAR_ARCH",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 0.4,
+      "evidence_level_suggested": "C",
+      "exercise_slug": "overhead-press",
+      "field": "max_ratio",
+      "item_key": "OHP_BAR_FORWARD",
+      "mapped_measured": null,
+      "margin_deg_suggested": null,
+      "measurement": "xalign:wrist-shoulder",
+      "measurement_error": null,
+      "notes": [
+        "unmapped"
+      ],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "A",
+      "exercise_slug": "plank",
+      "field": "min_deg",
+      "item_key": "PLANK_HIP_SAG",
+      "mapped_measured": 154.0,
+      "margin_deg_suggested": 6.0,
+      "measurement": "angle:shoulder-hip-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -15.2931,
+          17.6806
+        ],
+        "mae_deg": 6.2744
+      },
+      "notes": [],
+      "roc": {
+        "act": "Plank",
+        "approximate": false,
+        "auc": 0.2839,
+        "auc_ci95": [
+          0.0744,
+          0.5429
+        ],
+        "dataset": "ec3d",
+        "direction": "less",
+        "f1": {
+          "f1": 0.6176,
+          "fpr": 1.0,
+          "precision": 0.4468,
+          "recall": 1.0,
+          "threshold": 167.47,
+          "tpr": 1.0
+        },
+        "feature": "min",
+        "n_neg": 26,
+        "n_pos": 21,
+        "positive_label": "arched_back",
+        "split": "train",
+        "subjects": [
+          "Hugues",
+          "Isinsu",
+          "Sena"
+        ],
+        "youden": {
+          "f1": 0.0909,
+          "fpr": 0.0,
+          "precision": 1.0,
+          "recall": 0.0476,
+          "threshold": 134.36,
+          "tpr": 0.0476
+        }
+      },
+      "rom": null,
+      "true_value_suggested": 134.36
+    },
+    {
+      "current_value": 25.0,
+      "evidence_level_suggested": "A",
+      "exercise_slug": "plank",
+      "field": "max_deg",
+      "item_key": "PLANK_HIP_PIKE",
+      "mapped_measured": null,
+      "margin_deg_suggested": null,
+      "measurement": "tilt:shoulder-hip:horizontal",
+      "measurement_error": null,
+      "notes": [
+        "gần đúng: hunch_back ↔ PLANK_HIP_PIKE",
+        "unmapped"
+      ],
+      "roc": {
+        "act": "Plank",
+        "approximate": true,
+        "auc": 0.745,
+        "auc_ci95": [
+          0.6116,
+          0.8857
+        ],
+        "dataset": "ec3d",
+        "direction": "greater",
+        "f1": {
+          "f1": 0.7429,
+          "fpr": 0.5,
+          "precision": 0.6667,
+          "recall": 0.8387,
+          "threshold": 88.51,
+          "tpr": 0.8387
+        },
+        "feature": "max",
+        "n_neg": 26,
+        "n_pos": 31,
+        "positive_label": "hunch_back",
+        "split": "train",
+        "subjects": [
+          "Hugues",
+          "Isinsu",
+          "Sena"
+        ],
+        "youden": {
+          "f1": 0.7143,
+          "fpr": 0.1923,
+          "precision": 0.8,
+          "recall": 0.6452,
+          "threshold": 89.22,
+          "tpr": 0.6452
+        }
+      },
+      "rom": null,
+      "true_value_suggested": 89.22
+    },
+    {
+      "current_value": 155.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "pull-up",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": 155.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 1917,
+        "n_videos": 26,
+        "p10": 31.78,
+        "p50": 109.15,
+        "p90": 166.22,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 161.0,
+          "flexed_deg": 37.0,
+          "partial_deg": 99.0
+        }
+      },
+      "true_value_suggested": 161.0
+    },
+    {
+      "current_value": 75.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "pull-up",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": 55.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 1917,
+        "n_videos": 26,
+        "p10": 31.78,
+        "p50": 109.15,
+        "p90": 166.22,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 161.0,
+          "flexed_deg": 37.0,
+          "partial_deg": 99.0
+        }
+      },
+      "true_value_suggested": 37.0
+    },
+    {
+      "current_value": 115.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "pull-up",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": 105.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 1917,
+        "n_videos": 26,
+        "p10": 31.78,
+        "p50": 109.15,
+        "p90": 166.22,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 161.0,
+          "flexed_deg": 37.0,
+          "partial_deg": 99.0
+        }
+      },
+      "true_value_suggested": 99.0
+    },
+    {
+      "current_value": 150.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "pull-up",
+      "field": "min_deg",
+      "item_key": "PULLUP_KIPPING",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 115.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "pull-up",
+      "field": "partial_deg",
+      "item_key": "PULLUP_PARTIAL_ROM",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 150.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "push-up",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": 155.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 4051,
+        "n_videos": 81,
+        "p10": 68.41,
+        "p50": 117.78,
+        "p90": 166.2,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 161.0,
+          "flexed_deg": 73.0,
+          "partial_deg": 117.0
+        }
+      },
+      "true_value_suggested": 161.0
+    },
+    {
+      "current_value": 90.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "push-up",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": 84.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 4051,
+        "n_videos": 81,
+        "p10": 68.41,
+        "p50": 117.78,
+        "p90": 166.2,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 161.0,
+          "flexed_deg": 73.0,
+          "partial_deg": 117.0
+        }
+      },
+      "true_value_suggested": 73.0
+    },
+    {
+      "current_value": 120.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "push-up",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": 119.0,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": {
+        "dataset": "penn_action",
+        "n_samples": 4051,
+        "n_videos": 81,
+        "p10": 68.41,
+        "p50": 117.78,
+        "p90": 166.2,
+        "split": "train",
+        "suggested": {
+          "extended_deg": 161.0,
+          "flexed_deg": 73.0,
+          "partial_deg": 117.0
+        }
+      },
+      "true_value_suggested": 117.0
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "push-up",
+      "field": "min_deg",
+      "item_key": "PUSHUP_HIP_SAG",
+      "mapped_measured": null,
+      "margin_deg_suggested": 6.0,
+      "measurement": "angle:shoulder-hip-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -15.2931,
+          17.6806
+        ],
+        "mae_deg": 6.2744
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 120.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "push-up",
+      "field": "partial_deg",
+      "item_key": "PUSHUP_PARTIAL_ROM",
+      "mapped_measured": null,
+      "margin_deg_suggested": 16.0,
+      "measurement": "angle:shoulder-elbow-wrist",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -49.411,
+          56.6038
+        ],
+        "mae_deg": 16.3618
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 165.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "romanian-deadlift",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 105.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "romanian-deadlift",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 135.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "romanian-deadlift",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 11.0,
+      "measurement": "angle:shoulder-hip-knee",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -35.9776,
+          32.7965
+        ],
+        "mae_deg": 10.9775
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 140.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "romanian-deadlift",
+      "field": "min_deg",
+      "item_key": "RDL_KNEE_BEND",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 160.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "walking-lunge",
+      "field": "extended_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [
+        "walking-lunge chỉ hiệu chỉnh ngưỡng rep"
+      ],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    },
+    {
+      "current_value": 91.0,
+      "evidence_level_suggested": "A",
+      "exercise_slug": "walking-lunge",
+      "field": "flexed_deg",
+      "item_key": "rep",
+      "mapped_measured": 91.0,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [
+        "walking-lunge chỉ hiệu chỉnh ngưỡng rep"
+      ],
+      "roc": {
+        "act": "Lunges",
+        "approximate": false,
+        "auc": 0.8863,
+        "auc_ci95": [
+          0.7636,
+          0.95
+        ],
+        "dataset": "ec3d",
+        "direction": "greater",
+        "f1": {
+          "f1": 0.8,
+          "fpr": 0.3529,
+          "precision": 0.7,
+          "recall": 0.9333,
+          "threshold": 82.14,
+          "tpr": 0.9333
+        },
+        "feature": "min_both_sides",
+        "n_neg": 34,
+        "n_pos": 30,
+        "positive_label": "not_low_enough",
+        "split": "train",
+        "subjects": [
+          "Hugues",
+          "Isinsu",
+          "Sena"
+        ],
+        "youden": {
+          "f1": 0.7719,
+          "fpr": 0.1471,
+          "precision": 0.8148,
+          "recall": 0.7333,
+          "threshold": 85.57,
+          "tpr": 0.7333
+        }
+      },
+      "rom": null,
+      "true_value_suggested": 85.57
+    },
+    {
+      "current_value": 130.0,
+      "evidence_level_suggested": "B",
+      "exercise_slug": "walking-lunge",
+      "field": "partial_deg",
+      "item_key": "rep",
+      "mapped_measured": null,
+      "margin_deg_suggested": 13.0,
+      "measurement": "angle:hip-knee-ankle",
+      "measurement_error": {
+        "dataset": "penn_action",
+        "loa_deg": [
+          -41.018,
+          46.2501
+        ],
+        "mae_deg": 13.2394
+      },
+      "notes": [
+        "walking-lunge chỉ hiệu chỉnh ngưỡng rep"
+      ],
+      "roc": null,
+      "rom": null,
+      "true_value_suggested": null
+    }
+  ],
+  "metrics_model_id": "blazepose-full@0.10.30+5134a3aad27a",
+  "rules_sha256": "cbb16eeef529a8f1403a6aeb39c48f69842e03535f6de6257be8687fd3c4c95f",
+  "run_id": "20261212-e6-calibrate-after",
+  "schema": "sw-proposals/v1",
+  "uncovered": [
+    {
+      "act": "Lunges",
+      "label": "knee_passes_toe"
+    },
+    {
+      "act": "SQUAT",
+      "label": "feet_too_wide"
+    },
+    {
+      "act": "SQUAT",
+      "label": "knees_inward"
+    }
+  ]
+}

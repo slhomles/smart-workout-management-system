@@ -1,0 +1,168 @@
+{
+  "gt": "ec3d-test",
+  "gt_kind": "c4_sequences",
+  "runs": [
+    {
+      "metrics": {
+        "ci95": {
+          "exact": {
+            "hi": 0.6023,
+            "insufficient": false,
+            "lo": 0.3977,
+            "value": 0.5
+          },
+          "mae": {
+            "hi": 0.6023,
+            "insufficient": false,
+            "lo": 0.3977,
+            "value": 0.5
+          },
+          "obo": {
+            "hi": 1.0,
+            "insufficient": false,
+            "lo": 1.0,
+            "value": 1.0
+          }
+        },
+        "exact": 0.5,
+        "mae": 0.5,
+        "n_missing": 0,
+        "n_videos": 88,
+        "nmae": 0.5,
+        "obo": 1.0,
+        "per_class": {
+          "barbell-back-squat": {
+            "exact": 0.5161,
+            "mae": 0.4839,
+            "n_videos": 31,
+            "nmae": 0.4839,
+            "obo": 1.0
+          },
+          "plank": {
+            "exact": 0.0,
+            "mae": 1.0,
+            "n_videos": 25,
+            "nmae": 1.0,
+            "obo": 1.0
+          },
+          "walking-lunge": {
+            "exact": 0.875,
+            "mae": 0.125,
+            "n_videos": 32,
+            "nmae": 0.125,
+            "obo": 1.0
+          }
+        }
+      },
+      "pred": "ec3d-test-py-v3"
+    },
+    {
+      "metrics": {
+        "ci95": {
+          "exact": {
+            "hi": 0.6023,
+            "insufficient": false,
+            "lo": 0.3977,
+            "value": 0.5
+          },
+          "mae": {
+            "hi": 0.6023,
+            "insufficient": false,
+            "lo": 0.3977,
+            "value": 0.5
+          },
+          "obo": {
+            "hi": 1.0,
+            "insufficient": false,
+            "lo": 1.0,
+            "value": 1.0
+          }
+        },
+        "exact": 0.5,
+        "mae": 0.5,
+        "n_missing": 0,
+        "n_videos": 88,
+        "nmae": 0.5,
+        "obo": 1.0,
+        "per_class": {
+          "barbell-back-squat": {
+            "exact": 0.5161,
+            "mae": 0.4839,
+            "n_videos": 31,
+            "nmae": 0.4839,
+            "obo": 1.0
+          },
+          "plank": {
+            "exact": 0.0,
+            "mae": 1.0,
+            "n_videos": 25,
+            "nmae": 1.0,
+            "obo": 1.0
+          },
+          "walking-lunge": {
+            "exact": 0.875,
+            "mae": 0.125,
+            "n_videos": 32,
+            "nmae": 0.125,
+            "obo": 1.0
+          }
+        }
+      },
+      "pred": "ec3d-test-ts-v3"
+    },
+    {
+      "metrics": {
+        "ci95": {
+          "exact": {
+            "hi": 0.6023,
+            "insufficient": false,
+            "lo": 0.3977,
+            "value": 0.5
+          },
+          "mae": {
+            "hi": 0.6023,
+            "insufficient": false,
+            "lo": 0.3977,
+            "value": 0.5
+          },
+          "obo": {
+            "hi": 1.0,
+            "insufficient": false,
+            "lo": 1.0,
+            "value": 1.0
+          }
+        },
+        "exact": 0.5,
+        "mae": 0.5,
+        "n_missing": 0,
+        "n_videos": 88,
+        "nmae": 0.5,
+        "obo": 1.0,
+        "per_class": {
+          "barbell-back-squat": {
+            "exact": 0.5161,
+            "mae": 0.4839,
+            "n_videos": 31,
+            "nmae": 0.4839,
+            "obo": 1.0
+          },
+          "plank": {
+            "exact": 0.0,
+            "mae": 1.0,
+            "n_videos": 25,
+            "nmae": 1.0,
+            "obo": 1.0
+          },
+          "walking-lunge": {
+            "exact": 0.875,
+            "mae": 0.125,
+            "n_videos": 32,
+            "nmae": 0.125,
+            "obo": 1.0
+          }
+        }
+      },
+      "pred": "ec3d-test-ts-legacy"
+    }
+  ]
+}

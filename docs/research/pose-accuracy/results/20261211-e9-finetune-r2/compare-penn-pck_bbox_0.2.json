@@ -1,0 +1,17 @@
+{
+  "a": "e9-compare/pred-yolov8n-pose-clean-full_frame.jsonl",
+  "b": "e9-compare/pred-yolov8n-pose-ft-clean-full_frame.jsonl",
+  "ci95": [
+    -0.1324,
+    -0.0924
+  ],
+  "mean_diff": -0.1131,
+  "method": "sign_flip_monte_carlo",
+  "metric": "pck_bbox@0.2",
+  "n_boot": 1000,
+  "n_pairs": 547,
+  "p_value": 0.0001,
+  "schema": "sw-compare/v1",
+  "seed": 0,
+  "unit": "video"
+}

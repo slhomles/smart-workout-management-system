@@ -1,0 +1,20 @@
+{
+  "schema": "sw-yolo-export/v1",
+  "source_gt_sha256": "7fc0f0449183d77c7c3b868e2ce106e8582af9d6b4aa27d997447f6be3519c25",
+  "n_videos": {
+    "train": 481,
+    "val": 53
+  },
+  "n_images": {
+    "train": 20914,
+    "val": 2302
+  },
+  "skipped": 0,
+  "stride": 2,
+  "val_frac": 0.1,
+  "seed": 0,
+  "fitness_only": true,
+  "lr_aligned": true,
+  "lr_flipped": 810,
+  "align_predictions_sha256": "2ec4335ec41445d4bf43a4deb056a2233b6c8cb80c3375643b8b396c3213b26f"
+}

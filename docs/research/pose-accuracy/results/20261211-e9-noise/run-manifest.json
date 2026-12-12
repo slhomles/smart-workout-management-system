@@ -1,0 +1,51 @@
+{
+  "command": [
+    "score",
+    "--run-id",
+    "e9-noise",
+    "--out",
+    "20261211-e9-noise",
+    "--n-boot",
+    "1000",
+    "--seed",
+    "0"
+  ],
+  "created_at": "2026-12-11T22:22:49Z",
+  "datasets": [
+    {
+      "id": "penn_action",
+      "sha256_ok": true
+    }
+  ],
+  "git_dirty": null,
+  "git_sha": null,
+  "hardware": {
+    "cpu_count": 4,
+    "gpu": "Tesla T4",
+    "platform": "Linux-6.12.117+-x86_64-with-glibc2.35",
+    "processor": "x86_64"
+  },
+  "job": null,
+  "libs": {
+    "Pillow": "10.4.0",
+    "numpy": "1.26.4",
+    "python": "3.10.18",
+    "torch": "2.4.0+cu124",
+    "ultralytics": "8.2.0"
+  },
+  "models": [
+    {
+      "file_name": null,
+      "model_id": "yolov8n-pose-ft@8.2.0+14a52ba08c6d",
+      "sha256": null
+    },
+    {
+      "file_name": null,
+      "model_id": "yolov8n-pose@8.2.0+c6fa93dd1ee4",
+      "sha256": null
+    }
+  ],
+  "run_id": "e9-noise",
+  "schema": "sw-run/v1",
+  "seed": 0
+}
