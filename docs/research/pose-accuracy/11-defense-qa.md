@@ -78,12 +78,15 @@
 
 ---
 
-### Câu 9: Mô hình `YOLOv8n-pose` sau fine-tune (E9) tăng hẳn `+13,94 điểm %` PCK trên Penn Action và `+19,93 điểm %` dưới che khuất — tại sao nhóm lại quyết định **KHÔNG triển khai lên Staging**?
+### Câu 9: Quá trình fine-tune `YOLOv8n-pose` (E9) diễn ra thế nào? Vì sao vòng 1 bị từ chối (No-Go) còn vòng 2 lại được triển khai lên Staging (Go)?
 
-- **Trả lời:** Vì một mô hình chỉ tốt trên tập phân bố huấn luyện nhưng thất bại ở kiểm tra chống quên và điều kiện phòng tập xấu sẽ gây hại cho người dùng thật ([07-finetune-yolov8-pose.md](07-finetune-yolov8-pose.md) §5):
-  - Trên **COCO `val2017` (`gt_crop`)**, `PCK_torso@0,2` tụt **`−62,02 pp`** (`0,8419 → 0,2217`) và tỉ lệ phát hiện người rơi từ **`99,37% → 45,90%`**.
-  - Dưới nhiễu **`low_light`** và **`combined_gym`**, tỉ lệ phát hiện người rơi từ `71,40% → 31,24%` và `62,16% → 23,20%`.
-- Quan trọng hơn, dữ liệu Stage 7 cho thấy `NME_torso` (khi đã phát hiện người) của bản fine-tune **tốt hơn bản gốc ở cả 5 điều kiện nhiễu**, khoanh vùng chính xác lỗi nằm ở **nhánh phát hiện người bị quên** (do 0% dữ liệu replay COCO + `optimizer=auto` đẩy `lr` lên `0,0096` gấp 5× dự kiến + 5 điểm mặt ghi `0 0 0`). Việc từ chối đưa mô hình lỗi vào Staging và chỉ ra đúng công thức v2 (trộn 20–30% COCO + ép `AdamW` `lr0=0,002` + tăng cường tối/mờ) thể hiện quy trình MLOps có cổng kiểm soát chất lượng thực chất.
+- **Trả lời:** Đây là minh chứng rõ nhất cho quy trình MLOps có cổng kiểm soát chất lượng thực chất ([07-finetune-yolov8-pose.md](07-finetune-yolov8-pose.md)):
+  - **Vòng 1 (NO-GO):** huấn luyện đơn miền 100% trên Penn Action đẩy `PCK_torso@0,2` lên `0,9309` (`+13,94 pp`), nhưng gặp **quên thảm hoạ** trên COCO `val2017` (`PCK −62,02 pp`, `detection_rate 99,37% → 45,90%`) và mất phát hiện trong `low_light` (`71,40% → 31,24%`). Chẩn đoán Stage 7 chỉ ra 3 nguyên nhân gốc: 0% dữ liệu replay COCO, `optimizer=auto` ghi đè `lr0` lên `0,0096` (gấp 5× dự kiến), và thiếu tăng cường nhiễu phòng gym / 5 điểm mặt. Nhóm kiên quyết **không triển khai v1**.
+  - **Vòng 2 (GO — đã triển khai Staging `876786ff3539`):** xây tập hỗn hợp `penn_coco_v2.zip` (`39.914` ảnh train gồm Penn + ~33% COCO `train2017` full/tight-crop đủ 17 khớp + 8.000 bản sao nhiễu phòng gym ngẫu nhiên, xác minh `0` trùng lặp với Penn `test` & COCO `val2017`) và ép tường minh `AdamW (lr0=0,0005, cos_lr, freeze=0)` trên NVIDIA L4. Kết quả vượt trọn vẹn **4/4 tiêu chí Go**:
+    1. **Penn Action `test`:** `PCK_torso@0,2 = 0,9351` (**`+14,35 pp`**, `p = 0,0001`), `NME_torso = 0,1402` (`−58,2%`), góc khuỷu `side` MAE giảm từ **`28,89° → 11,39°`** (`−60,6%`, `R²: 0,279 → 0,878`).
+    2. **Chống quên COCO `val2017`:** **`detection_rate = 0,9937`** (giữ nguyên 100%, `0,00 pp` tụt) và `PCK_torso@0,2 = 0,7933` (chỉ giảm `4,86 pp`, phục hồi `+57,16 pp` so với v1).
+    3. **Độ bền nhiễu phòng gym (9/9 điều kiện E4):** thắng Base ở cả 9/9 điều kiện (`low_light: 0,3162 → 0,8552`, `motion_blur: 0,5039 → 0,8767`, `jpeg_q10: 0,3446 → 0,8802`, `combined_gym: 0,1829 → 0,5092`, tất cả `p = 0,0001`).
+    4. **Độ trễ:** không đổi (`12,74 ms` vs `12,69 ms` trên L4; `286,2 ms` p50 CPU trong container Staging).
 
 ---
 
@@ -109,7 +112,7 @@
 
 ### Câu 12: Điều kiện phòng tập thiếu sáng ảnh hưởng lớn nhất trong E4 — hệ thống giải quyết thế nào?
 
-- **Trả lời:** E4 định lượng rõ `low_light` làm `BlazePose Full` mất phát hiện ở `62%` khung hình (`PCK` giảm `−50,2 pp`) và nén `jpeg_q10` đánh mạnh vào `YOLOv8n-pose` (`−45,1 pp`). Giải pháp kết hợp 3 lớp: (1) không nén video quá mạnh ở phía client khi gửi worker; (2) tận dụng `downscale_0.5` an toàn (`−2,7` đến `−4,4 pp`) cho mobile; (3) hướng tới bổ sung cảnh báo độ sáng yếu ngay trên màn canh khung và tăng cường dữ liệu tối/mờ khi fine-tune YOLOv8n-pose v2.
+- **Trả lời:** E4 định lượng rõ `low_light` làm `BlazePose Full` mất phát hiện ở `62%` khung hình (`PCK` giảm `−50,2 pp`) và làm `YOLOv8n-pose` gốc tụt xuống `PCK = 0,3162` (`jpeg_q10` tụt xuống `0,3446`). Nhóm đã giải quyết đồng bộ cả hai luồng: (1) **Luồng video worker (đã kiểm chứng & triển khai Staging):** mô hình `YOLOv8n-pose-ft-v2` tăng độ bền thiếu sáng `low_light` lên **`0,8552` (`+53,90 pp`, `det = 98,32%`)**, `motion_blur` lên **`0,8767` (`+37,28 pp`)**, `jpeg_q10` lên **`0,8802` (`+53,56 pp`)** và `combined_gym` lên **`0,5092` (gấp 2,78×)**; (2) **Luồng app di động:** tận dụng `downscale_0.5` an toàn (`−2,7` đến `−4,4 pp`), không nén quá mạnh video gửi lên worker, và hướng tới bổ sung cảnh báo độ sáng yếu trên màn canh khung.
 
 ---
 
@@ -121,4 +124,4 @@
 
 ### Câu 14: Toàn bộ thí nghiệm cloud tốn bao nhiêu chi phí và hội đồng có tái lập được không?
 
-- **Trả lời:** Tổng chi phí thực tế cho cả 3 job Vertex AI GPU Tesla T4 (`3 giờ 11 phút 24 giây`) cộng lưu trữ GCS là **`~2,71–2,83 USD`** (~69.000–72.000 VND). Toàn bộ quy trình tái lập được đóng gói thành CLI tất định trong `ai-services/app/eval/` với `seed = 0`, kèm đầy đủ `run-manifest.json` (git SHA, mã băm dữ liệu/trọng số, phiên bản thư viện), CSV/JSON/PNG trong `docs/research/pose-accuracy/results/` và bản sao đầy đủ trọng số `.pt`/dự đoán `.jsonl` trên GCS.
+- **Trả lời:** Tổng chi phí thực tế cho **cả 2 vòng fine-tune (5 Vertex AI Custom Jobs: 3 job T4 vòng 1 ~`2,71–2,83 USD` + 1 job CPU build dataset v2 `0,04 USD` + 1 job NVIDIA L4 train & đánh giá toàn diện v2 `5,66 USD`) cộng lưu trữ GCS** là **`~8,43–8,55 USD`** (~215.000 VND) — thấp hơn rất nhiều so với ngân sách dự phòng 40 USD. Toàn bộ quy trình tái lập được đóng gói thành CLI tất định trong `ai-services/app/eval/` với `seed = 0`, kèm đầy đủ `run-manifest.json` (git SHA, mã băm dữ liệu/trọng số, phiên bản thư viện), CSV/JSON/PNG trong `docs/research/pose-accuracy/results/` và bản sao đầy đủ trọng số `.pt`/dự đoán `.jsonl` trên GCS.

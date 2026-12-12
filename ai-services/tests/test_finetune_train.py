@@ -359,3 +359,58 @@ def test_train_disables_supported_ultralytics_integration_callbacks(
 
     assert code == 0
     assert fake_settings == {"raytune": False, "wandb": False, "mlflow": False, "sync": True}
+
+
+@pytest.mark.tc("PFTN-05")
+def test_train_forwards_optional_v2_hyperparameters_and_print_cli(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from app.eval.finetune import train
+
+    zip_path = _write_dataset_zip(tmp_path / "dataset.zip")
+    work_dir = tmp_path / "work"
+    out_dir = tmp_path / "out"
+    fake = _install_fake_ultralytics(monkeypatch)
+    monkeypatch.setitem(sys.modules, "torch", None)
+
+    extra_flags = [
+        "--optimizer", "AdamW",
+        "--lrf", "0.01",
+        "--cos-lr",
+        "--hsv-v", "0.5",
+        "--erasing", "0.2",
+        "--close-mosaic", "10",
+        "--workers", "8",
+        "--weight-decay", "0.0005",
+        "--warmup-epochs", "3.0",
+    ]
+    cli_code = train.main(["--data", "x.zip", "--output-dir", str(out_dir), "--work-dir", str(work_dir), *extra_flags, "--print-cli"])
+    cli_line = capsys.readouterr().out.strip()
+    assert cli_code == 0
+    for token in (
+        "optimizer=AdamW",
+        "lrf=0.01",
+        "cos_lr=True",
+        "hsv_v=0.5",
+        "erasing=0.2",
+        "close_mosaic=10",
+        "workers=8",
+        "weight_decay=0.0005",
+        "warmup_epochs=3.0",
+    ):
+        assert token in cli_line
+
+    code = train.main(["--data", str(zip_path), "--output-dir", str(out_dir), "--work-dir", str(work_dir), *extra_flags])
+    assert code == 0
+    kwargs = fake["calls"][0]
+    assert kwargs["optimizer"] == "AdamW"
+    assert kwargs["lrf"] == 0.01
+    assert kwargs["cos_lr"] is True
+    assert kwargs["hsv_v"] == 0.5
+    assert kwargs["erasing"] == 0.2
+    assert kwargs["close_mosaic"] == 10
+    assert kwargs["workers"] == 8
+    assert kwargs["weight_decay"] == 0.0005
+    assert kwargs["warmup_epochs"] == 3.0

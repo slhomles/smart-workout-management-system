@@ -31,6 +31,16 @@ DISABLED_INTEGRATIONS = (
     "tensorboard",
     "wandb",
 )
+OPTIONAL_TRAIN_ARGS: tuple[tuple[str, str], ...] = (
+    ("optimizer", "optimizer"),
+    ("lrf", "lrf"),
+    ("hsv_v", "hsv_v"),
+    ("erasing", "erasing"),
+    ("close_mosaic", "close_mosaic"),
+    ("workers", "workers"),
+    ("weight_decay", "weight_decay"),
+    ("warmup_epochs", "warmup_epochs"),
+)
 
 
 @dataclass(frozen=True)
@@ -56,21 +66,43 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lr0", type=float, default=0.002)
     parser.add_argument("--freeze", type=int, default=10)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--optimizer", default=None, help="Trình tối ưu (vd: AdamW, SGD, auto).")
+    parser.add_argument("--lrf", type=float, default=None, help="Hệ số learning rate cuối (lr0 * lrf).")
+    parser.add_argument("--cos-lr", action="store_true", help="Bật lịch cosine learning rate.")
+    parser.add_argument("--hsv-v", type=float, default=None, help="Biên độ biến thiên độ sáng HSV.")
+    parser.add_argument("--erasing", type=float, default=None, help="Xác suất random erasing.")
+    parser.add_argument("--close-mosaic", type=int, default=None, help="Tắt mosaic ở N epoch cuối.")
+    parser.add_argument("--workers", type=int, default=None, help="Số worker nạp dữ liệu.")
+    parser.add_argument("--weight-decay", type=float, default=None, help="Hệ số weight decay.")
+    parser.add_argument("--warmup-epochs", type=float, default=None, help="Số epoch warmup.")
     parser.add_argument("--work-dir", default=None, help="Thư mục làm việc cục bộ.")
     parser.add_argument("--print-cli", action="store_true", help="Chỉ in lệnh yolo pose train và thoát.")
     return parser
 
 
+def _optional_train_kwargs(args: argparse.Namespace) -> dict[str, Any]:
+    """Thu các siêu tham số tuỳ chọn khi người dùng truyền rõ ràng (giữ nguyên mặc định spec §2.3)."""
+    extra: dict[str, Any] = {}
+    for attr_name, kwarg_name in OPTIONAL_TRAIN_ARGS:
+        val = getattr(args, attr_name, None)
+        if val is not None:
+            extra[kwarg_name] = val
+    if getattr(args, "cos_lr", False):
+        extra["cos_lr"] = True
+    return extra
+
+
 def format_cli_command(args: argparse.Namespace) -> str:
     """Tạo chuỗi lệnh `yolo pose train ...` một dòng tương đương với tham số đã truyền."""
     work_root = Path(args.work_dir) if args.work_dir else Path(tempfile.gettempdir()) / "yolo_pose_train"
-    pairs = (
+    pairs: list[tuple[str, Any]] = [
         ("data", args.data), ("model", args.model), ("epochs", args.epochs),
         ("patience", args.patience), ("imgsz", args.imgsz), ("batch", args.batch),
         ("lr0", args.lr0), ("freeze", args.freeze), ("seed", args.seed),
         ("deterministic", True), ("project", work_root / "runs"),
         ("name", RUN_NAME), ("exist_ok", True), ("plots", True),
-    )
+    ]
+    pairs.extend(_optional_train_kwargs(args).items())
     return shlex.join(["yolo", "pose", "train", *(f"{k}={v}" for k, v in pairs)])
 
 
@@ -263,12 +295,23 @@ def _run_training(args: argparse.Namespace, data_yaml: Path, work_dir: Path) -> 
     _disable_external_callbacks(ultralytics)
     project_dir = work_dir.resolve() / "runs"
     model = ultralytics.YOLO(args.model)
-    model.train(
-        data=str(data_yaml.resolve()),
-        epochs=args.epochs, patience=args.patience, imgsz=args.imgsz, batch=args.batch,
-        lr0=args.lr0, freeze=args.freeze, seed=args.seed,
-        deterministic=True, project=str(project_dir), name=RUN_NAME, exist_ok=True, plots=True,
-    )
+    train_kwargs: dict[str, Any] = {
+        "data": str(data_yaml.resolve()),
+        "epochs": args.epochs,
+        "patience": args.patience,
+        "imgsz": args.imgsz,
+        "batch": args.batch,
+        "lr0": args.lr0,
+        "freeze": args.freeze,
+        "seed": args.seed,
+        "deterministic": True,
+        "project": str(project_dir),
+        "name": RUN_NAME,
+        "exist_ok": True,
+        "plots": True,
+        **_optional_train_kwargs(args),
+    }
+    model.train(**train_kwargs)
     run_dir = project_dir / RUN_NAME
     best_path = _copy_run_artifacts(run_dir, Path(args.output_dir))
     return _TrainResult(model, _package_version("ultralytics", ultralytics), run_dir, best_path)
