@@ -137,11 +137,22 @@ describe('AIUX-12: Tấm "Vì sao?" và đọc provenance (spec fe-ai-trainer-ux
     expect(backInfo).not.toBeNull();
     expect(backInfo!.measurementLine).toBe('Góc đo 32° · ngưỡng ≥ 40° ± 5°');
     expect(backInfo!.angleDefinition).toContain('Góc tại hông');
-    expect(backInfo!.evidenceLevel).toBe('C');
-    expect(backInfo!.evidenceLabel).toBe('Mức C');
-    expect(backInfo!.maeText).toBe('Chưa đo');
-    expect(backInfo!.isDraft).toBe(true);
+    expect(backInfo!.evidenceLevel).toBe('A');
+    expect(backInfo!.evidenceLabel).toBe('Mức A');
+    expect(backInfo!.maeText).toBe('11°');
+    expect(backInfo!.isDraft).toBe(false);
     expect(backInfo!.references.map((ref) => ref.title)).toContain(MYER_2014_TITLE);
+
+    // Mục mức C chưa đo sai số (draft) vẫn trả đúng Chưa đo và isDraft = true.
+    const curlRule = POSE_RULES.exercises['barbell-curl']!;
+    const driftInfo = whyInfo('barbell-curl', 'CURL_ELBOW_DRIFT', curlRule, [
+      { mistake_code: 'CURL_ELBOW_DRIFT', rep_no: 1, offset_ms: 1000, severity: 'warning', measured_angle_deg: 38 },
+    ]);
+    expect(driftInfo).not.toBeNull();
+    expect(driftInfo!.evidenceLevel).toBe('C');
+    expect(driftInfo!.evidenceLabel).toBe('Mức C');
+    expect(driftInfo!.maeText).toBe('Chưa đo');
+    expect(driftInfo!.isDraft).toBe(true);
 
     // Lỗi thiếu biên độ đọc ngưỡng từ rep.partial_deg.
     const shallowInfo = whyInfo('barbell-back-squat', 'SQUAT_SHALLOW_DEPTH', TR, issues);
@@ -206,7 +217,7 @@ describe('AIUX-12: Tấm "Vì sao?" và đọc provenance (spec fe-ai-trainer-ux
     expect(reviewed!.references[0]?.title).toBe('Bài báo sinh cơ học 2025');
   });
 
-  it('AIUX-12 bấm "Vì sao?" của lỗi có provenance mở tấm modal hiện góc đo, ngưỡng, mức bằng chứng, tài liệu, Chưa duyệt và đóng được', async () => {
+  it('AIUX-12 bấm "Vì sao?" của lỗi có provenance đã duyệt mở tấm modal hiện góc đo, ngưỡng, mức A, MAE, tài liệu và đóng được', async () => {
     await renderTrainer();
     await runToTracking();
     await finishSeq();
@@ -216,11 +227,11 @@ describe('AIUX-12: Tấm "Vì sao?" và đọc provenance (spec fe-ai-trainer-ux
     // Tấm modal phải đặt accessibilityViewIsModal.
     const modalHeader = screen.getByRole('header', { name: 'Cong lưng dưới' });
     expect(hasModalAncestor(modalHeader)).toBe(true);
-    expect(screen.getByText('Chưa duyệt')).toBeTruthy();
+    expect(screen.queryByText('Chưa duyệt')).toBeNull();
     expect(screen.getByText('Góc đo 35° · ngưỡng ≥ 40° ± 0°')).toBeTruthy();
     expect(screen.getByText(/Góc tại hông giữa thân/)).toBeTruthy();
-    expect(screen.getByText(/Mức C/)).toBeTruthy();
-    expect(screen.getByText(/Chưa đo/)).toBeTruthy();
+    expect(screen.getByText(/Mức A/)).toBeTruthy();
+    expect(screen.getByText(/11°/)).toBeTruthy();
     expect(screen.getByText(new RegExp(MYER_2014_TITLE))).toBeTruthy();
 
     // Nút "Đóng" có label rõ ràng và đóng được tấm.
@@ -229,6 +240,65 @@ describe('AIUX-12: Tấm "Vì sao?" và đọc provenance (spec fe-ai-trainer-ux
     await fireEvent.press(closeBtn);
     expect(screen.queryByText('Góc đo 35° · ngưỡng ≥ 40° ± 0°')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Đóng' })).toBeNull();
+  });
+
+  it('AIUX-12 bấm "Vì sao?" của lỗi mức C (draft) hiện nhãn "Chưa duyệt", Mức C và Chưa đo', async () => {
+    const curlRule = POSE_RULES.exercises['barbell-curl']!;
+    const curlResult: PoseSessionResult = {
+      rep_count: 1,
+      rep_events: [],
+      tempo: null,
+      evaluated_frames: 10,
+      violating_frames: 2,
+      correct_form_pct: 80,
+      issues: [
+        {
+          mistake_code: 'CURL_ELBOW_DRIFT',
+          rep_no: 1,
+          offset_ms: 1000,
+          severity: 'warning',
+          measured_angle_deg: 38,
+        },
+      ],
+      stopped_at_ms: 3000,
+    };
+
+    await renderWithClient(
+      withSafeArea(
+        <AiSummary
+          result={curlResult}
+          mistakes={[
+            {
+              id: 901,
+              code: 'CURL_ELBOW_DRIFT',
+              title: 'Khuỷu tay đưa ra trước',
+              description: null,
+              correction_cue: null,
+              at_risk_joint: 'elbow',
+              is_ai_detectable: true,
+              display_order: 1,
+            },
+          ]}
+          slug="barbell-curl"
+          rule={curlRule}
+          session={null}
+          onRetry={jest.fn()}
+          onBack={jest.fn()}
+          onSetSaved={jest.fn()}
+        />,
+      ),
+    );
+
+    await fireEvent.press(button('Vì sao: Khuỷu tay đưa ra trước'));
+
+    const modalHeader = screen.getByRole('header', { name: 'Khuỷu tay đưa ra trước' });
+    expect(hasModalAncestor(modalHeader)).toBe(true);
+    expect(screen.getByText('Chưa duyệt')).toBeTruthy();
+    expect(screen.getByText(/Mức C/)).toBeTruthy();
+    expect(screen.getByText(/Chưa đo/)).toBeTruthy();
+
+    await fireEvent.press(button('Đóng'));
+    expect(screen.queryByText('Chưa duyệt')).toBeNull();
   });
 
   it('AIUX-12 bấm "Vì sao?" của lỗi không có item provenance hiện "Chưa có nguồn" và có nút "Đóng"', async () => {
