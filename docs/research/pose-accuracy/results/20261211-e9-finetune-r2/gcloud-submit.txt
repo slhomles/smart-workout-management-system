@@ -1,0 +1,10 @@
+Using endpoint [https://asia-southeast1-aiplatform.googleapis.com/]
+CustomJob [projects/831135255199/locations/asia-southeast1/customJobs/1713344505429622784] is submitted successfully.
+
+Your job is still active. You may view the status of your job with the command
+
+  $ gcloud ai custom-jobs describe projects/831135255199/locations/asia-southeast1/customJobs/1713344505429622784
+
+or continue streaming the logs with the command
+
+  $ gcloud ai custom-jobs stream-logs projects/831135255199/locations/asia-southeast1/customJobs/1713344505429622784

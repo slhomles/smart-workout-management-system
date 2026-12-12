@@ -1,0 +1,13 @@
+pred,class,n_videos,mae,nmae,obo,exact
+ec3d-test-py-v3-after,all,88,0.5568,0.5568,1.0000,0.4432
+ec3d-test-py-v3-after,barbell-back-squat,31,0.6452,0.6452,1.0000,0.3548
+ec3d-test-py-v3-after,plank,25,1.0000,1.0000,1.0000,0.0000
+ec3d-test-py-v3-after,walking-lunge,32,0.1250,0.1250,1.0000,0.8750
+ec3d-test-ts-v3-after,all,88,0.5568,0.5568,1.0000,0.4432
+ec3d-test-ts-v3-after,barbell-back-squat,31,0.6452,0.6452,1.0000,0.3548
+ec3d-test-ts-v3-after,plank,25,1.0000,1.0000,1.0000,0.0000
+ec3d-test-ts-v3-after,walking-lunge,32,0.1250,0.1250,1.0000,0.8750
+ec3d-test-ts-legacy-after,all,88,0.5568,0.5568,1.0000,0.4432
+ec3d-test-ts-legacy-after,barbell-back-squat,31,0.6452,0.6452,1.0000,0.3548
+ec3d-test-ts-legacy-after,plank,25,1.0000,1.0000,1.0000,0.0000
+ec3d-test-ts-legacy-after,walking-lunge,32,0.1250,0.1250,1.0000,0.8750

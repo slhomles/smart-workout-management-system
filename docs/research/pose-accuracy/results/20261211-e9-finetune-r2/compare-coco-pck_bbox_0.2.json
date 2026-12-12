@@ -1,0 +1,17 @@
+{
+  "a": "e9-compare/pred-yolov8n-pose-clean-gt_crop.jsonl",
+  "b": "e9-compare/pred-yolov8n-pose-ft-clean-gt_crop.jsonl",
+  "ci95": [
+    0.5825,
+    0.6165
+  ],
+  "mean_diff": 0.5989,
+  "method": "sign_flip_monte_carlo",
+  "metric": "pck_bbox@0.2",
+  "n_boot": 1000,
+  "n_pairs": 2381,
+  "p_value": 0.0001,
+  "schema": "sw-compare/v1",
+  "seed": 0,
+  "unit": "video"
+}

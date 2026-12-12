@@ -1,0 +1,1481 @@
+{
+  "a": "ec3d-test-ts-v3-after",
+  "b": "ec3d-test-py-v3-after",
+  "jaccard_mean": 0.9886,
+  "known_differences": [
+    "Worker debounce theo số khung, app debounce theo thời gian (ms).",
+    "Worker reset bộ lọc theo `>` thay vì `>=` như app.",
+    "Worker không ghi mã partial vào `mistake_counts` (chỉ có `rep_events[].is_full_rom = false`); app có ghi.",
+    "`evaluated_frames` của worker là số khung đo được góc (`AnalysisSummary.measured_frames`), không cùng định nghĩa với app.",
+    "`mistake_counts` của worker đếm theo khung (`count_unit = \"frames\"`), app đếm theo lần (`\"issues\"`); độ khớp chỉ so tập mã (Jaccard), không so giá trị đếm."
+  ],
+  "n_compared": 88,
+  "n_missing": 0,
+  "n_missing_py": 0,
+  "n_missing_ts": 0,
+  "n_rules_mismatch": 0,
+  "n_sequences": 88,
+  "rep_count_match_rate": 1.0,
+  "sequences": [
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:1",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Lunges:Vidit:1:10",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:11",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:12",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:2",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:3",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:4",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:5",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Lunges:Vidit:1:6",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:7",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:8",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:1:9",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:1",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:10",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:2",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:3",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:4",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:5",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Lunges:Vidit:4:6",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:7",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:8",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:4:9",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:1",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:10",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Lunges:Vidit:6:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:3",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:4",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:5",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:6",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:7",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:8",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "walking-lunge",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:Lunges:Vidit:6:9",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:1:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:1:3",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:1:4",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:1:5",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:1:7",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:1:8",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:1:9",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:1",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 0.5,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:3",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:4",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:5",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:6",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:7",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:8",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 0.5,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:7:9",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:10",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:3",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:4",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:5",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:6",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:7",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:8",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "codes_ts": [
+        "PLANK_HIP_PIKE",
+        "PLANK_HIP_SAG"
+      ],
+      "exercise_slug": "plank",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:Plank:Vidit:8:9",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:1",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:10",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:3",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:4",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:5",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:6",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:7",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:8",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:1:9",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:2:1",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:2:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:2:3",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:2:4",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:2:5",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:3:1",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:3:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:3:3",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:3:4",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:3:5",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:4:1",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:4:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:4:3",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:4:4",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:5:1",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:5:2",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:5:3",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:5:4",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 0,
+      "rep_count_ts": 0,
+      "sequence_id": "ec3d:SQUAT:Vidit:5:5",
+      "start_offset_diffs_ms": [],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:5:6",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    },
+    {
+      "codes_py": [],
+      "codes_ts": [],
+      "exercise_slug": "barbell-back-squat",
+      "is_rep_count_match": true,
+      "is_same_rules": true,
+      "jaccard": 1.0,
+      "missing_side": null,
+      "rep_count_py": 1,
+      "rep_count_ts": 1,
+      "sequence_id": "ec3d:SQUAT:Vidit:5:7",
+      "start_offset_diffs_ms": [
+        0
+      ],
+      "status": "ok"
+    }
+  ],
+  "start_offset_diff_mean_ms": 0.0,
+  "start_offset_diff_median_ms": 0.0
+}

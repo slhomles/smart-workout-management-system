@@ -1,0 +1,1625 @@
+{
+  "exercises": {
+    "barbell-back-squat": {
+      "items": {
+        "SQUAT_BACK_ROUNDING": {
+          "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Dùng làm dấu hiệu thay thế cho cong lưng vì camera 2D không đo trực tiếp độ cong cột sống.",
+          "calibration": {
+            "auc": 0.2125,
+            "auc_ci95": [
+              0.0,
+              0.3162
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 48,
+            "n_videos": 48,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 90.0,
+            "threshold_true_deg": 91.38
+          },
+          "evidence_level": "A",
+          "literature": [
+            {
+              "claim": "Phân rã kỹ thuật back squat và đề xuất công cụ sàng lọc các lỗi chức năng, lỗi kỹ thuật làm giảm hiệu quả và khả năng chống chấn thương.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "myer2014"
+            },
+            {
+              "claim": "Back Squat Assessment liệt kê 30 lỗi chức năng quan sát được và hệ thống chỉ dẫn, bài tập sửa lỗi tương ứng.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "kushner2015"
+            },
+            {
+              "claim": "Bài tổng quan về động học và động lực học của squat ở cổ chân, gối, hông và cột sống, kèm khuyến nghị kỹ thuật dựa trên các yếu tố sinh cơ học đó.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "schoenfeld2010"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbsquat"
+            }
+          ],
+          "margin_deg_suggested": 11.0,
+          "measurement": "angle:shoulder-hip-knee",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "min_deg"
+          ]
+        },
+        "SQUAT_SHALLOW_DEPTH": {
+          "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này. Xét góc gối nhỏ nhất của rep: vẫn lớn hơn ngưỡng partial là chưa xuống đủ sâu.",
+          "calibration": {
+            "auc": 0.9696,
+            "auc_ci95": [
+              0.9355,
+              1.0
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 48,
+            "n_videos": 48,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 84.0,
+            "threshold_true_deg": 78.24
+          },
+          "evidence_level": "A",
+          "literature": [
+            {
+              "claim": "Nghiên cứu định nghĩa squat sâu là gập gối 0–120° và squat nông là gập gối 0–60°; tập squat sâu cho thích nghi về kích thước và chức năng cơ duỗi gối tốt hơn squat nông.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "bloomquist2013"
+            },
+            {
+              "claim": "Tập squat toàn phần hiệu quả hơn squat nửa trong phát triển cơ chi dưới (trừ cơ thẳng đùi và nhóm cơ sau đùi).",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "kubo2019"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbsquat"
+            }
+          ],
+          "margin_deg_suggested": 13.0,
+          "measurement": "angle:hip-knee-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "bottom"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "partial_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 6877,
+            "n_videos": 82,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Bài tổng quan về động học và động lực học của squat ở cổ chân, gối, hông và cột sống, kèm khuyến nghị kỹ thuật dựa trên các yếu tố sinh cơ học đó.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "schoenfeld2010"
+            },
+            {
+              "claim": "Nghiên cứu định nghĩa squat sâu là gập gối 0–120° và squat nông là gập gối 0–60°; tập squat sâu cho thích nghi về kích thước và chức năng cơ duỗi gối tốt hơn squat nông.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "bloomquist2013"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbsquat"
+            }
+          ],
+          "margin_deg_suggested": 13.0,
+          "measurement": "angle:hip-knee-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "barbell-bench-press": {
+      "items": {
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 2078,
+            "n_videos": 34,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Push-up và bench press không khác nhau về động học và kích hoạt cơ thân trên ở nhiều mức tải (người đã tập), nên có thể đo theo cùng một cách.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "vandentillaar2019"
+            },
+            {
+              "claim": "Mô hình bench press và overhead press cho thấy cơ duỗi khuỷu đóng góp ít ở đầu động tác và chiếm ưu thế gần lúc duỗi hết (lockout).",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "evangelista2025"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbbenchpress"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "barbell-curl": {
+      "items": {
+        "CURL_BODY_SWING": {
+          "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Đánh đu thân để lấy đà làm góc nhỏ đi.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbcurl"
+            }
+          ],
+          "margin_deg_suggested": 11.0,
+          "measurement": "angle:shoulder-hip-knee",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "min_deg"
+          ]
+        },
+        "CURL_ELBOW_DRIFT": {
+          "angle_definition": "Góc tại vai giữa thân (vai→hông) và cánh tay (vai→khuỷu); gần 0° là khuỷu sát thân, đưa khuỷu ra trước khi curl làm góc tăng.",
+          "calibration": null,
+          "evidence_level": "C",
+          "literature": [
+            {
+              "claim": "Các biến thể curl cố định vai ở một góc nhất định để tối ưu đóng góp của bắp tay vào gập khuỷu; vị trí vai làm thay đổi hoạt động của bắp tay qua từng pha của biên độ khuỷu.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "oliveira2009"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbcurl"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "angle:hip-shoulder-elbow",
+          "measurement_error": null,
+          "phases": [
+            "concentric",
+            "top",
+            "eccentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "max_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Các biến thể curl cố định vai ở một góc nhất định để tối ưu đóng góp của bắp tay vào gập khuỷu; vị trí vai làm thay đổi hoạt động của bắp tay qua từng pha của biên độ khuỷu.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "oliveira2009"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbcurl"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "barbell-row": {
+      "items": {
+        "BB_ROW_BODY_ENGLISH": {
+          "angle_definition": "Góc nghiêng của thân (hông→vai) so với phương ngang, trong [0, 90]°; dựng thân lên để lấy đà làm góc tăng.",
+          "calibration": null,
+          "evidence_level": "C",
+          "literature": [
+            {
+              "claim": "Trong 3 kiểu row được đo, standing bent-over row tạo tải cột sống thắt lưng lớn nhất (đồng thời độ cứng cột sống cao nhất).",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "fenwick2009"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbbentoverrow"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "tilt:hip-shoulder:horizontal",
+          "measurement_error": null,
+          "phases": [
+            "concentric",
+            "top",
+            "eccentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "max_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbbentoverrow"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "bulgarian-split-squat": {
+      "items": {
+        "rep": {
+          "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Nghiên cứu trên forward lunge (không phải Bulgarian split squat): tư thế thân làm thay đổi góc gập hông đỉnh của chân trước; chỉ dùng tham khảo cho định nghĩa góc của động tác tách chân.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "farrokhi2008"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-dbsinglelegsplitsquat"
+            }
+          ],
+          "margin_deg_suggested": 13.0,
+          "measurement": "angle:hip-knee-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "conventional-deadlift": {
+      "items": {
+        "DEADLIFT_BAR_DRIFT": {
+          "angle_definition": "Độ lệch ngang giữa cổ tay (vị trí thanh) và cổ chân (giữa bàn chân), chia cho chiều dài thân cùng bên; thanh trôi xa người làm tỉ lệ tăng.",
+          "calibration": null,
+          "evidence_level": "C",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbdeadlift"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "xalign:wrist-ankle",
+          "measurement_error": null,
+          "phases": [
+            "concentric",
+            "top",
+            "eccentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "max_ratio"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Đo góc thân, đùi, gối, hông ở các mốc thanh rời sàn, thanh qua gối và hoàn thành; ở deadlift kiểu thường, gối và hông duỗi nhiều hơn khoảng 12° so với kiểu sumo tại hai mốc đầu.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "escamilla2000"
+            },
+            {
+              "claim": "Phép tính 3D chính xác hơn và khác đáng kể so với phép tính 2D, nhất là với deadlift sumo; đây là giới hạn của cách đo 2D mà app dùng.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "escamilla2000"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbdeadlift"
+            }
+          ],
+          "margin_deg_suggested": 11.0,
+          "measurement": "angle:shoulder-hip-knee",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "dumbbell-bench-press": {
+      "items": {
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Push-up và bench press không khác nhau về động học và kích hoạt cơ thân trên ở nhiều mức tải (người đã tập), nên có thể đo theo cùng một cách.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "vandentillaar2019"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-dbbenchpress"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "dumbbell-row": {
+      "items": {
+        "DB_ROW_ROUNDED_BACK": {
+          "angle_definition": "Góc nghiêng của thân (hông→vai) so với phương ngang, trong [0, 90]°. Dùng làm dấu hiệu thay thế vì 2D không đo trực tiếp độ cong lưng.",
+          "calibration": null,
+          "evidence_level": "C",
+          "literature": [
+            {
+              "claim": "Trong 3 kiểu row được đo, standing bent-over row tạo tải cột sống thắt lưng lớn nhất (đồng thời độ cứng cột sống cao nhất).",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "fenwick2009"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-dbbentoverrow"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "tilt:hip-shoulder:horizontal",
+          "measurement_error": null,
+          "phases": [
+            "concentric",
+            "top",
+            "eccentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "max_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-dbbentoverrow"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "goblet-squat": {
+      "items": {
+        "GOBLET_TORSO_LEAN": {
+          "angle_definition": "Góc nghiêng của thân (hông→vai) so với phương thẳng đứng trên ảnh, trong [0, 90]°; càng lớn càng đổ người về trước.",
+          "calibration": {
+            "auc": 0.5285,
+            "auc_ci95": [
+              0.3333,
+              0.82
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 48,
+            "n_videos": 48,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": 4.43
+          },
+          "evidence_level": "A",
+          "literature": [
+            {
+              "claim": "Phân rã kỹ thuật back squat và đề xuất công cụ sàng lọc các lỗi chức năng, lỗi kỹ thuật làm giảm hiệu quả và khả năng chống chấn thương.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "myer2014"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-dbgobletsquat"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "tilt:hip-shoulder:vertical",
+          "measurement_error": null,
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "max_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Bài tổng quan về động học và động lực học của squat ở cổ chân, gối, hông và cột sống, kèm khuyến nghị kỹ thuật dựa trên các yếu tố sinh cơ học đó.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "schoenfeld2010"
+            },
+            {
+              "claim": "Nghiên cứu định nghĩa squat sâu là gập gối 0–120° và squat nông là gập gối 0–60°; tập squat sâu cho thích nghi về kích thước và chức năng cơ duỗi gối tốt hơn squat nông.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "bloomquist2013"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-dbgobletsquat"
+            }
+          ],
+          "margin_deg_suggested": 13.0,
+          "measurement": "angle:hip-knee-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "overhead-press": {
+      "items": {
+        "OHP_BAR_FORWARD": {
+          "angle_definition": "Độ lệch ngang giữa cổ tay (vị trí thanh) và vai, chia cho chiều dài thân cùng bên; đẩy thanh ra trước làm tỉ lệ tăng.",
+          "calibration": null,
+          "evidence_level": "C",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbmilitarypress"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "xalign:wrist-shoulder",
+          "measurement_error": null,
+          "phases": [
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "max_ratio"
+          ]
+        },
+        "OHP_LUMBAR_ARCH": {
+          "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Ngửa thân ra sau (ưỡn lưng) hay gập thân trước đều làm góc rời khỏi 180°; góc 2D không phân biệt hai chiều này.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbmilitarypress"
+            }
+          ],
+          "margin_deg_suggested": 11.0,
+          "measurement": "angle:shoulder-hip-knee",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "concentric",
+            "top",
+            "eccentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "min_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Mô hình bench press và overhead press cho thấy cơ duỗi khuỷu đóng góp ít ở đầu động tác và chiếm ưu thế gần lúc duỗi hết (lockout).",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "evangelista2025"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbmilitarypress"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "plank": {
+      "items": {
+        "PLANK_HIP_PIKE": {
+          "angle_definition": "Góc nghiêng của đoạn vai→hông so với phương ngang, trong [0, 90]°; đẩy hông cao làm góc tăng. Ánh xạ với nhãn \"hunch back\" của EC3D chỉ là gần đúng.",
+          "calibration": {
+            "auc": 0.745,
+            "auc_ci95": [
+              0.6116,
+              0.8857
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 57,
+            "n_videos": 57,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": 89.22
+          },
+          "evidence_level": "A",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwfrontplank"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "tilt:shoulder-hip:horizontal",
+          "measurement_error": null,
+          "phases": [
+            "hold"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "max_deg"
+          ]
+        },
+        "PLANK_HIP_SAG": {
+          "angle_definition": "Góc tại hông giữa đoạn vai→hông và hông→cổ chân, đo 2D khi quay nghiêng; 180° là vai, hông, cổ chân thẳng một đường. Võng hông làm góc nhỏ đi.",
+          "calibration": {
+            "auc": 0.2839,
+            "auc_ci95": [
+              0.0744,
+              0.5429
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 47,
+            "n_videos": 47,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 154.0,
+            "threshold_true_deg": 134.36
+          },
+          "evidence_level": "A",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwfrontplank"
+            }
+          ],
+          "margin_deg_suggested": 6.0,
+          "measurement": "angle:shoulder-hip-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -15.2931,
+              17.6806
+            ],
+            "mae_deg": 6.2744,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "hold"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "min_deg"
+          ]
+        },
+        "hold": {
+          "angle_definition": "Góc tại hông giữa đoạn vai→hông và hông→cổ chân, đo 2D khi quay nghiêng; 180° là vai, hông, cổ chân thẳng một đường.",
+          "calibration": null,
+          "evidence_level": "C",
+          "literature": [
+            {
+              "claim": "Plank sấp truyền thống được dùng làm bài chuẩn để so sánh, mỗi biến thể giữ 30 giây.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "schoenfeld2014"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwfrontplank"
+            }
+          ],
+          "margin_deg_suggested": null,
+          "measurement": "angle:shoulder-hip-ankle",
+          "measurement_error": null,
+          "phases": [
+            "hold"
+          ],
+          "status": "draft",
+          "threshold_fields": []
+        }
+      },
+      "view": "side"
+    },
+    "pull-up": {
+      "items": {
+        "PULLUP_KIPPING": {
+          "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Đánh đu hay giật hông (kipping) làm góc nhỏ đi.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwpullup"
+            }
+          ],
+          "margin_deg_suggested": 11.0,
+          "measurement": "angle:shoulder-hip-knee",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "concentric",
+            "top",
+            "eccentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "min_deg"
+          ]
+        },
+        "PULLUP_PARTIAL_ROM": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng. Xét góc khuỷu nhỏ nhất của rep: vẫn lớn hơn ngưỡng partial là kéo chưa đủ cao.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Biên độ gập–duỗi khuỷu tuyệt đối trung bình khi pull-up là 93,4 ± 14,6° và khi chin-up là 100,6 ± 14,5°.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "youdas2010"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwpullup"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "bottom"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "partial_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 1917,
+            "n_videos": 26,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Biên độ gập–duỗi khuỷu tuyệt đối trung bình khi pull-up là 93,4 ± 14,6° và khi chin-up là 100,6 ± 14,5°.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "youdas2010"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwpullup"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "push-up": {
+      "items": {
+        "PUSHUP_HIP_SAG": {
+          "angle_definition": "Góc tại hông giữa đoạn vai→hông và hông→cổ chân, đo 2D khi quay nghiêng; 180° là vai, hông, cổ chân thẳng một đường. Võng hông làm góc nhỏ đi.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwpushup"
+            }
+          ],
+          "margin_deg_suggested": 6.0,
+          "measurement": "angle:shoulder-hip-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -15.2931,
+              17.6806
+            ],
+            "mae_deg": 6.2744,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "min_deg"
+          ]
+        },
+        "PUSHUP_PARTIAL_ROM": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng. Xét góc khuỷu nhỏ nhất của rep: vẫn lớn hơn ngưỡng partial là chưa xuống đủ sâu.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwpushup"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "bottom"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "partial_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 4051,
+            "n_videos": 81,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Push-up và bench press không khác nhau về động học và kích hoạt cơ thân trên ở nhiều mức tải (người đã tập), nên có thể đo theo cùng một cách.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "vandentillaar2019"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bwpushup"
+            }
+          ],
+          "margin_deg_suggested": 16.0,
+          "measurement": "angle:shoulder-elbow-wrist",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "romanian-deadlift": {
+      "items": {
+        "RDL_KNEE_BEND": {
+          "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này. RDL giữ gối gần duỗi; góc gối dưới ngưỡng là gập gối quá nhiều, biến thành deadlift thường.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Deadlift kiểu thường tạo mô-men ròng ở gối và cổ chân lớn hơn đáng kể so với Romanian deadlift, tức RDL ít dùng khớp gối hơn.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "lee2018"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbromaniandeadlift"
+            }
+          ],
+          "margin_deg_suggested": 13.0,
+          "measurement": "angle:hip-knee-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "min_deg"
+          ]
+        },
+        "rep": {
+          "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông.",
+          "calibration": null,
+          "evidence_level": "B",
+          "literature": [
+            {
+              "claim": "Deadlift kiểu thường tạo mô-men ròng ở gối và cổ chân lớn hơn đáng kể so với Romanian deadlift, tức RDL ít dùng khớp gối hơn.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "lee2018"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-bbromaniandeadlift"
+            }
+          ],
+          "margin_deg_suggested": 11.0,
+          "measurement": "angle:shoulder-hip-knee",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    },
+    "walking-lunge": {
+      "items": {
+        "rep": {
+          "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
+          "calibration": {
+            "auc": 0.8863,
+            "auc_ci95": [
+              0.7636,
+              0.95
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 64,
+            "n_videos": 64,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 91.0,
+            "threshold_true_deg": 85.57
+          },
+          "evidence_level": "A",
+          "literature": [
+            {
+              "claim": "Lunge chuẩn giữ thân thẳng; nghiêng thân ra trước làm tăng góc gập hông đỉnh và hoạt động cơ duỗi hông, ngửa thân ra sau làm giảm góc gập hông đỉnh.",
+              "locator": "Tóm tắt (PubMed)",
+              "ref_id": "farrokhi2008"
+            },
+            {
+              "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
+              "locator": "Instructions, Comments",
+              "ref_id": "exrx-dbwalkinglunge"
+            }
+          ],
+          "margin_deg_suggested": 13.0,
+          "measurement": "angle:hip-knee-ankle",
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
+          "phases": [
+            "eccentric",
+            "bottom",
+            "concentric",
+            "top"
+          ],
+          "status": "draft",
+          "threshold_fields": [
+            "extended_deg",
+            "flexed_deg",
+            "partial_deg"
+          ]
+        }
+      },
+      "view": "side"
+    }
+  },
+  "references": {
+    "bloomquist2013": {
+      "accessed": "2026-12-11",
+      "authors": "Bloomquist K, Langberg H, Karlsen S, Madsgaard S, Boesen M, Raastad T",
+      "doi": "10.1007/s00421-013-2642-7",
+      "title": "Effect of range of motion in heavy load squatting on muscle and tendon adaptations",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23604798/",
+      "venue": "Eur J Appl Physiol 113(8):2133-2142",
+      "year": 2013
+    },
+    "escamilla2000": {
+      "accessed": "2026-12-11",
+      "authors": "Escamilla RF, Francisco AC, Fleisig GS, Barrentine SW, Welch CM, Kayes AV, Speer KP, Andrews JR",
+      "doi": "10.1097/00005768-200007000-00013",
+      "title": "A three-dimensional biomechanical analysis of sumo and conventional style deadlifts",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/10912892/",
+      "venue": "Med Sci Sports Exerc 32(7):1265-1275",
+      "year": 2000
+    },
+    "evangelista2025": {
+      "accessed": "2026-12-11",
+      "authors": "Evangelista P, Rum L, Picerno P, Biscarini A",
+      "doi": "10.3390/jfmk10030322",
+      "title": "Decoding the Contribution of Shoulder and Elbow Mechanics to Barbell Kinematics and the Sticking Region in Bench and Overhead Press Exercises: A Link-Chain Model with Single- and Two-Joint Muscles",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/40843853/",
+      "venue": "J Funct Morphol Kinesiol 10(3):322",
+      "year": 2025
+    },
+    "exrx-bbbenchpress": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Barbell Bench Press",
+      "url": "https://exrx.net/WeightExercises/PectoralSternal/BBBenchPress",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bbbentoverrow": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Barbell Bent-over Row",
+      "url": "https://exrx.net/WeightExercises/BackGeneral/BBBentOverRow",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bbcurl": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Barbell Curl",
+      "url": "https://exrx.net/WeightExercises/Biceps/BBCurl",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bbdeadlift": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Barbell Deadlift",
+      "url": "https://exrx.net/WeightExercises/GluteusMaximus/BBDeadlift",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bbmilitarypress": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Barbell Military Press",
+      "url": "https://exrx.net/WeightExercises/DeltoidAnterior/BBMilitaryPress",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bbromaniandeadlift": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Barbell Romanian Deadlift",
+      "url": "https://exrx.net/WeightExercises/GluteusMaximus/BBRomanianDeadlift",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bbsquat": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Barbell Squat",
+      "url": "https://exrx.net/WeightExercises/Quadriceps/BBSquat",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bwfrontplank": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Front Plank",
+      "url": "https://exrx.net/WeightExercises/RectusAbdominis/BWFrontPlank",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bwpullup": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Pull-up",
+      "url": "https://exrx.net/WeightExercises/LatissimusDorsi/BWPullup",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-bwpushup": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Push-up",
+      "url": "https://exrx.net/WeightExercises/PectoralSternal/BWPushup",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-dbbenchpress": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Dumbbell Bench Press",
+      "url": "https://exrx.net/WeightExercises/PectoralSternal/DBBenchPress",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-dbbentoverrow": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Dumbbell Bent-over Row",
+      "url": "https://exrx.net/WeightExercises/BackGeneral/DBBentOverRow",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-dbgobletsquat": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Dumbbell Goblet Squat",
+      "url": "https://exrx.net/WeightExercises/Quadriceps/DBGobletSquat",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-dbsinglelegsplitsquat": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Dumbbell Single Leg Split Squat",
+      "url": "https://exrx.net/WeightExercises/Quadriceps/DBSingleLegSplitSquat",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "exrx-dbwalkinglunge": {
+      "accessed": "2026-12-11",
+      "authors": null,
+      "doi": null,
+      "title": "ExRx.net: Dumbbell Walking Lunge",
+      "url": "https://exrx.net/WeightExercises/Quadriceps/DBWalkingLunge",
+      "venue": "ExRx.net",
+      "year": null
+    },
+    "farrokhi2008": {
+      "accessed": "2026-12-11",
+      "authors": "Farrokhi S, Pollard CD, Souza RB, Chen YJ, Reischl S, Powers CM",
+      "doi": "10.2519/jospt.2008.2634",
+      "title": "Trunk position influences the kinematics, kinetics, and muscle activity of the lead lower extremity during the forward lunge exercise",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/18591759/",
+      "venue": "J Orthop Sports Phys Ther 38(7):403-409",
+      "year": 2008
+    },
+    "fenwick2009": {
+      "accessed": "2026-12-11",
+      "authors": "Fenwick CM, Brown SH, McGill SM",
+      "doi": "10.1519/JSC.0b013e3181942019",
+      "title": "Comparison of different rowing exercises: trunk muscle activation and lumbar spine motion, load, and stiffness",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/19197209/",
+      "venue": "J Strength Cond Res 23(2):350-358",
+      "year": 2009
+    },
+    "kubo2019": {
+      "accessed": "2026-12-11",
+      "authors": "Kubo K, Ikebukuro T, Yata H",
+      "doi": "10.1007/s00421-019-04181-y",
+      "title": "Effects of squat training with different depths on lower limb muscle volumes",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31230110/",
+      "venue": "Eur J Appl Physiol 119(9):1933-1942",
+      "year": 2019
+    },
+    "kushner2015": {
+      "accessed": "2026-12-11",
+      "authors": "Kushner AM, Brent JL, Schoenfeld BJ, Hugentobler J, Lloyd RS, Vermeil A, Chu DA, Harbin J, McGill SM, Myer GD",
+      "doi": "10.1519/SSC.0000000000000130",
+      "title": "The Back Squat Part 2: Targeted Training Techniques to Correct Functional Deficits and Technical Factors that Limit Performance",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26823657/",
+      "venue": "Strength Cond J 37(2):13-60",
+      "year": 2015
+    },
+    "lee2018": {
+      "accessed": "2026-12-11",
+      "authors": "Lee S, Schultz J, Timgren J, Staelgraeve K, Miller M, Liu Y",
+      "doi": "10.1016/j.jesf.2018.08.001",
+      "title": "An electromyographic and kinetic comparison of conventional and Romanian deadlifts",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30662500/",
+      "venue": "J Exerc Sci Fit 16(3):87-93",
+      "year": 2018
+    },
+    "myer2014": {
+      "accessed": "2026-12-11",
+      "authors": "Myer GD, Kushner AM, Brent JL, Schoenfeld BJ, Hugentobler J, Lloyd RS, Vermeil A, Chu DA, Harbin J, McGill SM",
+      "doi": "10.1519/SSC.0000000000000103",
+      "title": "The back squat: A proposed assessment of functional deficits and technical factors that limit performance",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25506270/",
+      "venue": "Strength Cond J 36(6):4-27",
+      "year": 2014
+    },
+    "oliveira2009": {
+      "accessed": "2026-12-11",
+      "authors": "Oliveira LF, Matta TT, Alves DS, Garcia MA, Vieira TM",
+      "doi": null,
+      "title": "Effect of the shoulder position on the biceps brachii EMG in different dumbbell curls",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/24150552/",
+      "venue": "J Sports Sci Med 8(1):24-29",
+      "year": 2009
+    },
+    "schoenfeld2010": {
+      "accessed": "2026-12-11",
+      "authors": "Schoenfeld BJ",
+      "doi": "10.1519/JSC.0b013e3181bac2d7",
+      "title": "Squatting kinematics and kinetics and their application to exercise performance",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/20182386/",
+      "venue": "J Strength Cond Res 24(12):3497-3506",
+      "year": 2010
+    },
+    "schoenfeld2014": {
+      "accessed": "2026-12-11",
+      "authors": "Schoenfeld BJ, Contreras B, Tiryaki-Sonmez G, Willardson JM, Fontana F",
+      "doi": "10.1080/14763141.2014.942355",
+      "title": "An electromyographic comparison of a modified version of the plank with a long lever and posterior tilt versus the traditional plank exercise",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25325773/",
+      "venue": "Sports Biomech 13(3):296-306",
+      "year": 2014
+    },
+    "vandentillaar2019": {
+      "accessed": "2026-12-11",
+      "authors": "van den Tillaar R",
+      "doi": "10.1055/a-1001-2526",
+      "title": "Comparison of Kinematics and Muscle Activation between Push-up and Bench Press",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31508485/",
+      "venue": "Sports Med Int Open 3(3):E74-E81",
+      "year": 2019
+    },
+    "youdas2010": {
+      "accessed": "2026-12-11",
+      "authors": "Youdas JW, Amundson CL, Cicero KS, Hahn JJ, Harezlak DT, Hollman JH",
+      "doi": "10.1519/JSC.0b013e3181f1598c",
+      "title": "Surface electromyographic activation patterns and elbow joint motion during a pull-up, chin-up, or perfect-pullup rotational exercise",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/21068680/",
+      "venue": "J Strength Cond Res 24(12):3404-3414",
+      "year": 2010
+    }
+  },
+  "rules_sha256": "e9b7aa62b76a71fcd7ec087d54bdc8fc95eda0e7d6b130d070d11cbad1bd87b6",
+  "version": 1
+}

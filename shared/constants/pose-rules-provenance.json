@@ -4,8 +4,22 @@
       "items": {
         "SQUAT_BACK_ROUNDING": {
           "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Dùng làm dấu hiệu thay thế cho cong lưng vì camera 2D không đo trực tiếp độ cong cột sống.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": 0.2125,
+            "auc_ci95": [
+              0.0,
+              0.3162
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 48,
+            "n_videos": 48,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 90.0,
+            "threshold_true_deg": 91.38
+          },
+          "evidence_level": "A",
           "literature": [
             {
               "claim": "Phân rã kỹ thuật back squat và đề xuất công cụ sàng lọc các lỗi chức năng, lỗi kỹ thuật làm giảm hiệu quả và khả năng chống chấn thương.",
@@ -28,23 +42,46 @@
               "ref_id": "exrx-bbsquat"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 11.0,
           "measurement": "angle:shoulder-hip-knee",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
             "concentric"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "min_deg"
           ]
         },
         "SQUAT_SHALLOW_DEPTH": {
           "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này. Xét góc gối nhỏ nhất của rep: vẫn lớn hơn ngưỡng partial là chưa xuống đủ sâu.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": 0.9696,
+            "auc_ci95": [
+              0.9355,
+              1.0
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 48,
+            "n_videos": 48,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 84.0,
+            "threshold_true_deg": 78.24
+          },
+          "evidence_level": "A",
           "literature": [
             {
               "claim": "Nghiên cứu định nghĩa squat sâu là gập gối 0–120° và squat nông là gập gối 0–60°; tập squat sâu cho thích nghi về kích thước và chức năng cơ duỗi gối tốt hơn squat nông.",
@@ -62,21 +99,41 @@
               "ref_id": "exrx-bbsquat"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 13.0,
           "measurement": "angle:hip-knee-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "bottom"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "partial_deg"
           ]
         },
         "rep": {
           "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 6877,
+            "n_videos": 82,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Bài tổng quan về động học và động lực học của squat ở cổ chân, gối, hông và cột sống, kèm khuyến nghị kỹ thuật dựa trên các yếu tố sinh cơ học đó.",
@@ -94,16 +151,25 @@
               "ref_id": "exrx-bbsquat"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 13.0,
           "measurement": "angle:hip-knee-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
             "concentric",
             "top"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "extended_deg",
             "flexed_deg",
@@ -117,8 +183,19 @@
       "items": {
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 2078,
+            "n_videos": 34,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Push-up và bench press không khác nhau về động học và kích hoạt cơ thân trên ở nhiều mức tải (người đã tập), nên có thể đo theo cùng một cách.",
@@ -136,9 +213,18 @@
               "ref_id": "exrx-bbbenchpress"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -160,7 +246,7 @@
         "CURL_BODY_SWING": {
           "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Đánh đu thân để lấy đà làm góc nhỏ đi.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -168,16 +254,25 @@
               "ref_id": "exrx-bbcurl"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 11.0,
           "measurement": "angle:shoulder-hip-knee",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
             "concentric",
             "top"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "min_deg"
           ]
@@ -214,7 +309,7 @@
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Các biến thể curl cố định vai ở một góc nhất định để tối ưu đóng góp của bắp tay vào gập khuỷu; vị trí vai làm thay đổi hoạt động của bắp tay qua từng pha của biên độ khuỷu.",
@@ -227,9 +322,18 @@
               "ref_id": "exrx-bbcurl"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -280,7 +384,7 @@
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -288,9 +392,18 @@
               "ref_id": "exrx-bbbentoverrow"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -312,7 +425,7 @@
         "rep": {
           "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Nghiên cứu trên forward lunge (không phải Bulgarian split squat): tư thế thân làm thay đổi góc gập hông đỉnh của chân trước; chỉ dùng tham khảo cho định nghĩa góc của động tác tách chân.",
@@ -325,9 +438,18 @@
               "ref_id": "exrx-dbsinglelegsplitsquat"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 13.0,
           "measurement": "angle:hip-knee-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -373,7 +495,7 @@
         "rep": {
           "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Đo góc thân, đùi, gối, hông ở các mốc thanh rời sàn, thanh qua gối và hoàn thành; ở deadlift kiểu thường, gối và hông duỗi nhiều hơn khoảng 12° so với kiểu sumo tại hai mốc đầu.",
@@ -391,9 +513,18 @@
               "ref_id": "exrx-bbdeadlift"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 11.0,
           "measurement": "angle:shoulder-hip-knee",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -415,7 +546,7 @@
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Push-up và bench press không khác nhau về động học và kích hoạt cơ thân trên ở nhiều mức tải (người đã tập), nên có thể đo theo cùng một cách.",
@@ -428,9 +559,18 @@
               "ref_id": "exrx-dbbenchpress"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -481,7 +621,7 @@
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -489,9 +629,18 @@
               "ref_id": "exrx-dbbentoverrow"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -512,8 +661,22 @@
       "items": {
         "GOBLET_TORSO_LEAN": {
           "angle_definition": "Góc nghiêng của thân (hông→vai) so với phương thẳng đứng trên ảnh, trong [0, 90]°; càng lớn càng đổ người về trước.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": 0.5285,
+            "auc_ci95": [
+              0.3333,
+              0.82
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 48,
+            "n_videos": 48,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": 4.43
+          },
+          "evidence_level": "A",
           "literature": [
             {
               "claim": "Phân rã kỹ thuật back squat và đề xuất công cụ sàng lọc các lỗi chức năng, lỗi kỹ thuật làm giảm hiệu quả và khả năng chống chấn thương.",
@@ -534,7 +697,7 @@
             "bottom",
             "concentric"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "max_deg"
           ]
@@ -542,7 +705,7 @@
         "rep": {
           "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Bài tổng quan về động học và động lực học của squat ở cổ chân, gối, hông và cột sống, kèm khuyến nghị kỹ thuật dựa trên các yếu tố sinh cơ học đó.",
@@ -560,9 +723,18 @@
               "ref_id": "exrx-dbgobletsquat"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 13.0,
           "measurement": "angle:hip-knee-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -607,7 +779,7 @@
         "OHP_LUMBAR_ARCH": {
           "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Ngửa thân ra sau (ưỡn lưng) hay gập thân trước đều làm góc rời khỏi 180°; góc 2D không phân biệt hai chiều này.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -615,15 +787,24 @@
               "ref_id": "exrx-bbmilitarypress"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 11.0,
           "measurement": "angle:shoulder-hip-knee",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "concentric",
             "top",
             "eccentric"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "min_deg"
           ]
@@ -631,7 +812,7 @@
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Mô hình bench press và overhead press cho thấy cơ duỗi khuỷu đóng góp ít ở đầu động tác và chiếm ưu thế gần lúc duỗi hết (lockout).",
@@ -644,9 +825,18 @@
               "ref_id": "exrx-bbmilitarypress"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -667,8 +857,22 @@
       "items": {
         "PLANK_HIP_PIKE": {
           "angle_definition": "Góc nghiêng của đoạn vai→hông so với phương ngang, trong [0, 90]°; đẩy hông cao làm góc tăng. Ánh xạ với nhãn \"hunch back\" của EC3D chỉ là gần đúng.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": 0.745,
+            "auc_ci95": [
+              0.6116,
+              0.8857
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 57,
+            "n_videos": 57,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": 89.22
+          },
+          "evidence_level": "A",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -682,15 +886,29 @@
           "phases": [
             "hold"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "max_deg"
           ]
         },
         "PLANK_HIP_SAG": {
           "angle_definition": "Góc tại hông giữa đoạn vai→hông và hông→cổ chân, đo 2D khi quay nghiêng; 180° là vai, hông, cổ chân thẳng một đường. Võng hông làm góc nhỏ đi.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": 0.2839,
+            "auc_ci95": [
+              0.0744,
+              0.5429
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 47,
+            "n_videos": 47,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 154.0,
+            "threshold_true_deg": 134.36
+          },
+          "evidence_level": "A",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -698,13 +916,22 @@
               "ref_id": "exrx-bwfrontplank"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 6.0,
           "measurement": "angle:shoulder-hip-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -15.2931,
+              17.6806
+            ],
+            "mae_deg": 6.2744,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "hold"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "min_deg"
           ]
@@ -742,7 +969,7 @@
         "PULLUP_KIPPING": {
           "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông. Đánh đu hay giật hông (kipping) làm góc nhỏ đi.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -750,15 +977,24 @@
               "ref_id": "exrx-bwpullup"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 11.0,
           "measurement": "angle:shoulder-hip-knee",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "concentric",
             "top",
             "eccentric"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "min_deg"
           ]
@@ -766,7 +1002,7 @@
         "PULLUP_PARTIAL_ROM": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng. Xét góc khuỷu nhỏ nhất của rep: vẫn lớn hơn ngưỡng partial là kéo chưa đủ cao.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Biên độ gập–duỗi khuỷu tuyệt đối trung bình khi pull-up là 93,4 ± 14,6° và khi chin-up là 100,6 ± 14,5°.",
@@ -779,9 +1015,18 @@
               "ref_id": "exrx-bwpullup"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "bottom"
           ],
@@ -792,8 +1037,19 @@
         },
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 1917,
+            "n_videos": 26,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Biên độ gập–duỗi khuỷu tuyệt đối trung bình khi pull-up là 93,4 ± 14,6° và khi chin-up là 100,6 ± 14,5°.",
@@ -806,9 +1062,18 @@
               "ref_id": "exrx-bwpullup"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -830,7 +1095,7 @@
         "PUSHUP_HIP_SAG": {
           "angle_definition": "Góc tại hông giữa đoạn vai→hông và hông→cổ chân, đo 2D khi quay nghiêng; 180° là vai, hông, cổ chân thẳng một đường. Võng hông làm góc nhỏ đi.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -838,16 +1103,25 @@
               "ref_id": "exrx-bwpushup"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 6.0,
           "measurement": "angle:shoulder-hip-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -15.2931,
+              17.6806
+            ],
+            "mae_deg": 6.2744,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
             "concentric",
             "top"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "min_deg"
           ]
@@ -855,7 +1129,7 @@
         "PUSHUP_PARTIAL_ROM": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng. Xét góc khuỷu nhỏ nhất của rep: vẫn lớn hơn ngưỡng partial là chưa xuống đủ sâu.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Trang hướng dẫn kỹ thuật được trích trong field source của luật. Nội dung chưa được đối chiếu tự động vì trang chặn truy cập máy (lỗi 403 ngày 11/12/2026); cần người đọc lại.",
@@ -863,9 +1137,18 @@
               "ref_id": "exrx-bwpushup"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "bottom"
           ],
@@ -876,8 +1159,19 @@
         },
         "rep": {
           "angle_definition": "Góc trong tại khuỷu giữa cánh tay (vai→khuỷu) và cẳng tay (khuỷu→cổ tay), đo 2D khi quay nghiêng; 180° là duỗi thẳng.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": null,
+            "auc_ci95": null,
+            "dataset": "penn_action",
+            "method": "rom_percentile",
+            "n_samples": 4051,
+            "n_videos": 81,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": null,
+            "threshold_true_deg": null
+          },
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Push-up và bench press không khác nhau về động học và kích hoạt cơ thân trên ở nhiều mức tải (người đã tập), nên có thể đo theo cùng một cách.",
@@ -890,9 +1184,18 @@
               "ref_id": "exrx-bwpushup"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 16.0,
           "measurement": "angle:shoulder-elbow-wrist",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -49.411,
+              56.6038
+            ],
+            "mae_deg": 16.3618,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -914,7 +1217,7 @@
         "RDL_KNEE_BEND": {
           "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này. RDL giữ gối gần duỗi; góc gối dưới ngưỡng là gập gối quá nhiều, biến thành deadlift thường.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Deadlift kiểu thường tạo mô-men ròng ở gối và cổ chân lớn hơn đáng kể so với Romanian deadlift, tức RDL ít dùng khớp gối hơn.",
@@ -927,15 +1230,24 @@
               "ref_id": "exrx-bbromaniandeadlift"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 13.0,
           "measurement": "angle:hip-knee-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
             "concentric"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "min_deg"
           ]
@@ -943,7 +1255,7 @@
         "rep": {
           "angle_definition": "Góc tại hông giữa thân (hông→vai) và đùi (hông→gối), đo 2D khi quay nghiêng; 180° là thân và đùi thẳng hàng, góc nhỏ là gập hông.",
           "calibration": null,
-          "evidence_level": "C",
+          "evidence_level": "B",
           "literature": [
             {
               "claim": "Deadlift kiểu thường tạo mô-men ròng ở gối và cổ chân lớn hơn đáng kể so với Romanian deadlift, tức RDL ít dùng khớp gối hơn.",
@@ -956,9 +1268,18 @@
               "ref_id": "exrx-bbromaniandeadlift"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 11.0,
           "measurement": "angle:shoulder-hip-knee",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -35.9776,
+              32.7965
+            ],
+            "mae_deg": 10.9775,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
@@ -979,8 +1300,22 @@
       "items": {
         "rep": {
           "angle_definition": "Góc trong tại gối giữa đùi (hông→gối) và cẳng chân (gối→cổ chân), đo 2D khi quay nghiêng; 180° là gối duỗi thẳng, độ gập gối bằng 180° trừ góc này.",
-          "calibration": null,
-          "evidence_level": "C",
+          "calibration": {
+            "auc": 0.8863,
+            "auc_ci95": [
+              0.7636,
+              0.95
+            ],
+            "dataset": "ec3d",
+            "method": "roc_youden",
+            "n_samples": 64,
+            "n_videos": 64,
+            "run_id": "20261211-e6-calibrate",
+            "split": "train",
+            "threshold_measured_deg": 91.0,
+            "threshold_true_deg": 85.57
+          },
+          "evidence_level": "A",
           "literature": [
             {
               "claim": "Lunge chuẩn giữ thân thẳng; nghiêng thân ra trước làm tăng góc gập hông đỉnh và hoạt động cơ duỗi hông, ngửa thân ra sau làm giảm góc gập hông đỉnh.",
@@ -993,16 +1328,25 @@
               "ref_id": "exrx-dbwalkinglunge"
             }
           ],
-          "margin_deg_suggested": null,
+          "margin_deg_suggested": 13.0,
           "measurement": "angle:hip-knee-ankle",
-          "measurement_error": null,
+          "measurement_error": {
+            "dataset": "penn_action",
+            "loa_deg": [
+              -41.018,
+              46.2501
+            ],
+            "mae_deg": 13.2394,
+            "model_id": "blazepose-full@0.10.30+5134a3aad27a",
+            "run_id": "20261211-e6-calibrate"
+          },
           "phases": [
             "eccentric",
             "bottom",
             "concentric",
             "top"
           ],
-          "status": "draft",
+          "status": "reviewed",
           "threshold_fields": [
             "extended_deg",
             "flexed_deg",

@@ -106,5 +106,62 @@
 
 ### Viết spec cho agent flow
 
-Bốn module đầu (`ai-pose-eval-data`, `ai-pose-keypoint-eval`, `ai-pose-finetune`, `ai-pose-standards-v3`) có spec trong
-`docs/features/`. Agent chỉ dùng dữ liệu tổng hợp trong test; chạy trên dữ liệu thật là bước thủ công được ghi lại ở đây.
+Bốn module đầu (`ai-pose-eval-data`, `ai-pose-keypoint-eval`, `ai-pose-finetune`, `ai-pose-standards-v3`) cùng các module tiếp theo (`ai-pose-rep-form-eval`, `fe-pose-engine-v3`, `fe-ai-trainer-ux-v3`) có spec trong `docs/features/` và đã được hợp nhất vào `main` (đến PR #123). Agent chỉ dùng dữ liệu tổng hợp trong test; toàn bộ quá trình chạy trên dữ liệu thật được ghi lại dưới đây.
+
+### Chạy E1 (5 mô hình) và E4 (9 điều kiện nhiễu) trên CPU máy tính
+
+- **Thư mục kết quả:** `results/20261211-e1-base/` (tạo lúc `07:43:20Z`), `results/20261211-e4-noise/` (`08:13:36Z`), `git_sha = 916a6bbd...`.
+- **Kết quả E1:** trên Penn Action test `full_frame` (`11.987` khung, `547` video), `BlazePose Full` đạt `PCK_torso@0,2 = 0,8226` (`NME = 0,1560`, `p50 = 15,52 ms`), `Heavy` `0,8461` (`48,26 ms`), `Lite` `0,7966` (`10,94 ms`), `YOLOv8n-pose` `0,7915` (`NME = 0,3356`, `24,37 ms`), `YOLOv8s-pose` `0,8577` (`54,62 ms`). Trên COCO `gt_crop` (`2.390` người): `YOLOv8n-pose` `0,8419`, `BlazePose Full` `0,7096`.
+- **Kết quả E4:** `low_light` làm tụt mạnh nhất cả hai mô hình (`BlazePose Full` `0,8128 → 0,3111`, `det 38,03%`; `YOLOv8n-pose` `0,7954 → 0,3161`, `NME 0,7483`). `jpeg_q10` ảnh hưởng mạnh gấp 3 lần lên `YOLOv8n-pose` (`−45,1 pp`) so với `BlazePose Full` (`−15,3 pp`). `downscale_0.5` chỉ giảm nhẹ `2,7–4,4 pp`.
+
+### Chạy E3 (yaw-sim), E6 (calibrate), E7, E8/E11 và Parity trên VM 2 (không gian tách biệt `/home/AD/pose-v3-work/`)
+
+- **Nguyên tắc vận hành:** chạy toàn bộ thí nghiệm trong thư mục cô lập `/home/AD/pose-v3-work/` trên VM 2 (`e2-standard-4`, Python `3.12.3`), tuyệt đối không chạm `/opt/smart-workout`, `/opt/agent-flow`, hay CSDL Staging.
+- **E3 (`results/20261211-e3-yaw/`):** chạy trên `10.623` khung 3D nhãn `correct` của EC3D. Kết quả: không có yaw đạt `p95 ≤ 5°`; đạt `p95 ≤ 10°` tại `max_yaw = 15°` (tỉ lệ vai/thân trung vị `0,1080`, p95 `0,2911`), trong khi `SIDE_VIEW_MAX_RATIO = 0,55` chỉ bị vượt ở `yaw ≈ 75°`.
+- **E6 (`results/20261211-e6-calibrate/`):** hiệu chỉnh 32 mục trên 15 bài bằng Penn train + EC3D train (`Hugues/Isinsu/Sena`) + sai số E2 của `blazepose-full`. Nâng mức bằng chứng từ 32 mục mức C lên `A: 6, B: 20, C: 6`. Ghi nhận dấu hiệu bất thường cần điều tra ở `PLANK_HIP_PIKE` (`89,22°`), `GOBLET_TORSO_LEAN` (`4,43°`), `PLANK_HIP_SAG` (`AUC = 0,28`) và `SQUAT_BACK_ROUNDING` (`AUC = 0,21`).
+- **E7, E8/E11 & Parity (`results/20261211-e7-reps-ec3d/`, `20261211-e8-form-{py-v3,ts-v3,ts-legacy}/`, `20261211-e8-parity/`):** sinh `88` chuỗi C4 từ EC3D test (`Vidit`, `seed = 0`), chạy cả 3 engine (`py-v3`, `ts-v3`, `ts-legacy`).
+  - E7: cả 3 engine giống nhau 100%, `walking-lunge` exact `87,50%`, `barbell-back-squat` `51,61%`, `plank` `0%` (do quy ước isometric).
+  - E8/E11: `Lunges/partial_rom` `F1 = 0,9000` (`0,00` báo nhầm/phút); `Plank` báo `25/25` chuỗi (`40,45` lần/phút); `SQUAT` 0/4 và 0/7 recall (`ts-v3` `0,00` báo nhầm/phút, `py-v3` `3,23` lần/phút).
+  - Parity `ts-v3 ↔ py-v3`: `rep_count_match_rate = 1,0000`, `start_offset_diff = 0,0 ms`, `jaccard_mean = 0,9659` (`85/88` khớp tuyệt đối).
+
+### Fine-tune YOLOv8n-Pose trên GCP Vertex AI (E9) — Nhật ký đủ cả 3 job (gồm 2 job lỗi)
+
+- **Job 1 — Lần chạy thử thất bại (`8893630423830102016`, `yolov8n-pose-penn-20261211`):**
+  - Phần cứng: `n1-standard-4 + 1× T4` (`asia-southeast1`), `14:06:40Z → 14:26:16Z` (`19m36s`, `~0,22–0,23 USD`).
+  - **Thành quả giữ lại:** đã chạy xong Stage căn trái/phải (`align-train`, `20,81 MiB`), xuất thành công `penn_fitness.zip` (`469,94 MiB`, `481/53` video, `20.914/2.302` ảnh, `lr_flipped = 810`, `skipped = 0`) và đẩy lên GCS `gs://smart-workout-ml-asia-southeast1-831135/datasets/penn_fitness.zip` cùng `dataset-manifest.json` (lưu hồ sơ tại `results/20261211-e9-finetune/`).
+  - **Lỗi xảy ra:** dừng cuối Epoch 1 (`14:25:44Z`) với lỗi `AttributeError: module 'ray.train._internal.session' has no attribute '_get_session'` do image Vertex AI `pytorch-gpu.2-4.py310:latest` cài sẵn `ray` phiên bản mới không tương thích callback `raytune` của `ultralytics 8.2.0`.
+  - **Khắc phục (đã có xác nhận trước khi sửa):** thêm `DISABLED_INTEGRATIONS` và `_disable_external_callbacks(ultralytics)` trong `ai-services/app/eval/finetune/train.py` cùng unit test `test_train_disables_supported_ultralytics_integration_callbacks` trong `ai-services/tests/test_finetune_train.py` (`11/11` pass; xác nhận trực tiếp trên `ultralytics 8.2.0` thật rằng `raytune.callbacks == {}`).
+- **Job 2 — Huấn luyện thành công, lỗi ở bước ghi manifest cuối (`1713344505429622784`, `yolov8n-pose-penn-20261211-r2`):**
+  - Phần cứng: nâng cấp lên `n1-standard-8 + 1× T4` (tốc độ `~2m54s/epoch`, nhanh hơn 1,63× so với Job 1), tái sử dụng `penn_fitness.zip`, đồng bộ checkpoint 5 phút/lần lên GCS; chạy `15:20:43Z → 17:20:47Z` (`2h00m04s`, `~1,88–1,98 USD`).
+  - **Thành quả giữ lại:** hoàn thành 100% huấn luyện `35/50` epoch (`6.250 s`, early-stop `patience = 10`, đỉnh **Epoch 25**: `Pose mAP50 = 0,8393`, `Pose mAP50-95 = 0,5343`, `best_fitness = 1,32285`), lưu an toàn `best.pt` (`6,82 MB`, SHA-256 `14a52ba08c6d...`), `last.pt`, `results.csv` và 11 biểu đồ huấn luyện lên GCS.
+  - **Lỗi xảy ra:** thoát mã 2 ở Stage 6C (`17:20:25Z`) do script vỏ `run_e9_vertex_r2.sh` gõ nhầm `--provider vertex_ai` thay vì `--provider vertex`. Toàn bộ trọng số huấn luyện không bị ảnh hưởng.
+- **Job 3 — Đánh giá độc lập Stage 6 + Stage 7 thành công (`2032677866507862016`, `yolov8n-pose-penn-20261211-eval`):**
+  - Phần cứng: `n1-standard-4 + 1× T4`, `21:31:15Z → 22:22:59Z` (`51m44s`, `~0,59–0,60 USD`), **`JOB_STATE_SUCCEEDED`**.
+  - Sửa tham số thành `--provider vertex`, đồng bộ GCS ngay sau từng chặng. Toàn bộ 44 tệp Stage 6 (`results/20261211-e9-finetune-r2/`) và 19 tệp Stage 7 (`results/20261211-e9-noise/`) được sao lưu đồng bộ 3 lớp (local repo, GCS, VM 2).
+  - **Kết quả chính:** Penn test `PCK_torso@0,2` `0,7915 → 0,9309` (`+13,94 pp`, `p = 0,0001`), `occlusion` `+19,93 pp`; nhưng COCO `gt_crop` tụt `−62,02 pp` (`0,8419 → 0,2217`, `det 45,90%`) và `low_light det` tụt `71,40% → 31,24%`.
+  - **Tổng chi phí cả 3 job + GCS:** `3h11m24s` GPU T4, ước tính `~2,71–2,83 USD`.
+
+---
+
+## 12/12/2026
+
+### Chẩn đoán nguyên nhân gốc bất thường trên EC3D (Plank `40,45` báo nhầm/phút & `89,22°`)
+
+- **Việc:** viết script đo trực tiếp `Δz`, `Δxy`, `max_tiltH`, `min_sha`, `min_knee` trên toàn bộ `sequences.jsonl` của EC3D trên VM 2.
+- **Phát hiện:** tác giả EC3D đã xoay cứng mọi khung 3D sao cho đoạn thân (`hip → shoulder`) dựng thẳng đứng theo trục `+z` (`Δz ≈ 0,195`, `Δxy ≈ 0,018`) cho cả 3 bài — kể cả Plank nằm ngang (`max_tiltH` trung vị `88,6°–89,1°`) và Squat đổ thân (`89,8°–90,0°`). Do đó mọi phép đo `segment_tilt` phụ thuộc trọng lực đều không hợp lệ trên EC3D, và lỗi không đến từ mã nguồn app/worker.
+
+### Thí nghiệm đối chứng Cổng 1 (Ablation) và quyết định chốt Phương án A
+
+- **Việc:** thử áp dụng có chọn lọc các đề xuất mức cao nhất từ E6 train (`barbell-back-squat` `162/84/120`, `walking-lunge` `flexed 91`, và `margin_deg = round(MAE_E2)` cho 7 check `joint_angle`), đồng bộ lên VM 2 và chạy lại toàn bộ E7/E8/E11/Parity trên đúng `88` chuỗi C4 EC3D test (`results/20261212-*-after/`) cùng 7 suite test pose Frontend.
+- **Phát hiện đối chứng:**
+  1. Squat E7 `exact` giảm từ `51,61% → 35,48%` (mất 5 rep do nâng `extended_deg` `160 → 162`).
+  2. Lunge `partial_rom` E8 `F1` giảm từ `0,9000 → 0,7826` (`FP` tăng `1 → 4` do siết `flexed_deg` `100 → 91` từ chỉ 3 người train).
+  3. 3 ca test Frontend fail: `FPRV-01` (kiểm `toEqual` cấu trúc v2 không có `margin_deg`) và 2 ca `PENG-06` (`margin_deg = 11` trên `min_deg = 40` đẩy ngưỡng kích hoạt xuống `29°`, kết hợp Median + EMA + debounce 150 ms làm lọc mất cả lỗi gù lưng `25°` kéo dài 400 ms).
+  4. Mặt tích cực ghi nhận: Squat báo nhầm trên `py-v3` giảm `3,23 → 0,00` lần/phút, Parity Jaccard tăng `0,9659 → 0,9886`.
+- **Quyết định (Phương án A — đã có xác nhận):** hoàn tác `shared/constants/pose-rules.json` về bản v2 ổn định (`e9b7aa62...`), cập nhật đầy đủ `shared/constants/pose-rules-provenance.json` (`A: 6, B: 20, C: 6`, `reviewed: 12`, `standards check` OK 15 bài), giữ nguyên trọn vẹn cả 6 thư mục ablation `20261212-*-after/` trên local + GCS + VM 2 để báo cáo trung thực. Kiểm thử lại toàn bộ 7/7 suite pose Frontend: **`267/267` PASS**.
+
+### Chốt Cổng 2 (NO-GO Staging) và Cổng 3 (Bộ tài liệu 03–11 + PR)
+
+- **Cổng 2:** chốt **KHÔNG triển khai `best.pt` lên Staging** do vi phạm cổng chống quên COCO (`−62,02 pp`) và tụt detection dưới `low_light` (`31,24%`). Worker Staging giữ nguyên `yolov8n-pose.pt`.
+- **Cổng 3:** hoàn thiện toàn bộ tài liệu nghiên cứu `03-keypoint-accuracy.md` đến `09-ux-evaluation.md`, cập nhật `README.md`, `10-experiment-log.md`, soạn `11-defense-qa.md`, xác minh toàn bộ test và mở PR trên nhánh riêng (không đưa `.pt` hay `.jsonl` vào Git).
+

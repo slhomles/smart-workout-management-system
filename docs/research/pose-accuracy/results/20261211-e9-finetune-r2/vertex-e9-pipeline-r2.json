@@ -1,0 +1,23 @@
+{
+  "workerPoolSpecs": [
+    {
+      "machineSpec": {
+        "machineType": "n1-standard-8",
+        "acceleratorType": "NVIDIA_TESLA_T4",
+        "acceleratorCount": 1
+      },
+      "replicaCount": 1,
+      "diskSpec": {
+        "bootDiskType": "pd-ssd",
+        "bootDiskSizeGb": 100
+      },
+      "containerSpec": {
+        "imageUri": "asia-docker.pkg.dev/vertex-ai/training/pytorch-gpu.2-4.py310:latest",
+        "command": ["bash", "/gcs/smart-workout-ml-asia-southeast1-831135/code/run_e9_vertex_r2.sh"]
+      }
+    }
+  ],
+  "scheduling": {
+    "timeout": "21600s"
+  }
+}

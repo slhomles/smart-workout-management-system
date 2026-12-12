@@ -20,6 +20,17 @@ from typing import Any
 
 RUN_NAME = "train"
 SHA256_CHUNK_SIZE = 65536
+DISABLED_INTEGRATIONS = (
+    "clearml",
+    "comet",
+    "dvc",
+    "hub",
+    "mlflow",
+    "neptune",
+    "raytune",
+    "tensorboard",
+    "wandb",
+)
 
 
 @dataclass(frozen=True)
@@ -234,11 +245,22 @@ def _copy_run_artifacts(run_dir: Path, output_dir: Path) -> Path:
     return output_dir / "best.pt"
 
 
+def _disable_external_callbacks(ultralytics_mod: Any) -> None:
+    """Tắt callback tích hợp ngoài để tránh xung đột thư viện cài sẵn (ví dụ `ray` trên Vertex AI)."""
+    settings = getattr(ultralytics_mod, "settings", None)
+    if not isinstance(settings, dict):
+        return
+    disabled = {key: False for key in DISABLED_INTEGRATIONS if key in settings}
+    if disabled:
+        settings.update(disabled)
+
+
 def _run_training(args: argparse.Namespace, data_yaml: Path, work_dir: Path) -> _TrainResult:
-    # Tắt tự cài gói của ultralytics trước khi import để job chạy trong môi trường đóng không gọi pip.
+    # Tắt tự cài gói và callback tracker ngoài trước khi tạo trainer để chạy ổn định trong container đóng.
     os.environ.setdefault("YOLO_AUTOINSTALL", "false")
     import ultralytics
 
+    _disable_external_callbacks(ultralytics)
     project_dir = work_dir.resolve() / "runs"
     model = ultralytics.YOLO(args.model)
     model.train(
