@@ -1,0 +1,41 @@
+{
+  "name": "penn_coco_v2",
+  "created_at": "2026-12-12T15:15:25Z",
+  "seeds": {
+    "penn_split": 0,
+    "coco_select": 0,
+    "coco_crop_train": 101,
+    "coco_crop_val": 202,
+    "gym_aug": 42
+  },
+  "zero_leakage_checks": {
+    "penn_test_video_ids_excluded": 1068,
+    "penn_test_overlap": 0,
+    "coco_val2017_overlap": 0,
+    "coco_train2017_unique_images_used": 10000
+  },
+  "composition": {
+    "penn_train": 20914,
+    "penn_val": 2302,
+    "coco_full_train": 9000,
+    "coco_full_val": 1000,
+    "coco_crop_train": 2000,
+    "coco_crop_val": 200,
+    "gymaug_blur": 1600,
+    "gymaug_combo": 1600,
+    "gymaug_compress": 800,
+    "gymaug_dark": 2800,
+    "gymaug_occlude": 1200,
+    "gymaug_total": 8000
+  },
+  "audit": {
+    "train_images": 39914,
+    "train_instances": 65574,
+    "val_images": 3502,
+    "val_instances": 5743
+  },
+  "build_duration_s": 342.7,
+  "zip_size_bytes": 2523620793,
+  "zip_size_mb": 2406.71,
+  "zip_sha256": "a8082a6dd8cec601893ebb743dbae1f383781e97d52aecd7e1aa49e7c8443914"
+}

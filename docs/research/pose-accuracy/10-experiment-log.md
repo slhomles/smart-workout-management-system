@@ -162,6 +162,23 @@ Bốn module đầu (`ai-pose-eval-data`, `ai-pose-keypoint-eval`, `ai-pose-fine
 
 ### Chốt Cổng 2 (NO-GO Staging) và Cổng 3 (Bộ tài liệu 03–11 + PR)
 
-- **Cổng 2:** chốt **KHÔNG triển khai `best.pt` lên Staging** do vi phạm cổng chống quên COCO (`−62,02 pp`) và tụt detection dưới `low_light` (`31,24%`). Worker Staging giữ nguyên `yolov8n-pose.pt`.
-- **Cổng 3:** hoàn thiện toàn bộ tài liệu nghiên cứu `03-keypoint-accuracy.md` đến `09-ux-evaluation.md`, cập nhật `README.md`, `10-experiment-log.md`, soạn `11-defense-qa.md`, xác minh toàn bộ test và mở PR trên nhánh riêng (không đưa `.pt` hay `.jsonl` vào Git).
+- **Cổng 2 (v1):** chốt **KHÔNG triển khai `best.pt` v1 lên Staging** do vi phạm cổng chống quên COCO (`−62,02 pp`) và tụt detection dưới `low_light` (`31,24%`).
+- **Cổng 3 (đợt 1):** hoàn thiện bộ tài liệu `03`–`11` và hợp nhất vào `main` qua PR #128 (`4425a62`, CI xanh).
+
+### Fine-tune YOLOv8n-Pose v2 trên Vertex AI (`NVIDIA L4`) — Vượt 4/4 tiêu chí Go & Triển khai Staging
+
+- **Mục tiêu:** xử lý dứt điểm 3 nguyên nhân gốc của v1 trong hạn mức ngân sách ≤ 40 USD.
+- **Nâng cấp `train.py`:** bổ sung các cờ tuỳ chọn (`--optimizer`, `--lrf`, `--cos-lr`, `--hsv-v`, `--erasing`, `--close-mosaic`, `--workers`, `--weight-decay`, `--warmup-epochs`) giữ nguyên 100% tương thích ngược `PFTN-05`/`PFTN-06`; kiểm chứng `pytest tests/test_finetune_train.py` (`12/12` PASS), `ruff`, `mypy`.
+- **Job 4 — Đóng gói dataset hỗn hợp `penn_coco_v2.zip` (`3958248182185459712`, `n1-standard-8` CPU-only, `15:09:31Z → 15:16:33Z`, `7m02s`, `~0,04 USD`):**
+  - Hợp nhất `20.914` Penn train + `9.000` COCO `train2017` full (không crowd, đủ 17 khớp) + `2.000` COCO tight-crop + `8.000` bản sao nhiễu phòng gym ngẫu nhiên (tổng `39.914` train / `65.574` cá thể; val sạch gồm `2.302` Penn + `1.000` COCO full + `200` COCO tight-crop = `3.502` ảnh / `5.743` cá thể).
+  - Xác nhận **`0` trùng lặp** với 1.068 video Penn `test` và 5.000 ảnh COCO `val2017`; lưu `penn_coco_v2.zip` (`2.406,71 MiB`, SHA-256 `a8082a6d...`) trực tiếp lên GCS.
+- **Job 5 — Huấn luyện `v2-r1` + đánh giá trọn bộ Stage 6 & Stage 7 9/9 nhiễu (`2348703896609751040`, `g2-standard-8 + 1× NVIDIA L4`, `15:21:23Z → 20:16:46Z`, `4h55m23s`, `~5,66 USD`, `JOB_STATE_SUCCEEDED`):**
+  - Huấn luyện `45/45` epoch (`13.690 s = 3,80h`, `4,37 USD`) với `AdamW (lr0=0,0005, lrf=0,01, cos_lr, freeze=0, batch=64, close_mosaic=10)`. Hội tụ mượt suốt 45 epoch, không overfit, đỉnh tại **Epoch 44** (`Box mAP50 = 0,8956`, `Pose mAP50 = 0,7012`, `Pose mAP50-95 = 0,4260`, `best.pt` `6,50 MiB`, SHA-256 `876786ff3539...`).
+  - **Kết quả Stage 6 (`results/20261212-e9-v2-r1/`):** Penn `test` `PCK_torso@0,2 = 0,9351` (`+14,35 pp`, `p = 0,0001`), `NME_torso = 0,1402` (`−58,2%`), góc khuỷu `side` MAE `28,89° → 11,39°` (`−60,6%`, `R² 0,279 → 0,878`); COCO `val2017` giữ nguyên **`detection_rate = 0,9937`** (`0,00 pp` tụt) và `PCK_torso@0,2 = 0,7933` (`−4,86 pp`).
+  - **Kết quả Stage 7 (`results/20261212-e9-v2-r1-noise/`):** thắng Base trên **9/9 điều kiện nhiễu E4** (`low_light: 0,3162 → 0,8552`, `det 98,32%`; `motion_blur: 0,5039 → 0,8767`; `jpeg_q10: 0,3446 → 0,8802`; `downscale_0.25: 0,6514 → 0,9124`; `occlusion: 0,6387 → 0,8386`; `combined_gym: 0,1829 → 0,5092`, tất cả `p = 0,0001`).
+- **Chốt Cổng 2 (GO) & Triển khai Staging (`20:19Z`):**
+  - Đặt `best.pt` (`876786ff3539`) vào `/var/lib/docker/volumes/smart-workout_ai_models/_data/pose/best.pt`, khởi động lại riêng `smart-workout-video-worker-1`.
+  - Xác nhận log `loading pose model weights: best.pt` → `video worker: started`; smoke test trong container xác nhận `MODEL_VERSION = 8.2.0+876786ff3539`, `p50 CPU = 286,2 ms`, `sw12_mean_conf = 0,907`.
+  - Đồng bộ trọn bộ kết quả nhẹ + 2 biểu đồ đối chứng mới qua 3 lớp (local repo, GCS, VM 2) và mở PR hợp nhất vào `main`. Tổng chi phí toàn đợt v2 chỉ **`~5,70 USD`** (lũy kế v1 + v2: `~8,43–8,55 USD`).
+
 

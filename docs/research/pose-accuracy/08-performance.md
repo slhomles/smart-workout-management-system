@@ -1,7 +1,7 @@
 # 08. Đánh giá hiệu năng và độ trễ suy luận (E10)
 
 > Trả lời một phần câu hỏi nghiên cứu **RQ7**: *Độ trễ suy luận của các mô hình trên máy tính, máy chủ và GPU là bao nhiêu; tối ưu engine v3 thay đổi hiệu năng trên điện thoại thế nào?*
-> Hồ sơ kết quả gốc: [`results/20261211-e1-base/summary.md`](results/20261211-e1-base/summary.md), [`results/20261211-e4-noise/summary.md`](results/20261211-e4-noise/summary.md), [`results/20261211-e9-finetune-r2/summary.md`](results/20261211-e9-finetune-r2/summary.md), [`results/20261211-e9-noise/summary.md`](results/20261211-e9-noise/summary.md).
+> Hồ sơ kết quả gốc: [`results/20261211-e1-base/summary.md`](results/20261211-e1-base/summary.md), [`results/20261211-e4-noise/summary.md`](results/20261211-e4-noise/summary.md), [`results/20261211-e9-finetune-r2/summary.md`](results/20261211-e9-finetune-r2/summary.md), [`results/20261212-e9-v2-r1/summary.md`](results/20261212-e9-v2-r1/summary.md), [`results/20261212-e9-v2-r1-noise/summary.md`](results/20261212-e9-v2-r1-noise/summary.md).
 
 ---
 
@@ -28,19 +28,22 @@
 
 ---
 
-## 2. Độ trễ suy luận trên GPU NVIDIA Tesla T4 (Vertex AI — E9)
+## 2. Độ trễ suy luận trên GPU (Tesla T4 & NVIDIA L4) và CPU Staging (E9 v1 & v2)
 
-Đo đồng thời trong Job 3 (`2032677866507862016`, `n1-standard-4 + 1× Tesla T4`, `torch 2.4.0+cu124`, `warmup_excluded = 10`):
+Đo trong Job 3 (`2032677866507862016`, `n1-standard-4 + 1× Tesla T4`), Job 5 (`2348703896609751040`, `g2-standard-8 + 1× NVIDIA L4`), và trực tiếp trong container `smart-workout-video-worker-1` trên VM 2 Staging (`e2-standard-4`, CPU-only):
 
-| Mô hình | Tập & điều kiện | `n` khung đo | `p50 (ms)` | `p95 (ms)` | `Mean (ms)` |
+| Phần cứng & Mô hình | Tập & điều kiện | `n` khung đo | `p50 (ms)` | `p95 (ms)` | `Mean (ms)` |
 |---|---|---:|---:|---:|---:|
-| `yolov8n-pose` gốc (`c6fa93dd`) | Penn `full_frame` (`clean`) | 11.977 | **12,56** | 17,88 | 13,25 |
-| `yolov8n-pose-ft` (`14a52ba08c6d`) | Penn `full_frame` (`clean`) | 11.977 | **12,60** | 17,93 | 13,29 |
-| `yolov8n-pose` gốc (`c6fa93dd`) | COCO `gt_crop` (`clean`) | 2.380 | 13,17 | 19,34 | 14,23 |
-| `yolov8n-pose-ft` (`14a52ba08c6d`) | COCO `gt_crop` (`clean`) | 2.380 | 12,71 | 19,18 | 13,61 |
-| `yolov8n-pose-ft` (`14a52ba08c6d`) | Penn nhiễu (`5` điều kiện, `stride=8`) | 6.119 / điều kiện | `12,48–12,96` | `17,79–18,59` | `13,14–13,63` |
+| **T4** — `yolov8n-pose` gốc (`c6fa93dd`) | Penn `full_frame` (`clean`) | 11.977 | **12,56** | 17,88 | 13,25 |
+| **T4** — `yolov8n-pose-ft` v1 (`14a52ba08c6d`) | Penn `full_frame` (`clean`) | 11.977 | **12,60** | 17,93 | 13,29 |
+| **L4** — `yolov8n-pose` gốc (`c6fa93dd`) | Penn `full_frame` (`clean`) | 11.977 | **12,69** | 15,35 | 13,04 |
+| **L4** — **`yolov8n-pose-ft-v2` (`876786ff3539`, Staging)** | Penn `full_frame` (`clean`) | 11.977 | **12,74** | **15,46** | 13,12 |
+| **L4** — `yolov8n-pose` gốc (`c6fa93dd`) | COCO `gt_crop` (`clean`) | 2.380 | 13,48 | 16,68 | 14,39 |
+| **L4** — **`yolov8n-pose-ft-v2` (`876786ff3539`, Staging)** | COCO `gt_crop` (`clean`) | 2.380 | **13,18** | **16,07** | 14,08 |
+| **L4** — **`yolov8n-pose-ft-v2` (`876786ff3539`)** | Penn nhiễu (**9** điều kiện E4, `stride=8`) | 6.119 / điều kiện | `12,59–13,75` | `15,13–16,40` | `12,97–14,12` |
+| **VM 2 CPU** — **`yolov8n-pose-ft-v2` (`best.pt`, container Staging)** | Smoke test thực tế (`0001/000001.jpg`, 3 warmup) | 15 | **286,2** | — | 271,6 |
 
-- Fine-tune giữ nguyên kiến trúc mạng `YOLOv8n-pose` (`6,82 MB`), do đó **không phát sinh bất kỳ chi phí độ trễ nào** (`12,60 ms` so với `12,56 ms`, lệch `0,04 ms` nằm trong nhiễu đo).
+- Fine-tune v2 giữ nguyên kiến trúc mạng `YOLOv8n-pose` (`6,50 MiB`), do đó **không phát sinh bất kỳ chi phí độ trễ nào** trên GPU (`12,74 ms` so với `12,69 ms` trên L4, lệch `0,05 ms` nằm trong nhiễu đo) lẫn CPU máy chủ Staging.
 
 ---
 

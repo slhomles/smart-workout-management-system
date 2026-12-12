@@ -1,0 +1,82 @@
+{
+  "schema": "sw-run/v1",
+  "run_id": "train_out",
+  "created_at": "2026-12-12T19:10:49Z",
+  "git_sha": null,
+  "git_dirty": null,
+  "command": [
+    "train.py",
+    "--data",
+    "penn_coco_v2.zip",
+    "--model",
+    "yolov8n-pose.pt",
+    "--epochs",
+    "45",
+    "--patience",
+    "10",
+    "--imgsz",
+    "640",
+    "--batch",
+    "64",
+    "--lr0",
+    "0.0005",
+    "--freeze",
+    "0",
+    "--seed",
+    "0",
+    "--close-mosaic",
+    "10",
+    "--cos-lr",
+    "True",
+    "--erasing",
+    "0.2",
+    "--hsv-v",
+    "0.5",
+    "--lrf",
+    "0.01",
+    "--optimizer",
+    "AdamW",
+    "--warmup-epochs",
+    "3.0",
+    "--weight-decay",
+    "0.0005",
+    "--workers",
+    "8"
+  ],
+  "seed": 0,
+  "datasets": [],
+  "models": [
+    {
+      "model_id": "best@8.2.0+876786ff3539",
+      "file_name": "best.pt",
+      "sha256": "876786ff3539d6199a2776b2173bb521123afe1afbae0363e89c678b87c62e4e"
+    }
+  ],
+  "libs": {
+    "python": "3.10.18",
+    "numpy": "1.26.4",
+    "Pillow": "10.4.0",
+    "ultralytics": "8.2.0",
+    "torch": "2.4.0+cu124"
+  },
+  "hardware": {
+    "platform": "Linux-6.12.117+-x86_64-with-glibc2.35",
+    "processor": "x86_64",
+    "cpu_count": 8,
+    "gpu": "NVIDIA L4"
+  },
+  "job": {
+    "provider": "vertex",
+    "job_id": "2348703896609751040",
+    "region": "asia-southeast1",
+    "machine_type": "g2-standard-8",
+    "accelerator_type": "NVIDIA_L4",
+    "accelerator_count": 1,
+    "image_uri": "us-docker.pkg.dev/vertex-ai/training/pytorch-gpu.2-4.py310:latest",
+    "started_at": "2026-12-12T15:22:38Z",
+    "finished_at": "2026-12-12T19:10:47Z",
+    "duration_s": 13690.0,
+    "price_per_hour_usd": 1.15,
+    "est_cost_usd": 4.37
+  }
+}
