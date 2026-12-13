@@ -12,7 +12,7 @@ import type { VideoJob } from '@/types/video-jobs';
 import { UploadNotice } from './UploadNotice';
 import { VideoJobCard } from './VideoJobCard';
 
-type Props = { header: ReactElement; query: VideoJobsQuery };
+type Props = { header: ReactElement; query: VideoJobsQuery; setId?: number };
 
 /** Trạng thái khi danh sách chưa có job: đang tải trang đầu, lỗi (có "Thử lại"), rỗng. */
 function VideoJobsStatus({ query }: { query: VideoJobsQuery }) {
@@ -33,7 +33,7 @@ function jobKey(job: VideoJob): string {
   return job.id;
 }
 
-export function VideoJobsList({ header, query }: Props) {
+export function VideoJobsList({ header, query, setId }: Props) {
   const jobs = useMemo(() => videoJobsOf(query.data), [query.data]);
   const loadMore = () => {
     if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
@@ -49,7 +49,7 @@ export function VideoJobsList({ header, query }: Props) {
       ListHeaderComponent={
         <View style={styles.header}>
           {header}
-          <UploadNotice />
+          <UploadNotice setId={setId} />
           <SectionHeader title="Các lần phân tích" />
         </View>
       }

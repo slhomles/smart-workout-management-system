@@ -40,7 +40,8 @@ const LOADING = 'Đang tải...';
 const EMPTY_JOBS = 'Chưa có lần phân tích nào cho hiệp này';
 const RETRY = 'Thử lại';
 const UPLOAD_TITLE = 'Tải video mới';
-const UPLOAD_NOTICE = 'Chưa tải video lên được từ ứng dụng. Bạn vẫn theo dõi được các lần phân tích đã gửi.';
+const PICK_VIDEO_LABEL = 'Chọn video từ máy';
+const SUBMIT_UPLOAD_LABEL = 'Gửi AI phân tích';
 const NO_AI = 'Bạn không có quyền dùng tính năng phân tích video';
 const PERMISSION_DENIED = 'Bạn không có quyền thực hiện thao tác này';
 const NETWORK = 'Không kết nối được máy chủ';
@@ -129,16 +130,16 @@ describe('VideoAnalysisScreen: đầu màn, trạng thái danh sách (spec §2.2
     expect(screen.getByRole('button', { name: RETRY })).toBeTruthy();
   });
 
-  it('FEVA-10 rỗng: hiện trạng thái rỗng, mục "Tải video mới" đúng câu, không có nút tải/chọn video', async () => {
+  it('FEVA-10 rỗng: hiện trạng thái rỗng, mục "Tải video mới" có nút chọn video và nút gửi bị khoá khi chưa chọn', async () => {
     mockVideoApi({ page: PAGE([]) });
     await renderVideoScreen();
 
     expect(await screen.findByText(EMPTY_JOBS, {}, WAIT)).toBeTruthy();
     expect(screen.getByText(UPLOAD_TITLE)).toBeTruthy();
-    expect(screen.getByText(UPLOAD_NOTICE)).toBeTruthy();
-    const uploadButtons = buttonNames().filter((name) => name.includes('Tải') || name.includes('Chọn video'));
-    expect(uploadButtons).toEqual([]);
-    expect(screen.queryByText(/Chọn video/)).toBeNull();
+    expect(screen.getByRole('button', { name: PICK_VIDEO_LABEL })).toBeTruthy();
+    const submitBtn = screen.getByRole('button', { name: SUBMIT_UPLOAD_LABEL });
+    expect(submitBtn.props.accessibilityState?.disabled).toBe(true);
+    expect(buttonNames()).toContain(PICK_VIDEO_LABEL);
   });
 });
 

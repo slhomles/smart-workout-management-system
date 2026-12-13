@@ -46,10 +46,15 @@ function StatusLine({ status }: { status: VideoJobStatus }) {
   );
 }
 
-function VideoJobCardView({ job }: { job: VideoJob }) {
+function VideoJobCardView({ job, showExerciseName = false }: { job: VideoJob; showExerciseName?: boolean }) {
   const theme = useTheme();
   return (
     <View testID={`video-job-${job.id}`} style={[styles.card, { backgroundColor: theme.surface }]}>
+      {showExerciseName && (
+        <AppText variant="itemTitle" numberOfLines={1}>
+          {job.exercise_name}
+        </AppText>
+      )}
       <StatusLine status={job.status} />
       <AppText variant="meta" color={theme.textMuted}>
         {`Gửi lúc ${formatJobTime(job.created_at)}`}

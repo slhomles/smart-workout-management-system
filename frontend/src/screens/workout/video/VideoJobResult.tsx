@@ -6,6 +6,7 @@ import { useTheme } from '@/styles/theme';
 import type { VideoJob } from '@/types/video-jobs';
 
 import { formatCount, formatJobTime, formatPercent, formatScore, isPendingJob } from './video-job-format';
+import { VideoResultPreview } from './VideoResultPreview';
 
 const FAILED_MESSAGE = 'Không phân tích được video này. Hãy thử gửi video khác.';
 const PENDING_MESSAGE = 'Kết quả sẽ tự cập nhật khi AI xử lý xong.';
@@ -30,6 +31,7 @@ function CompletedResult({ job }: { job: VideoJob }) {
           {`Xong lúc ${formatJobTime(job.finished_at)}`}
         </AppText>
       )}
+      {job.result_video_media_id !== null && <VideoResultPreview mediaId={job.result_video_media_id} />}
     </>
   );
 }

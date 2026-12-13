@@ -4,25 +4,28 @@
  * Tự tải lại theo chu kỳ khi còn job chờ (`videoJobsRefetchInterval`, spec §6 ý 4); job vừa `completed` thì
  * invalidate buổi tập, vì backend đã ghi đè `reps`/`source = 'ai_video'` của hiệp (set-rep-tempo SRT-16).
  */
-import { type InfiniteData, skipToken, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { type InfiniteData, skipToken, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { WORKOUT_SESSIONS_QUERY_KEY } from '@/hooks/workout/useStartPlanDay';
 import { newlyCompletedIds, videoJobsRefetchInterval } from '@/screens/workout/video/video-job-format';
-import { listVideoJobs } from '@/services/video-jobs';
+import { listVideoJobs, uploadVideoJob } from '@/services/video-jobs';
 import type { Page } from '@/types/page';
-import type { ListVideoJobsParams, VideoJob } from '@/types/video-jobs';
+import type { ListVideoJobsParams, UploadVideoJobInput, VideoJob } from '@/types/video-jobs';
 
 export const VIDEO_JOBS_PAGE_SIZE = 20;
+export const MY_VIDEO_JOBS_QUERY_KEY = ['video-jobs', 'my'] as const;
 
 export function videoJobsQueryKey(setId: number | null) {
   return ['video-jobs', setId] as const;
 }
 
 /** Trang đầu không gửi `cursor`; cursor là chuỗi mờ lấy nguyên từ `next_cursor`, client không tự tạo. */
-function videoJobsParams(setId: number, cursor: string | undefined): ListVideoJobsParams {
-  const params = { set_id: setId, limit: VIDEO_JOBS_PAGE_SIZE };
-  return cursor ? { ...params, cursor } : params;
+function videoJobsParams(setId: number | undefined, cursor: string | undefined): ListVideoJobsParams {
+  const params: ListVideoJobsParams = { limit: VIDEO_JOBS_PAGE_SIZE };
+  if (setId !== undefined) params.set_id = setId;
+  if (cursor) params.cursor = cursor;
+  return params;
 }
 
 function nextVideoJobsCursor(page: Page<VideoJob>): string | undefined {
@@ -64,6 +67,32 @@ export function useVideoJobs(setId: number | null) {
   });
   useInvalidateSessionsOnCompleted(query.data);
   return query;
+}
+
+/** Toàn bộ lịch sử job phân tích video của chính user (màn phím tắt `/video-analysis`), tự poll khi còn job chờ. */
+export function useMyVideoJobs(enabled: boolean) {
+  const query = useInfiniteQuery({
+    queryKey: MY_VIDEO_JOBS_QUERY_KEY,
+    queryFn: enabled ? ({ pageParam }) => listVideoJobs(videoJobsParams(undefined, pageParam)) : skipToken,
+    enabled,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: nextVideoJobsCursor,
+    refetchInterval: (current) => videoJobsRefetchInterval(videoJobsOf(current.state.data)),
+  });
+  useInvalidateSessionsOnCompleted(query.data);
+  return query;
+}
+
+/** Mutation tải video lên và tự làm mới danh sách job + buổi tập ngay khi server nhận `queued`. */
+export function useUploadVideoJob() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UploadVideoJobInput) => uploadVideoJob(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['video-jobs'] });
+      void queryClient.invalidateQueries({ queryKey: WORKOUT_SESSIONS_QUERY_KEY });
+    },
+  });
 }
 
 export type VideoJobsQuery = ReturnType<typeof useVideoJobs>;

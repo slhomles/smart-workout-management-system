@@ -76,7 +76,7 @@ export default function VideoAnalysisScreen() {
   }
   return (
     <Screen scroll={false}>
-      <VideoJobsList header={header} query={jobs} />
+      <VideoJobsList header={header} query={jobs} setId={setId} />
     </Screen>
   );
 }
