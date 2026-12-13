@@ -36,10 +36,12 @@ FILE_MISSING_MESSAGE = "File media không còn trên kho lưu trữ"
 
 
 async def _is_owned_by(db: AsyncSession, media: MediaFile, user_id: uuid.UUID) -> bool:
-    # File watermark/thumbnail do hệ thống sinh có uploaded_by_user_id NULL; chủ sở hữu suy ra từ ảnh tiến độ.
+    # File do hệ thống sinh (watermark/thumbnail ảnh tiến độ, video kết quả AI) có uploaded_by_user_id NULL.
     if media.uploaded_by_user_id == user_id:
         return True
-    return await crud.is_progress_photo_media_of_user(db, media.id, user_id)
+    if await crud.is_progress_photo_media_of_user(db, media.id, user_id):
+        return True
+    return await crud.is_video_job_result_media_of_user(db, media.id, user_id)
 
 
 async def _can_read_catalog_media(db: AsyncSession, user_id: uuid.UUID, reference_kinds: set[str]) -> bool:

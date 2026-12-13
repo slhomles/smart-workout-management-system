@@ -899,3 +899,91 @@ async def test_record_failure_missing_or_finished_job_raises(client: AsyncClient
         assert finished.value.code == "conflict"
 
     assert (await job_state(db, completed_id))["status"] == "completed"
+
+
+# --- Upload video trực tiếp (phím tắt nhanh & theo hiệp) + quyền xem video kết quả ---
+_SAMPLE_MP4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+_SAMPLE_RESULT_MP4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp41"
+
+
+async def test_upload_video_by_exercise_id_and_owner_reads_result_video(
+    client: AsyncClient,
+    auth_headers,
+    db: AsyncSession,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from app.crud import video_job as vj_crud
+    from app.services import storage_service
+
+    monkeypatch.setattr(get_settings(), "STORAGE_BACKEND", "local")
+    monkeypatch.setattr(get_settings(), "LOCAL_STORAGE_DIR", str(tmp_path))
+
+    # Dùng persona `inprogress` (đang có sẵn buổi in_progress) để chứng minh không xung đột uq_workout_sessions_one_in_progress.
+    headers = await auth_headers("inprogress")
+    other_headers = await auth_headers("power")
+    squat_id, squat_name = await squat_exercise(db)
+
+    resp = await client.post(
+        f"{BASE}/upload",
+        headers=headers,
+        files={"file": ("gym_squat.mp4", _SAMPLE_MP4, "video/mp4")},
+        data={"exercise_id": str(squat_id)},
+    )
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    assert set(body) == KEYS_VJ
+    assert resp.headers["location"] == f"{BASE}/{body['id']}"
+    assert (body["status"], body["exercise_id"], body["exercise_name"]) == ("queued", squat_id, squat_name)
+
+    # Giả lập worker hoàn tất và lưu video kết quả hệ thống (uploaded_by_user_id NULL).
+    job_id = uuid.UUID(body["id"])
+    stored_res = await storage_service.put_object(f"ai/video-jobs/{job_id}/result.mp4", _SAMPLE_RESULT_MP4, "video/mp4")
+    res_media_id = await vj_crud.insert_system_video(db, stored_res)
+    await video_job_service.record_result(db, job_id, result_request(res_media_id, REPS3))
+
+    # Chủ job xem/tải được video kết quả; người khác bị chặn 404.
+    own_res = await client.get(f"/api/v1/media/{res_media_id}/content", headers=headers)
+    assert own_res.status_code == 200
+    assert own_res.content == _SAMPLE_RESULT_MP4
+
+    other_res = await client.get(f"/api/v1/media/{res_media_id}/content", headers=other_headers)
+    assert other_res.status_code == 404
+
+
+async def test_upload_video_by_set_id_and_validation_errors(
+    client: AsyncClient,
+    auth_headers,
+    db: AsyncSession,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(get_settings(), "STORAGE_BACKEND", "local")
+    monkeypatch.setattr(get_settings(), "LOCAL_STORAGE_DIR", str(tmp_path))
+
+    headers = await auth_headers("demo")
+    s1 = (await squat_sets(db))[0]["set_id"]
+
+    ok_resp = await client.post(
+        f"{BASE}/upload",
+        headers=headers,
+        files={"file": ("set1.mp4", _SAMPLE_MP4, "video/mp4")},
+        data={"set_id": str(s1)},
+    )
+    assert ok_resp.status_code == 202, ok_resp.text
+    assert ok_resp.json()["set_id"] == s1
+
+    bad_format = await client.post(
+        f"{BASE}/upload",
+        headers=headers,
+        files={"file": ("fake.mp4", b"not-a-valid-video", "video/mp4")},
+        data={"set_id": str(s1)},
+    )
+    assert bad_format.status_code == 422
+
+    missing_target = await client.post(
+        f"{BASE}/upload",
+        headers=headers,
+        files={"file": ("set1.mp4", _SAMPLE_MP4, "video/mp4")},
+    )
+    assert missing_target.status_code == 422

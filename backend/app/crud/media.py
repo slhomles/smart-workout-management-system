@@ -65,6 +65,23 @@ async def is_progress_photo_media_of_user(db: AsyncSession, media_id: uuid.UUID,
     return bool(await db.scalar(stmt))
 
 
+_VIDEO_JOB_RESULT_OWNER_SQL = text(
+    """
+    SELECT EXISTS (
+        SELECT 1
+        FROM ai.video_analysis_jobs j
+        JOIN ai.v_pose_analysis_details d ON d.pose_analysis_id = j.pose_analysis_id
+        WHERE j.result_video_media_id = :media_id AND d.user_id = :user_id
+    )
+    """
+)
+
+
+async def is_video_job_result_media_of_user(db: AsyncSession, media_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Media là video kết quả (đã vẽ khung xương) của một job phân tích video thuộc user."""
+    return bool(await db.scalar(_VIDEO_JOB_RESULT_OWNER_SQL, {"media_id": media_id, "user_id": user_id}))
+
+
 async def get_catalog_reference_kinds(db: AsyncSession, media_id: uuid.UUID) -> set[str]:
     """Các loại nội dung danh mục còn hiển thị đang dùng media: tập con của {"exercise", "equipment"}."""
     rows = await db.execute(_CATALOG_REFERENCES_SQL, {"media_id": media_id})

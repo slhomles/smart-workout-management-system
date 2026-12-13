@@ -32,6 +32,21 @@ export type VideoJob = {
 
 export type CreateVideoJobRequest = { set_id: number; source_video_media_id: string };
 
+export type VideoUploadFile = {
+  uri: string;
+  name: string;
+  type: string;
+  fileSize?: number;
+  duration?: number;
+  webFile?: File;
+};
+
+export type UploadVideoJobInput = {
+  file: VideoUploadFile;
+  setId?: number;
+  exerciseId?: number;
+};
+
 export type ListVideoJobsParams = {
   set_id?: number;
   status?: VideoJobStatus;

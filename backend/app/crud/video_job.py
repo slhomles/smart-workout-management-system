@@ -69,6 +69,14 @@ VALUES (NULL, CAST(:provider AS media.storage_provider), :bucket, :object_key, '
 RETURNING id
 """
 
+_INSERT_USER_VIDEO_SQL = """
+INSERT INTO media.media_files (uploaded_by_user_id, storage_provider, bucket, object_key, original_filename,
+                               mime_type, size_bytes, checksum_sha256, status)
+VALUES (:user_id, CAST(:provider AS media.storage_provider), :bucket, :object_key, :original_filename,
+        :mime_type, :size_bytes, :checksum_sha256, CAST('available' AS media.media_status))
+RETURNING id
+"""
+
 _CLAIM_CONTEXT_SQL = """
 SELECT j.id AS job_id, d.set_id, d.exercise_id, e.slug AS exercise_slug, j.attempt_count,
        m.mime_type AS source_video_content_type
@@ -187,3 +195,24 @@ async def insert_system_video(db: AsyncSession, stored: "StoredObject") -> uuid.
         "checksum_sha256": stored.checksum_sha256,
     }
     return (await db.execute(text(_INSERT_SYSTEM_VIDEO_SQL), params)).scalar_one()
+
+
+async def insert_user_video(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    stored: "StoredObject",
+    mime_type: str,
+    original_filename: str | None,
+) -> uuid.UUID:
+    """Đăng ký video nguồn người dùng vừa tải lên kho (`available`); chỉ flush, không commit."""
+    params = {
+        "user_id": user_id,
+        "provider": stored.provider.value,
+        "bucket": stored.bucket,
+        "object_key": stored.object_key,
+        "original_filename": original_filename,
+        "mime_type": mime_type,
+        "size_bytes": stored.size_bytes,
+        "checksum_sha256": stored.checksum_sha256,
+    }
+    return (await db.execute(text(_INSERT_USER_VIDEO_SQL), params)).scalar_one()

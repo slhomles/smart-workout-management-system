@@ -9,10 +9,12 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import DataValidationError, NotFoundError
+from app.crud import body as body_crud
 from app.crud import workout as crud
-from app.models.enums import LogSource
-from app.models.training import SetRepEvent
+from app.models.enums import AddedVia, LogSource, SessionStatus, SetType
+from app.models.training import ExerciseSet, SessionExercise, SetRepEvent, WorkoutSession
+from app.schemas.base import ErrorDetail
 from app.schemas.workout import RepEventInput
 
 # Một message cho mọi lý do (không tồn tại / của user khác / buổi xoá mềm) để không lộ dữ liệu (doc 04 §2.4).
@@ -37,6 +39,71 @@ async def get_owned_set_context(db: AsyncSession, user_id: uuid.UUID, set_id: in
     if row is None:
         raise NotFoundError(*_SET_NOT_FOUND)
     return OwnedSetContext(**row)
+
+
+async def validate_ai_exercise(db: AsyncSession, exercise_id: int) -> dict[str, object]:
+    """Kiểm bài tập tồn tại (đã xuất bản) và hỗ trợ AI phân tích tư thế; không đạt → 422."""
+    exercise = await crud.get_published_exercise(db, exercise_id)
+    if exercise is None:
+        raise DataValidationError(
+            [ErrorDetail(field="exercise_id", message="Bài tập không tồn tại hoặc chưa xuất bản", code="not_found")]
+        )
+    if not exercise["supports_ai_tracking"]:
+        raise DataValidationError(
+            [
+                ErrorDetail(
+                    field="exercise_id",
+                    message="Bài tập này chưa hỗ trợ AI phân tích tư thế",
+                    code="ai_tracking_not_supported",
+                )
+            ]
+        )
+    return dict(exercise)
+
+
+async def create_quick_ai_video_set(db: AsyncSession, user_id: uuid.UUID, exercise_id: int) -> OwnedSetContext:
+    """Tạo nhanh buổi hoàn tất (tránh xung đột buổi đang tập) + 1 hiệp AI video cho bài tập; KHÔNG commit."""
+    exercise = await validate_ai_exercise(db, exercise_id)
+    now = await body_crud.db_now(db)
+    exercise_name = str(exercise["name"])
+    session = WorkoutSession(
+        user_id=user_id,
+        name=f"Phân tích video: {exercise_name}"[:150],
+        started_at=now,
+        ended_at=now,
+        status=SessionStatus.COMPLETED,
+    )
+    db.add(session)
+    await db.flush()
+
+    session_exercise = SessionExercise(
+        session_id=session.id,
+        exercise_id=exercise_id,
+        order_no=1,
+        added_via=AddedVia.MANUAL,
+    )
+    db.add(session_exercise)
+    await db.flush()
+
+    exercise_set = ExerciseSet(
+        session_exercise_id=session_exercise.id,
+        set_no=1,
+        set_type=SetType.WORKING,
+        reps=0,
+        source=LogSource.AI_VIDEO,
+        completed_at=now,
+    )
+    db.add(exercise_set)
+    await db.flush()
+
+    return OwnedSetContext(
+        set_id=exercise_set.id,
+        session_exercise_id=session_exercise.id,
+        session_id=session.id,
+        exercise_id=exercise_id,
+        exercise_name=exercise_name,
+        supports_ai_tracking=True,
+    )
 
 
 async def apply_ai_rep_events(

@@ -1,23 +1,26 @@
 """Endpoint /ai/video-jobs (chức năng 6, luồng video 1B): gửi video của một hiệp để AI đếm rep, đo tempo."""
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import CurrentUser, get_current_user, require_permission
-from app.schemas.base import ERROR_RESPONSES, Page
-from app.schemas.video_job import CreateVideoJobRequest, VideoJobResponse
+from app.schemas.base import ERROR_RESPONSES, ErrorResponse, Page
+from app.schemas.video_job import BIGINT_MAX, CreateVideoJobRequest, VideoJobResponse
 from app.schemas.video_job_admin import AdminVideoJobResponse, VideoJobQueryParams
-from app.services import video_job_admin_service, video_job_service
+from app.services import video_job_admin_service, video_job_service, video_job_upload_service
 
 router = APIRouter(prefix="/ai/video-jobs", tags=["AI"])
 
 AI_USE = require_permission("ai", "use")
 AI_JOB_RETRY = require_permission("ai_job", "retry")
 PERM = "Quyền: `ai:use`; chỉ thao tác trên hiệp tập và video của chính mình."
+STORAGE_DOWN: dict[int | str, dict[str, Any]] = {
+    503: {"model": ErrorResponse, "description": "`service_unavailable`: kho lưu trữ video không khả dụng"},
+}
 
 
 @router.post(
@@ -41,6 +44,34 @@ async def create_job(
 ) -> VideoJobResponse:
     """Tạo job phân tích video cho một hiệp của user đang đăng nhập."""
     result = await video_job_service.create_job(db, current.id, body)
+    response.headers["Location"] = f"/api/v1/ai/video-jobs/{result.id}"
+    return result
+
+
+@router.post(
+    "/upload",
+    response_model=VideoJobResponse,
+    status_code=202,
+    responses={**ERROR_RESPONSES, **STORAGE_DOWN},
+    summary="Tải video từ máy lên và đưa vào hàng đợi AI phân tích tư thế",
+    description=(
+        PERM + " `multipart/form-data`: `file` (MP4/MOV/WebM/AVI thật, ≤ 100 MB) kèm đúng một trong hai "
+        "`set_id` (gắn vào hiệp đã có) hoặc `exercise_id` (tự tạo buổi phân tích nhanh cho bài tập hỗ trợ AI). "
+        "Trả 202 + `Location` và `VideoJobResponse` trạng thái `queued`."
+    ),
+)
+async def upload_video_job(
+    response: Response,
+    file: UploadFile = File(..., description="File video tập luyện (MP4, MOV, WebM, AVI, ≤ 100 MB)"),
+    set_id: int | None = Form(None, gt=0, le=BIGINT_MAX, description="ID hiệp tập đã có của chính user"),
+    exercise_id: int | None = Form(None, gt=0, le=BIGINT_MAX, description="ID bài tập hỗ trợ AI (phím tắt nhanh)"),
+    current: CurrentUser = Depends(AI_USE),
+    db: AsyncSession = Depends(get_db),
+) -> VideoJobResponse:
+    """Tải video trực tiếp lên kho lưu trữ và tạo job phân tích tư thế `queued`."""
+    result = await video_job_upload_service.upload_and_create_job(
+        db, current.id, file, set_id=set_id, exercise_id=exercise_id
+    )
     response.headers["Location"] = f"/api/v1/ai/video-jobs/{result.id}"
     return result
 

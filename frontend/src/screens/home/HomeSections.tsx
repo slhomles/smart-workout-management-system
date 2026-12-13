@@ -1,5 +1,6 @@
 import { EmptyState } from '@/components/common';
 import { AiTrainerEntryCard } from '@/screens/ai-trainer/AiTrainerEntryCard';
+import { VideoAnalysisEntryCard } from '@/screens/workout/video/VideoAnalysisEntryCard';
 import type { Me } from '@/types/auth';
 
 import { InProgressCard } from './InProgressCard';
@@ -26,6 +27,7 @@ export default function HomeSections({ me }: { me: Me }) {
     <>
       <InProgressCard />
       <AiTrainerEntryCard me={me} />
+      <VideoAnalysisEntryCard me={me} />
       <WeekGoalSection />
       <TodayScheduleSection />
       <MyPlansSection />
