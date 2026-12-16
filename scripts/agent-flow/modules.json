@@ -967,6 +967,38 @@
         "ai-pose-standards-v3"
       ],
       "notes": "Spec viết sẵn: docs/features/ai-pose-rep-form-eval.md. Đợt Chỉnh tư thế v3. Agent không có dữ liệu thật: mọi test dùng dữ liệu tổng hợp; chạy thật là bước thủ công ở §6 của spec. Package app/eval/rep_form/: engine Python của worker trên video hoặc C4 ghi C5, so khớp với C5 của app, chấm E8 trên EC3D test, báo nhầm mỗi phút, RepCount-A tuỳ chọn. Đã cắt bộ phân loại học máy. allow_core_changes: no, allow_new_dependencies: no."
+    },
+    "auth-password-reset": {
+      "title": "Backend quên mật khẩu: gửi mã 6 chữ số qua email (SMTP Gmail) và đặt lại mật khẩu",
+      "feature": null,
+      "doc05": "§6.3 dòng Auth & Users",
+      "routes": [
+        "/auth"
+      ],
+      "db_schemas": [
+        "auth"
+      ],
+      "owner": "member3",
+      "target": "backend",
+      "depends_on": [
+        "auth-users"
+      ],
+      "notes": "Spec viết sẵn: docs/features/auth-password-reset.md. Thiết kế đã chốt ở docs/architecture/04-auth-strategy.md §4.8, §6.3, §6.4 và mã lỗi verification_token_invalid (400) ở Claude_api_respone.md §10.1 (nhóm chốt 16/12/2026). POST /auth/forgot-password và POST /auth/reset-password; mã 6 chữ số băm HMAC-SHA256, hạn 30 phút, tối đa 5 lần nhập sai; gửi email bằng smtplib (không thêm thư viện); giới hạn tần suất bằng Redis. Không migration (bảng auth.verification_tokens đã có). allow_core_changes: yes (chỉ config.py và security.py), allow_new_dependencies: no. Sau khi merge: owner thêm SMTP_* vào .env của staging."
+    },
+    "fe-password-reset": {
+      "title": "FE quên mật khẩu: màn nhập email, nhập mã 6 chữ số và mật khẩu mới",
+      "target": "frontend",
+      "feature": null,
+      "routes": [
+        "/auth"
+      ],
+      "db_schemas": [],
+      "owner": "member3",
+      "depends_on": [
+        "fe-auth",
+        "auth-password-reset"
+      ],
+      "notes": "Spec viết sẵn: docs/features/fe-password-reset.md. Link 'Quên mật khẩu?' ở màn Đăng nhập, màn Quên mật khẩu và Đặt lại mật khẩu (gửi lại mã sau 60 giây). Test jest với API giả. allow_core_changes: no, allow_new_dependencies: no."
     }
   }
 }
