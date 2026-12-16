@@ -192,8 +192,8 @@ Prefix chung `/api/v1`. Mọi phản hồi dùng envelope trong `05-tooling-work
 | PATCH | `/auth/me` | Đăng nhập | Sửa `display_name`, `full_name`, `locale`, `timezone`, `unit_system` |
 | PATCH | `/auth/change-password` | Đăng nhập | Đổi mật khẩu |
 | POST | `/auth/verify-email` | Công khai | Xác thực email bằng token |
-| POST | `/auth/forgot-password` | Công khai | Gửi token đặt lại mật khẩu |
-| POST | `/auth/reset-password` | Công khai | Đặt mật khẩu mới bằng token |
+| POST | `/auth/forgot-password` | Công khai | Gửi mã 6 chữ số đặt lại mật khẩu qua email (§4.8) |
+| POST | `/auth/reset-password` | Công khai | Đặt mật khẩu mới bằng email + mã 6 chữ số (§4.8) |
 | GET | `/auth/devices` | Đăng nhập | Danh sách thiết bị của mình |
 | DELETE | `/auth/devices/{device_id}` | Đăng nhập | Đăng xuất thiết bị từ xa |
 | PUT | `/auth/devices/{device_id}/push-token` | Đăng nhập | Cập nhật FCM/APNs token |
@@ -294,10 +294,23 @@ Request: `{ "current_password": "…", "new_password": "…" }`.
 
 ### 4.8. Xác thực email & đặt lại mật khẩu
 
-- `POST /auth/verify-email` `{token}`: token là chuỗi ngẫu nhiên 32 byte, DB lưu SHA-256 (`verification_tokens`). Hợp lệ khi chưa dùng (`consumed_at IS NULL`), chưa hết hạn. Đạt → `email_verified_at=now()`, `status='active'` (nếu đang `pending_verification`), `consumed_at=now()`. Sai/hết hạn/đã dùng → `400 TOKEN_INVALID`.
-- `POST /auth/forgot-password` `{email}`: **luôn** trả `200` cùng thông điệp dù email có tồn tại hay không (chống dò). Tạo `purpose='password_reset'`, TTL **30 phút**; vô hiệu các token reset cũ chưa dùng của user.
-- `POST /auth/reset-password` `{token, new_password}`: như đổi mật khẩu, thêm `consumed_at`, thu hồi mọi refresh token. Cho phép đặt mật khẩu lần đầu cho tài khoản OAuth-only.
-- Giới hạn tần suất: `forgot-password` tối đa 3 lần/giờ/email và 10 lần/giờ/IP (Redis, xem mục 6.3).
+- `POST /auth/verify-email` `{token}`: token là chuỗi ngẫu nhiên 32 byte, DB lưu SHA-256 (`verification_tokens`). Hợp lệ khi chưa dùng (`consumed_at IS NULL`), chưa hết hạn. Đạt → `email_verified_at=now()`, `status='active'` (nếu đang `pending_verification`), `consumed_at=now()`. Sai/hết hạn/đã dùng → `400 VERIFICATION_TOKEN_INVALID`.
+
+**Đặt lại mật khẩu bằng mã 6 chữ số gửi qua email** (nhóm chốt 16/12/2026). Người dùng gõ mã trên điện thoại, nên mã là 6 chữ số thay vì token dài; số lần thử bị giới hạn để bù cho không gian mã nhỏ.
+
+- `POST /auth/forgot-password` `{email}` → `200` `{ "message": "…", "expires_in": 1800 }`. Phản hồi **luôn giống nhau** dù email có tồn tại hay không (chống dò). Thứ tự xử lý:
+  1. Chưa cấu hình gửi email (`SMTP_HOST` rỗng, §6.4) → `503 SERVICE_UNAVAILABLE`. Kiểm tra trước khi tra email nên không lộ gì.
+  2. Giới hạn theo IP `rl:forgot:ip:{ip}` (§6.3) → `429 RATE_LIMITED` kèm `Retry-After`. Giới hạn theo email `rl:forgot:email:{email}` (email viết thường): vượt thì vẫn trả `200` nhưng không gửi.
+  3. Chỉ tạo và gửi mã khi user tồn tại, `deleted_at IS NULL` và `status='active'` (kể cả đang khoá tạm vì brute-force, `locked_until > now()`). Không có user, hoặc `status` là `locked`, `disabled`, `pending_verification`: không tạo mã, không gửi, vẫn trả `200`.
+  4. Tạo mã: `secrets.randbelow(10**6)`, định dạng đủ 6 chữ số. Ghi `verification_tokens(purpose='password_reset')` với `id` do ứng dụng sinh (UUID v4), `token_hash = HMAC-SHA256(JWT_SECRET_KEY, "{id}:{mã}")` dạng hex 64 ký tự, `expires_at = now() + PASSWORD_RESET_CODE_TTL_MINUTES` (30 phút). Cùng transaction: vô hiệu các mã reset chưa dùng trước đó của user (`consumed_at = now()`). Gắn `id` vào phép băm để hai mã trùng số không đụng ràng buộc `uq_verification_tokens_token_hash`; dùng HMAC để lộ DB thôi thì không dò ngược được mã.
+  5. Gửi email tiếng Việt (mã và hạn 30 phút) **sau khi đã trả phản hồi** (background task), để thời gian phản hồi không lộ email có tồn tại. Lỗi SMTP chỉ ghi log, không ghi mã.
+- `POST /auth/reset-password` `{email, code, new_password}` → `200` `{ "revoked_count": n }`:
+  1. `new_password` theo §6.1 (sai → `422 VALIDATION_ERROR`, `field="new_password"`); `code` phải đúng 6 chữ số (sai → `422`, `field="code"`).
+  2. Tìm user như bước 3 ở trên, rồi lấy mã `password_reset` mới nhất của user còn hạn và chưa dùng. Không có user, không có mã, hoặc sai mã → `400 VERIFICATION_TOKEN_INVALID`, cùng một thông điệp cho mọi trường hợp.
+  3. Đếm số lần sai của từng mã bằng Redis `rl:reset:attempts:{token_id}` (§6.3); lần sai thứ `PASSWORD_RESET_MAX_ATTEMPTS` (5) thì vô hiệu mã (`consumed_at = now()`). Redis lỗi → `503 SERVICE_UNAVAILABLE` (không kiểm tra mã khi không đếm được số lần sai).
+  4. Đúng mã: như đổi mật khẩu §4.7 (`password_hash`, `password_changed_at = now()`, thu hồi mọi refresh token với lý do `password_changed`, xoá cache permission), thêm `consumed_at = now()` và `locked_until = NULL`. Cho phép đặt mật khẩu lần đầu cho tài khoản OAuth-only. `revoked_count` là số refresh token vừa bị thu hồi. Client phải đăng nhập lại.
+- So mã bằng `hmac.compare_digest`. Mã gốc chỉ có trong email: KHÔNG lưu, log hay trả mã trong response.
+- Sinh và băm mã nằm trong `app/core/security.py` (§8.1). Hạn mã, số lần sai tối đa và cấu hình SMTP đặt trong `Settings` (§6.4).
 
 ### 4.9. Thiết bị
 
@@ -372,6 +385,7 @@ Mã lỗi dùng chung envelope `ErrorResponse` (xem `05-tooling-workflow.md`). F
 | `ACCOUNT_LOCKED` | 423 | Tài khoản bị khoá | Hiện thời gian mở khoá (`details.retry_after_seconds`) |
 | `ACCOUNT_DISABLED` | 403 | Admin vô hiệu hoá | Hiện thông báo liên hệ hỗ trợ; logout |
 | `EMAIL_NOT_VERIFIED` | 403 | Chưa xác thực email | Chuyển màn "Xác thực email" |
+| `VERIFICATION_TOKEN_INVALID` | 400 | Mã đặt lại mật khẩu hoặc token xác thực email sai, hết hạn, đã dùng hoặc bị vô hiệu (§4.8) | Hiện lỗi tại form, cho gửi lại mã. KHÔNG xoá phiên (khác `TOKEN_INVALID`) |
 | `PERMISSION_DENIED` | 403 | Thiếu permission | Hiện "không có quyền" |
 | `EMAIL_ALREADY_EXISTS` | 409 | Đăng ký trùng email | Hiện lỗi tại form |
 | `WEAK_PASSWORD` | 422 | Mật khẩu không đạt chính sách | Hiện gợi ý chính sách |
@@ -403,6 +417,7 @@ Mã lỗi dùng chung envelope `ErrorResponse` (xem `05-tooling-workflow.md`). F
 | `rl:login:ip:{ip}` | 20 lần thất bại / 15 phút | `429 RATE_LIMITED` |
 | `rl:forgot:email:{email}` | 3 / giờ | trả 200 như bình thường (không lộ) |
 | `rl:forgot:ip:{ip}` | 10 / giờ | `429 RATE_LIMITED` |
+| `rl:reset:attempts:{token_id}` | 5 lần nhập sai / mã, TTL bằng hạn mã | mã bị vô hiệu, `400 VERIFICATION_TOKEN_INVALID` (§4.8) |
 | `rl:register:ip:{ip}` | 10 / giờ | `429 RATE_LIMITED` |
 
 ### 6.4. Cấu hình bí mật
@@ -411,10 +426,23 @@ Mã lỗi dùng chung envelope `ErrorResponse` (xem `05-tooling-workflow.md`). F
 - Cookie không dùng nên không có cấu hình `Secure/SameSite` cho auth. CORS ở production PHẢI giới hạn origin (không `*`).
 - Hết hạn token và ngưỡng khoá đặt trong `Settings` (không hard-code trong hàm).
 - `GOOGLE_OAUTH_CLIENT_IDS` (`list[str]`, mặc định `[]` trong `Settings` và `.env.example`): danh sách Google OAuth Client ID (Web Client ID) hợp lệ cho claim `aud` khi xác minh Google ID token. Client ID không phải bí mật; khi rỗng, `POST /auth/oauth/google` trả `503 service_unavailable`.
+- Gửi email đặt lại mật khẩu (§4.8, nhóm chốt 16/12/2026) qua SMTP bằng `smtplib` của thư viện chuẩn Python (không thêm thư viện), dùng Gmail với App Password:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SMTP_HOST` | `""` | Máy chủ SMTP, vd `smtp.gmail.com`. Rỗng = chưa cấu hình: `POST /auth/forgot-password` trả `503 service_unavailable` |
+| `SMTP_PORT` | `587` | Cổng SMTP (STARTTLS) |
+| `SMTP_USERNAME` | `""` | Tài khoản đăng nhập SMTP (địa chỉ Gmail) |
+| `SMTP_PASSWORD` | `""` | **Bí mật**: App Password của Gmail (cần bật xác minh 2 bước). Chỉ đặt trong `.env`, KHÔNG commit, KHÔNG log |
+| `SMTP_FROM` | `""` | Địa chỉ người gửi; rỗng thì dùng `SMTP_USERNAME` |
+| `SMTP_USE_TLS` | `true` | Bật STARTTLS |
+| `SMTP_TIMEOUT_SECONDS` | `10` | Hết thời gian kết nối/gửi |
+| `PASSWORD_RESET_CODE_TTL_MINUTES` | `30` | Hạn của mã 6 chữ số |
+| `PASSWORD_RESET_MAX_ATTEMPTS` | `5` | Số lần nhập sai tối đa cho một mã |
 
 ### 6.5. Vệ sinh dữ liệu
 
-- Chỉ SHA-256 của refresh/verification token nằm trong DB. Token gốc chỉ tồn tại ở email/response/SecureStore.
+- Chỉ SHA-256 của refresh/verification token nằm trong DB (mã đặt lại mật khẩu 6 chữ số: HMAC-SHA256, §4.8). Token gốc chỉ tồn tại ở email/response/SecureStore.
 - Dọn dẹp: xoá `refresh_tokens` đã hết hạn > 30 ngày; `login_attempts` > 180 ngày (job định kỳ — theo `docs/database/design-overview.md`).
 
 ---
@@ -640,7 +668,7 @@ Token thô dùng để test trực tiếp `/auth/refresh` và các luồng token
 | `seed-refresh-locked-2` | `reuse_detected` → `TOKEN_INVALID` |
 | `seed-refresh-disabled-1` | `admin_revoked` → `TOKEN_INVALID` |
 | `seed-verify-pending-valid` / `seed-verify-pending-expired` | `verify-email` thành công / thất bại |
-| `seed-reset-trainer-valid` / `-expired` / `-used` | `reset-password` thành công / hết hạn / đã dùng |
+| `seed-reset-trainer-valid` / `-expired` / `-used` | Token reset dạng cũ (SHA-256 của chuỗi thô). Từ 16/12/2026 `reset-password` dùng mã 6 chữ số băm HMAC (§4.8) nên ba token này **không dùng được** cho endpoint đó; test lấy mã thật bằng cách gọi `forgot-password` với bộ gửi email giả |
 
 > Lưu ý: chạy test `seed-refresh-demo-2` làm thay đổi DB (token bị xoay vòng). Test PHẢI chạy trên DB dựng lại (xem doc 05, mục 10) hoặc dùng transaction rollback; KHÔNG chạy thử trên DB dùng chung của nhóm.
 

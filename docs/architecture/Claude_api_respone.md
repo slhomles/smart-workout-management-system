@@ -280,6 +280,7 @@ Quy tắc code:
 | `oauth_token_invalid` | 401 | Google ID token không hợp lệ, hết hạn, hoặc sai `aud`/`iss` |
 | `account_disabled` | 403 | Tài khoản bị admin vô hiệu hoá |
 | `email_not_verified` | 403 | Chưa xác thực email |
+| `verification_token_invalid` | 400 | Mã đặt lại mật khẩu hoặc token xác thực email sai, hết hạn, đã dùng hoặc bị vô hiệu (`04-auth-strategy.md` §4.8). Khác `token_invalid`: client KHÔNG xoá phiên |
 | `account_locked` | 423 | Tài khoản bị khoá (admin hoặc chống brute-force); `details` chứa `retry_after_seconds` |
 
 ### 10.2. Body & Dashboard & Reports (chức năng 3)
