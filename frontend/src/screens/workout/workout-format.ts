@@ -6,7 +6,7 @@
 import { formatClock } from '@/components/common/FullscreenTimer';
 import { startOfWeek } from '@/components/common/WeekStrip';
 import type { UnitSystem } from '@/types/auth';
-import type { ExerciseSet, PlanExerciseTarget } from '@/types/workout';
+import type { ExerciseSet, PlanExerciseTarget, SessionStatus, WorkoutSessionSummary } from '@/types/workout';
 import { formatNumber } from '@/utils/format';
 import { formatWeight } from '@/utils/units';
 
@@ -87,4 +87,32 @@ export function secondsLeft(endsAt: number, now: number): number {
 /** Số giờ đến mốc ISO; hiện bằng giờ để không phụ thuộc múi giờ máy (spec §6 ý 10). */
 export function hoursUntil(iso: string, now: Date): number {
   return Math.max(0, Math.ceil((Date.parse(iso) - now.getTime()) / MS_PER_HOUR));
+}
+
+/** Nhãn chữ của trạng thái buổi tập (spec fe-workout-history §2.4): không dùng màu làm tín hiệu duy nhất. */
+export const SESSION_STATUS_LABELS: Record<SessionStatus, string> = {
+  completed: 'Hoàn thành',
+  abandoned: 'Đã huỷ',
+  in_progress: 'Đang tập',
+};
+
+const pad2 = (value: number) => String(value).padStart(2, '0');
+
+/** Thời điểm ISO → `dd/mm/yyyy HH:mm` theo giờ máy (spec fe-workout-history §2.4); không đọc được thì giữ nguyên. */
+export function formatSessionDateTime(iso: string): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return iso;
+  const d = new Date(time);
+  const date = `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+  return `${date} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+type SessionMetaInput = Pick<WorkoutSessionSummary, 'started_at' | 'duration_minutes' | 'completed_set_count'>;
+
+/** Dòng phụ của một buổi trong lịch sử: "ngày giờ • N phút • M hiệp" (bỏ vế phút khi chưa kết thúc). */
+export function formatSessionMeta(session: SessionMetaInput): string {
+  const parts = [formatSessionDateTime(session.started_at)];
+  if (session.duration_minutes != null) parts.push(`${formatNumber(session.duration_minutes, 0)} phút`);
+  parts.push(`${session.completed_set_count} hiệp`);
+  return parts.join(' • ');
 }
