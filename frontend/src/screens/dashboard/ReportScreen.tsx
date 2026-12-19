@@ -28,7 +28,11 @@ function ReportSections({ me, dashboard, unitSystem, access }: ContentProps & { 
     <>
       <ProgressGalleryEntry me={me} />
       <TodaySection today={dashboard.today} unitSystem={unitSystem} />
-      <HistorySection week={dashboard.this_week} canOpenReports={access.canExport} />
+      <HistorySection
+        week={dashboard.this_week}
+        canOpenReports={access.canExport}
+        canOpenSessions={access.canViewRecovery}
+      />
       <WeightSection metrics={dashboard.latest_metrics} isPlateau={dashboard.is_plateau} unitSystem={unitSystem} />
       <BmiSection metrics={dashboard.latest_metrics} />
       {access.canViewRecovery && <RecoverySection />}

@@ -4,39 +4,28 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AppText, LoadingState, Screen, ScreenHeader, StatCard, type Stat } from '@/components/common';
+import { AppText, LoadingState, Screen, ScreenHeader, StatCard } from '@/components/common';
 import { useMe } from '@/hooks/auth/useMe';
 import { usePredictRecovery } from '@/hooks/workout/usePredictRecovery';
 import { useWorkoutSession } from '@/hooks/workout/useWorkoutSession';
 import { spacing } from '@/styles/theme';
 import type { UnitSystem } from '@/types/auth';
 import type { WorkoutSession } from '@/types/workout';
-import { formatNumber } from '@/utils/format';
-import { formatWeight } from '@/utils/units';
 
 import { RecoveryPredictions } from './RecoveryPredictions';
+import { sessionStats } from './session-stats';
 import { GoHomeButton, SessionQueryStatus } from './SessionStatusViews';
+import { OutlineButton } from './WorkoutButtons';
 
 type ContentProps = { session: WorkoutSession; unit: UnitSystem | null };
 
-// Hai thẻ hai cột: bốn số liệu trong một thẻ ba cột (StatCard) sẽ tràn với khối lượng dạng "3.174,7 lb".
-function summaryStats(session: WorkoutSession, unit: UnitSystem | null): [Stat[], Stat[]] {
-  return [
-    [
-      { icon: 'time-outline', value: `${formatNumber(session.duration_minutes ?? 0, 0)} phút`, label: 'Thời lượng' },
-      { icon: 'barbell-outline', value: formatWeight(session.total_volume_kg, unit), label: 'Khối lượng' },
-    ],
-    [
-      { icon: 'layers-outline', value: `${session.completed_set_count} hiệp`, label: 'Số hiệp' },
-      { icon: 'repeat-outline', value: `${session.total_reps} rep`, label: 'Tổng số rep' },
-    ],
-  ];
-}
+// Lối vào lịch sử ngay sau khi tập xong (spec fe-workout-history §2.2 ý 2).
+const openHistory = () => router.push('/workout/history');
 
 function SummaryContent({ session, unit }: ContentProps) {
   const isAbandoned = session.status === 'abandoned';
   const prediction = usePredictRecovery(session.id, session.status === 'completed');
-  const [loadStats, countStats] = summaryStats(session, unit);
+  const [loadStats, countStats] = sessionStats(session, unit);
   // Buổi huỷ không có gì "hoàn thành": tiêu đề báo huỷ, bỏ mục phục hồi (spec §2.4 "Buổi tập đã huỷ").
   const header = <ScreenHeader title={isAbandoned ? 'Buổi tập đã huỷ' : 'Hoàn thành!'} />;
   return (
@@ -47,7 +36,10 @@ function SummaryContent({ session, unit }: ContentProps) {
         <StatCard stats={countStats} />
       </View>
       {!isAbandoned && <RecoveryPredictions data={prediction.data} isError={prediction.isError} onRetry={prediction.retry} />}
-      <GoHomeButton />
+      <View style={styles.group}>
+        <GoHomeButton />
+        <OutlineButton label="Xem lịch sử buổi tập" onPress={openHistory} />
+      </View>
     </Screen>
   );
 }
