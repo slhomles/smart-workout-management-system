@@ -48,10 +48,6 @@ class Settings(BaseSettings):
             f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
         )
 
-    # --- MongoDB (chưa dùng, doc 05 §7.2) ---
-    MONGODB_URL: str = "mongodb://localhost:27017"
-    MONGODB_DB: str = "smart_workout_docs"
-
     # --- Redis ---
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379

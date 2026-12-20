@@ -380,7 +380,7 @@ Quy tắc:
 | # | File | Nội dung |
 |:-:|---|---|
 | 1 | `app/core/config.py` | `Settings` (pydantic-settings) + `get_settings()` duy nhất; thêm `CORS_ORIGINS`, `REQUIRE_EMAIL_VERIFICATION`, ngưỡng khoá tài khoản |
-| 2 | `app/core/database.py` | Engine async, `get_db`, `Base` với `naming_convention`; (Mongo: **chưa dùng**, không khởi tạo) |
+| 2 | `app/core/database.py` | Engine async, `get_db`, `Base` với `naming_convention`. Dự án chỉ dùng PostgreSQL; MongoDB đã bỏ khỏi dự án (nhóm chốt 20/12/2026) |
 | 3 | `app/core/redis_client.py` | Kết nối Redis async + hàm `get_redis` dùng cho cache quyền, rate limit |
 | 4 | `app/core/exceptions.py` | `AppException` + các lớp con + exception handlers (mục 7.4) |
 | 5 | `app/middleware/logging.py` | Request ID, log JSON (mục 7.5) |
@@ -473,7 +473,7 @@ Các handler đăng ký trong `main.py`:
 
 | Việc | Lệnh |
 |---|---|
-| Khởi động Postgres/Redis/Mongo + dựng DB lần đầu (có seed test) | `docker compose up -d postgres redis mongodb` |
+| Khởi động Postgres/Redis + dựng DB lần đầu (có seed test) | `docker compose up -d postgres redis` |
 | Tắt seed test | đặt `SW_SEED_TEST=false` trong môi trường của service `postgres` |
 | Dựng lại từ đầu (xoá dữ liệu!) | `docker compose down -v` rồi `docker compose up -d postgres` |
 | Kiểm tra schema/seed | chạy `database/postgresql/tools/verify_schema.sql`, `verify_seed.sql` (không được có dòng `FAIL`) |

@@ -13,8 +13,6 @@ python-multipart==0.0.9
 sqlalchemy==2.0.35
 asyncpg==0.29.0
 alembic==1.13.0
-motor==3.5.0
-pymongo==4.8.0
 redis==5.1.0
 
 # --- Authentication ---

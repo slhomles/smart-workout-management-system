@@ -5,7 +5,6 @@
 ### Yêu Cầu
 - Python 3.11+
 - PostgreSQL 15+
-- MongoDB 7+
 - Redis 7+
 
 ### Setup Môi Trường
