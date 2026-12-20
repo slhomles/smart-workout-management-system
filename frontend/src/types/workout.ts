@@ -237,12 +237,12 @@ export type ListSessionsParams = {
 export type StartSessionRequest = { name?: string; notes?: string };
 
 /**
- * `added_via`: `manual` (fe-workout) và `equipment_scan` (fe-equipment-scanner); backend nhận
- * manual | wiki | equipment_scan, chưa có `plan` (spec fe-workout §6 ý 5, Q1).
+ * `added_via`: `manual` (fe-workout), `equipment_scan` (fe-equipment-scanner) và `wiki` (lưu AI ở chế độ tự do,
+ * fe-ai-free-save §6 ý 2); backend nhận manual | wiki | equipment_scan, chưa có `plan` (spec fe-workout §6 ý 5, Q1).
  */
 export type AddSessionExerciseRequest = {
   exercise_id: number;
-  added_via: 'manual' | 'equipment_scan';
+  added_via: 'manual' | 'equipment_scan' | 'wiki';
   notes?: string;
 };
 

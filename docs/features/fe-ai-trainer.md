@@ -124,7 +124,7 @@ Bấm "Dừng": `result = session.finish(Date.now())`, đặt `isActive = false`
 - Dòng "Tempo TB: " + `formatTempoLine({ eccentric_ms: tempo.avg_eccentric_ms, concentric_ms: tempo.avg_concentric_ms })`.
 - Danh sách lỗi gộp theo `mistake_code`, theo thứ tự xuất hiện đầu tiên: "{title} • {số lần} lần". Không có lỗi thì hiện "Không phát hiện lỗi tư thế".
 - `rep_count = 0`: chỉ hiện "Chưa đếm được rep nào, hiệp không được lưu" và nút "Tập lại". Không có ô mức tạ, không có "Lưu hiệp", không gọi API.
-- **Chế độ tự do:** hiện "Kết quả chưa được lưu. Mở AI từ một hiệp trong buổi tập để lưu vào sổ tập." cùng nút "Tập lại" và "Quay lại". KHÔNG gọi API ghi.
+- **Chế độ tự do:** hiện "Kết quả chưa được lưu. Mở AI từ một hiệp trong buổi tập để lưu vào sổ tập." cùng nút "Tập lại" và "Quay lại". KHÔNG gọi API ghi. (Đã thay bởi `fe-ai-free-save.md`: có `workout:manage_own` thì có "Lưu hiệp"; thiếu quyền mới giữ thông báo này.)
 - **Chế độ hiệp:**
   - `TextField` "Mức tạ", `suffix` "kg" hoặc "lb" theo `me.unit_system`. Điền sẵn từ `aiWeightPrefill(se, target)`, với `target = useActiveWorkout.sessionId === session_id ? targets[session_exercise_id] : null`. Imperial thì hiện `formatNumber(kgToLb(kg))`. Không có giá trị thì để trống.
   - Nút "Lưu hiệp".
@@ -389,7 +389,7 @@ Quy ước chung:
 **Câu hỏi mở (gửi nhóm):**
 
 - **Q1.** Nút "Tập với AI" ở chi tiết bài tập (`fe-exercise-wiki`) đang chỉ xét `supports_ai_tracking`. Với các bài có cờ này nhưng chưa có luật (vd `dumbbell-row`, `goblet-squat`), nút vẫn hiện và màn AI báo "Bài này chưa hỗ trợ AI chỉnh tư thế". Có đổi điều kiện bên đó thành `canUseAiTrainer` (`frontend-standards.md` §8.3) không? Đổi thì phải sửa FEWIKI-14 của `fe-exercise-wiki`.
-- **Q2.** Ở chế độ tự do (mở từ chi tiết bài tập), kết quả không được lưu vì `/ai/pose-analyses` cần `set_id`. Có muốn khi bấm lưu thì tự thêm bài vào buổi `in_progress` (hoặc tạo buổi mới) rồi ghi hiệp không? Cần chốt luồng và `added_via` (`wiki`).
+- **Q2.** Ở chế độ tự do (mở từ chi tiết bài tập), kết quả không được lưu vì `/ai/pose-analyses` cần `set_id`. Có muốn khi bấm lưu thì tự thêm bài vào buổi `in_progress` (hoặc tạo buổi mới) rồi ghi hiệp không? Cần chốt luồng và `added_via` (`wiki`). **Đã chốt 20/12/2026** ở `fe-ai-free-save.md`: lưu vào buổi `in_progress`, chưa có thì tạo buổi "Tập với AI"; `added_via = wiki`.
 - **Q3.** Mô tả §5 bước 4 yêu cầu "tiếng bíp cảnh báo". Phát âm thanh cần thư viện (vd `expo-audio`) và một file âm thanh. Có cho thêm ở vòng sau không? Vòng này chỉ rung kèm chữ và màu.
 - **Q4.** Trong lúc tập, màn hình có thể tự tắt. Có cho thêm `expo-keep-awake` không?
 - **Q5.** File model Pose Landmarker (lite/full/heavy) đặt ở đâu và có commit vào repo không (dung lượng vài MB)? Owner chọn biến thể theo độ trễ đo trên máy thật.

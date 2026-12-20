@@ -6,11 +6,14 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, GradientButton } from '@/components/common';
+import { useExerciseDetail } from '@/hooks/exercise-wiki/useExerciseDetail';
+import { useMe } from '@/hooks/auth/useMe';
 import { sizes, spacing, useTheme } from '@/styles/theme';
 import type { PoseSessionResult } from '@/types/ai-trainer';
 import type { ExerciseMistake } from '@/types/exercise-wiki';
 import type { ExerciseRule } from '@/utils/pose';
 
+import { FreeSavePanel } from './FreeSavePanel';
 import { MistakeList } from './MistakeList';
 import { repFormRows } from './rep-form';
 import { RepFormList } from './RepFormList';
@@ -18,7 +21,7 @@ import { SaveSetPanel } from './SaveSetPanel';
 import { SecondaryButton } from './SecondaryButton';
 import { summaryStats, tallyMistakes, tempoSummaryLine } from './summary-format';
 import { SummaryStats } from './SummaryStats';
-import type { SessionTarget } from './trainer-access';
+import { type SessionTarget, WORKOUT_MANAGE_PERMISSION } from './trainer-access';
 import { mistakeTitle } from './ViolationBanner';
 import { whyInfo } from './why-format';
 import { WhyPanel } from './WhyPanel';
@@ -45,7 +48,7 @@ export type AiSummaryProps = {
   onSharePerf?: () => void;
 };
 
-/** Chế độ tự do không lưu được vì `/ai/pose-analyses` cần `set_id` (spec §2.2, Q2). */
+/** Chế độ tự do khi thiếu `workout:manage_own`: không lưu được (spec fe-ai-free-save §2.1 "Quyền"). */
 function FreeModeActions({ onRetry, onBack }: Pick<AiSummaryProps, 'onRetry' | 'onBack'>) {
   const theme = useTheme();
   return (
@@ -54,6 +57,27 @@ function FreeModeActions({ onRetry, onBack }: Pick<AiSummaryProps, 'onRetry' | '
       <GradientButton label={RETRY_LABEL} onPress={onRetry} />
       <SecondaryButton label="Quay lại" onPress={onBack} />
     </View>
+  );
+}
+
+type FreeModeProps = AiSummaryProps & { slug: string };
+
+/** Chế độ tự do: đủ quyền ghi buổi thì cho lưu vào buổi đang tập hoặc buổi mới (spec fe-ai-free-save §2.1). */
+function FreeModeSection(props: FreeModeProps) {
+  const canSave = useMe().data?.permissions.includes(WORKOUT_MANAGE_PERMISSION) ?? false;
+  // Màn AI đã tải chi tiết bài với cùng khoá nên đây đọc từ cache, không gọi lại API.
+  const exerciseId = useExerciseDetail(props.slug).data?.id;
+  if (!canSave || exerciseId === undefined) return <FreeModeActions onRetry={props.onRetry} onBack={props.onBack} />;
+  return (
+    <FreeSavePanel
+      result={props.result}
+      holdMs={props.holdMs ?? null}
+      exerciseId={exerciseId}
+      mistakes={props.mistakes}
+      onRetry={props.onRetry}
+      onBack={props.onBack}
+      onSetSaved={props.onSetSaved}
+    />
   );
 }
 
@@ -81,7 +105,11 @@ function SummaryContent(props: SummaryContentProps) {
       )}
       <MistakeList tallies={tallyMistakes(result.issues, mistakes)} onWhy={onWhy} />
       {session === null ? (
-        <FreeModeActions onRetry={props.onRetry} onBack={props.onBack} />
+        props.slug ? (
+          <FreeModeSection {...props} slug={props.slug} />
+        ) : (
+          <FreeModeActions onRetry={props.onRetry} onBack={props.onBack} />
+        )
       ) : (
         <SaveSetPanel
           result={result}
