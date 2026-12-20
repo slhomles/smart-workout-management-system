@@ -61,6 +61,7 @@ Hai lối vào đầu khớp hai lúc người dùng cần xem lại: khi xem s�
 - `status = in_progress` → `router.replace('/workout/session/' + id)`.
 - Hiện: tên buổi (hoặc "Buổi tập"); dòng "{nhãn trạng thái} • {formatSessionDateTime(started_at)}"; hai `StatCard` giống màn tổng kết (thời lượng, khối lượng theo `unit_system`, số hiệp, tổng rep); "RPE cả buổi: {formatNumber(session_rpe)}" khi khác null; "Ghi chú: {notes}" khi khác null.
 - Mục "Bài tập": mỗi bài theo `order_no` hiện tên bài và mỗi hiệp một dòng "Hiệp {set_no}: {formatSetValue(set, unit)}". Bài không có hiệp: "Chưa ghi hiệp nào".
+  - Hiệp AI có thêm khối phân tích tư thế ngay dưới dòng hiệp (thêm ngày 20/12/2026, spec `fe-session-pose-review.md`).
 - KHÔNG gọi `POST …/predict-recovery`. Gọi lại sẽ ghi đè dự đoán đã lưu của buổi cũ bằng dữ liệu và hệ số cá nhân hiện tại. Trạng thái phục hồi hiện tại xem ở trang chủ và tab Báo cáo.
 - KHÔNG hiện `est_calories_kcal` (như `fe-workout` §6 ý 12).
 
