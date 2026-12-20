@@ -285,6 +285,24 @@ describe('request sau hiệp AI', () => {
     expect(body.issues.map((issue) => issue.mistake_id)).toEqual([1]);
   });
 
+  it('AITR-23 offset_ms lẻ được làm tròn thành số nguyên không âm', () => {
+    const issue = (offset: number): DetectedIssue => ({
+      mistake_code: 'SQUAT_BACK_ROUNDING',
+      rep_no: 1,
+      offset_ms: offset,
+      severity: 'critical',
+      measured_angle_deg: 30,
+    });
+    const body = buildPoseAnalysisRequest({
+      set_id: 101,
+      result: { ...R, issues: [issue(1234.6), issue(0.4), issue(-0.2)] },
+      mistakes: SQ_DETAIL.mistakes,
+      analyzed_at: '2026-11-29T03:00:00.000Z',
+    });
+    expect(body.issues.map((item) => item.offset_ms)).toEqual([0, 0, 1235]);
+    expect(body.issues.every((item) => Number.isInteger(item.offset_ms))).toBe(true);
+  });
+
   it('AITR-05 (d) tối đa 500 lỗi đầu theo offset_ms tăng dần', () => {
     const issue = (offset: number): DetectedIssue => ({
       mistake_code: 'SQUAT_BACK_ROUNDING',

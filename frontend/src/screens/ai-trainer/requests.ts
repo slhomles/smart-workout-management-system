@@ -47,7 +47,9 @@ function toIssueInputs(issues: readonly DetectedIssue[], mistakes: PoseAnalysisI
   for (const issue of [...issues].sort((a, b) => a.offset_ms - b.offset_ms)) {
     const mistakeId = idByCode.get(issue.mistake_code);
     if (mistakeId === undefined) continue;
-    const { rep_no, offset_ms, severity, measured_angle_deg } = issue;
+    const { rep_no, severity, measured_angle_deg } = issue;
+    // Backend khai báo `offset_ms` là `int`; `t_ms` theo `performance.now()` có phần lẻ (spec §2.3, AITR-23).
+    const offset_ms = Math.max(0, Math.round(issue.offset_ms));
     inputs.push({ mistake_id: mistakeId, rep_no, offset_ms, severity, measured_angle_deg });
   }
   return inputs.slice(0, MAX_POSE_ISSUES);
