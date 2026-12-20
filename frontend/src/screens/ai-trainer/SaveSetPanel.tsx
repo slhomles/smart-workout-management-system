@@ -50,7 +50,7 @@ function usePlanTarget(session: SessionTarget): PlanExerciseTarget | null {
   );
 }
 
-function ErrorLine({ message }: { message: string }) {
+export function ErrorLine({ message }: { message: string }) {
   const theme = useTheme();
   return (
     <AppText color={theme.flame} accessibilityLiveRegion="polite">
@@ -59,7 +59,7 @@ function ErrorLine({ message }: { message: string }) {
   );
 }
 
-function AnalysisFailedView({ save }: { save: SaveAiSet }) {
+export function AnalysisFailedView({ save }: { save: SaveAiSet }) {
   const hasError = save.analysisError !== null && !save.isSaving;
   return (
     <View style={styles.block}>
@@ -82,7 +82,7 @@ function SavedView({ setNo }: { setNo: number }) {
   );
 }
 
-type SaveFormProps = {
+export type SaveFormProps = {
   isIsometric: boolean;
   weight: string;
   unit: UnitSystem | null | undefined;
@@ -92,7 +92,7 @@ type SaveFormProps = {
   onRetry: () => void;
 };
 
-function SaveSetForm({ isIsometric, weight, unit, save, onChangeWeight, onSave, onRetry }: SaveFormProps) {
+export function SaveSetForm({ isIsometric, weight, unit, save, onChangeWeight, onSave, onRetry }: SaveFormProps) {
   const hasSetError = save.setError !== null && !save.isSaving;
   return (
     <View style={styles.block}>
@@ -123,8 +123,7 @@ export function SaveSetPanel({ result, holdMs = null, session, mistakes, onRetry
   // Điền sẵn một lần: buổi tải lại sau khi lưu không được ghi đè số người dùng đã sửa.
   const [weight, setWeight] = useState(() => weightText(aiWeightPrefill(session.se, planTarget), unit));
   const save = useSaveAiSet({
-    sessionId: session.session_id,
-    sessionExerciseId: session.se.id,
+    target: { sessionId: session.session_id, sessionExerciseId: session.se.id },
     mistakes,
     restSeconds: planTarget?.rest_seconds,
     onSetSaved,
