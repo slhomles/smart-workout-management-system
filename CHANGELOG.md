@@ -11,4 +11,4 @@ và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Khởi tạo cấu trúc dự án
 - Setup monorepo với frontend, backend (FastAPI), ai-services
 - Cấu hình GitHub (CI/CD, issue templates, PR templates)
-- Database schemas cho PostgreSQL và MongoDB
+- Database schemas cho PostgreSQL
