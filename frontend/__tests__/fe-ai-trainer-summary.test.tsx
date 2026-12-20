@@ -4,7 +4,7 @@ import { Vibration } from 'react-native';
 
 import { createAiSet, createPoseAnalysis } from '@/services/ai-trainer';
 
-import { makePoseAnalysis, NOBODY, SAVED_SET, sq } from '../test-utils/fe-ai-trainer-fixtures';
+import { makePoseAnalysis, ME_AI, NOBODY, SAVED_SET, sq } from '../test-utils/fe-ai-trainer-fixtures';
 import {
   button,
   cameraProps,
@@ -19,7 +19,7 @@ import {
   START_LABEL,
   WAIT,
 } from '../test-utils/fe-ai-trainer-screen';
-import { cleanupClients, resetWorkoutState } from '../test-utils/fe-workout-fixtures';
+import { cleanupClients, meWithout, resetWorkoutState } from '../test-utils/fe-workout-fixtures';
 
 jest.mock('@/services/ai-trainer');
 jest.mock('@/services/exercise-wiki');
@@ -68,6 +68,8 @@ afterEach(async () => {
 
 describe('Tổng kết chế độ tự do (spec fe-ai-trainer §2.2 "Giai đoạn summary", "Bỏ kết quả")', () => {
   it('AITR-15 Dừng: tắt camera, hiện chỉ số và lỗi gộp, không lưu; "Tập lại" hỏi trước khi bỏ kết quả', async () => {
+    // Thông báo "chưa được lưu" chỉ còn khi thiếu `workout:manage_own` (spec fe-ai-free-save §2.1 "Quyền").
+    mockTrainerApi({ me: meWithout('workout:manage_own', ME_AI) });
     await renderTrainer();
     await runToTracking();
     await finishSeq();
