@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { AppText, buildWeek, SectionHeader, WeekStrip } from '@/components/common';
@@ -22,12 +23,19 @@ function WeekGoal({ schedules }: { schedules: ScheduledWorkout[] }) {
   );
 }
 
-/** "Mục tiêu tuần": thẻ `surface` chứa `WeekStrip` (ảnh mẫu 01; spec §2.2 ý 2). */
+function openHistory(): void {
+  router.push('/workout/history');
+}
+
+/**
+ * "Mục tiêu tuần": thẻ `surface` chứa `WeekStrip` (ảnh mẫu 01; spec §2.2 ý 2). Link "Lịch sử ›" ở header mở danh sách
+ * buổi đã tập (spec fe-ai-free-save §2.2); `HomeSections` đã chặn khi thiếu `workout:manage_own`.
+ */
 export function WeekGoalSection() {
   const schedules = useThisWeekSchedules();
   return (
     <View testID="week-goal-section">
-      <SectionHeader title="Mục tiêu tuần" />
+      <SectionHeader title="Mục tiêu tuần" onMore={openHistory} moreLabel="Lịch sử" />
       <SectionCard>
         <QueryStates query={schedules}>{(page) => <WeekGoal schedules={page.data} />}</QueryStates>
       </SectionCard>
