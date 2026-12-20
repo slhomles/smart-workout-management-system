@@ -77,17 +77,6 @@ services:
     volumes:
       - redis_data:/data
 
-  # --- Nginx (Reverse Proxy) ---
-  # nginx:
-  #   image: nginx:alpine
-  #   container_name: sw-nginx
-  #   ports:
-  #     - "80:80"
-  #   volumes:
-  #     - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf
-  #   depends_on:
-  #     - backend
-
 volumes:
   postgres_data:
   mongodb_data:
