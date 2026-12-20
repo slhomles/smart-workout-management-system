@@ -37,7 +37,9 @@ Route là file mỏng `export { default } from '@/screens/...'`. Stack và kiể
 1. **Tab Báo cáo, mục "Lịch sử"** (`src/screens/dashboard/HistorySection.tsx`): thêm nút viền "Xem lịch sử buổi tập" ở cuối thẻ, **chỉ khi** có `workout:manage_own` (prop mới `canOpenSessions`, `ReportScreen` truyền `access.canViewRecovery`). Bấm → `router.push('/workout/history')`. Mục này vẫn không gọi `/workout-sessions`.
 2. **Màn tổng kết** (`WorkoutSummaryScreen.tsx`): thêm nút viền "Xem lịch sử buổi tập" ngay dưới "Về trang chủ" → `router.push('/workout/history')`.
 
-Hai lối vào khớp hai lúc người dùng cần xem lại: khi xem số liệu tuần (tab Báo cáo), và ngay sau khi vừa tập xong.
+3. **Tab Tập luyện, mục "Mục tiêu tuần"** (thêm ngày 20/12/2026 ở `fe-ai-free-save.md` §2.2): link "Lịch sử ›" ở header → `router.push('/workout/history')`.
+
+Hai lối vào đầu khớp hai lúc người dùng cần xem lại: khi xem số liệu tuần (tab Báo cáo), và ngay sau khi vừa tập xong.
 
 ### 2.3. Luồng bắt buộc
 
