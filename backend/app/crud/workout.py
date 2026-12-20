@@ -46,6 +46,25 @@ async def session_summary(db: AsyncSession, user_id: uuid.UUID, session_id: uuid
     return (await db.execute(text(sql), {"user_id": user_id, "id": session_id})).mappings().first()
 
 
+# Buổi tạo nhanh để gắn video tải lên (`create_quick_ai_video_set`): `ended_at = started_at`, mọi hiệp `ai_video`.
+# Cần cả mốc thời gian vì phân tích video cho hiệp của buổi thật cũng đổi `source` thành `ai_video`
+# (spec be-hide-video-sessions §2).
+_EXCLUDE_VIDEO_ONLY = """
+ AND NOT (
+   COALESCE(ended_at = started_at, false)
+   AND EXISTS (
+     SELECT 1 FROM training.session_exercises se
+     JOIN training.exercise_sets es ON es.session_exercise_id = se.id
+     WHERE se.session_id = training.v_session_summary.session_id)
+   AND NOT EXISTS (
+     SELECT 1 FROM training.session_exercises se
+     JOIN training.exercise_sets es ON es.session_exercise_id = se.id
+     WHERE se.session_id = training.v_session_summary.session_id
+       AND es.source <> 'ai_video'::training.log_source)
+ )
+"""
+
+
 async def list_session_summaries(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -54,7 +73,7 @@ async def list_session_summaries(
     after: tuple[datetime, uuid.UUID] | None,
     limit: int,
 ) -> list[Any]:
-    sql = _SUMMARY_SELECT
+    sql = _SUMMARY_SELECT + _EXCLUDE_VIDEO_ONLY
     params: dict[str, Any] = {"user_id": user_id, "limit": limit}
     if status is not None:
         sql += " AND status = CAST(:status AS training.session_status)"

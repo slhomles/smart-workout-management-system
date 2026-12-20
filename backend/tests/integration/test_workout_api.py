@@ -3,6 +3,8 @@
 from httpx import AsyncClient
 from sqlalchemy import text
 
+from app.services import workout_ai_service
+
 BASE = "/api/v1/workout-sessions"
 MISSING_ID = "00000000-0000-4000-8000-000000000000"
 
@@ -142,3 +144,53 @@ async def test_not_found_and_ownership(client: AsyncClient, auth_headers, db):
     detail = (await client.get(f"{BASE}/{current['id']}", headers=h)).json()
     se_id = detail["exercises"][0]["id"]
     _err(await client.get(f"{BASE}/{current['id']}/exercises/{se_id}/sets/999999999", headers=h), 404, "exercise_set_not_found")
+
+
+# --- Ẩn buổi tạo nhanh để phân tích video (spec be-hide-video-sessions §5) ---
+async def _user_id(client: AsyncClient, headers: dict) -> str:
+    return (await client.get("/api/v1/auth/me", headers=headers)).json()["id"]
+
+
+async def _listed_ids(client: AsyncClient, headers: dict, query: str = "") -> set[str]:
+    page = (await client.get(f"{BASE}?limit=100{query}", headers=headers)).json()
+    return {s["id"] for s in page["data"]}
+
+
+async def test_hvs_01_quick_video_session_hidden_from_list(client: AsyncClient, auth_headers, db):
+    h = await auth_headers("newbie")
+    context = await workout_ai_service.create_quick_ai_video_set(
+        db, await _user_id(client, h), await _exercise_id(db, "barbell-back-squat")
+    )
+    await db.commit()
+    session_id = str(context.session_id)
+
+    assert session_id not in await _listed_ids(client, h)
+    assert session_id not in await _listed_ids(client, h, "&status=completed")
+    assert (await client.get(f"{BASE}/{session_id}", headers=h)).status_code == 200
+
+
+async def test_hvs_02_real_session_with_video_set_still_listed(client: AsyncClient, auth_headers, db):
+    h = await auth_headers("newbie")
+    session_id, se_id = await _start_with_exercise(client, db, h)
+    res = await client.post(f"{BASE}/{session_id}/exercises/{se_id}/sets", json={"reps": 8, "weight_kg": 20}, headers=h)
+    assert res.status_code == 201, res.text
+    # Kết quả phân tích video của hiệp này đổi `source` thành ai_video (apply_ai_rep_events).
+    await db.execute(
+        text("UPDATE training.exercise_sets SET source = 'ai_video' WHERE id = :id"), {"id": res.json()["id"]}
+    )
+    await db.execute(
+        text("UPDATE training.workout_sessions SET started_at = now() - interval '30 minutes' WHERE id = :id"),
+        {"id": session_id},
+    )
+    await db.commit()
+    finished = await client.post(f"{BASE}/{session_id}/finish", json={"status": "completed"}, headers=h)
+    assert finished.status_code == 200, finished.text
+
+    assert session_id in await _listed_ids(client, h, "&status=completed")
+
+
+async def test_hvs_03_in_progress_session_without_sets_still_listed(client: AsyncClient, auth_headers):
+    h = await auth_headers("newbie")
+    session = (await client.post(BASE, json={"name": "Chưa có hiệp"}, headers=h)).json()
+
+    assert session["id"] in await _listed_ids(client, h, "&status=in_progress")
